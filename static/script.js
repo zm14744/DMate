@@ -673,8 +673,12 @@ function updateAppearanceBackgroundUi() {
     const remove = document.getElementById("appearanceBackgroundRemove");
 
     if (preview) {
+        preview.textContent = "";
+        preview.dataset.hasBackground = String(Boolean(appearanceHasBackground && appearanceBackgroundObjectUrl));
+        preview.tabIndex = 0;
+        preview.setAttribute("role", "button");
+        preview.setAttribute("aria-label", "预览全局背景");
         if (appearanceHasBackground && appearanceBackgroundObjectUrl) {
-            preview.textContent = "";
             preview.style.setProperty(
                 "background-image",
                 `url("${appearanceBackgroundObjectUrl}")`,
@@ -683,17 +687,8 @@ function updateAppearanceBackgroundUi() {
             preview.style.setProperty("background-size", "cover", "important");
             preview.style.setProperty("background-position", "center", "important");
             preview.style.setProperty("background-repeat", "no-repeat", "important");
-            preview.dataset.hasBackground = "true";
-            preview.tabIndex = 0;
-            preview.setAttribute("role", "button");
-            preview.setAttribute("aria-label", "查看当前背景大图");
         } else {
-            preview.textContent = "无";
             preview.style.setProperty("background-image", "none", "important");
-            preview.dataset.hasBackground = "false";
-            preview.removeAttribute("tabindex");
-            preview.removeAttribute("role");
-            preview.removeAttribute("aria-label");
         }
     }
 
@@ -704,13 +699,16 @@ function updateAppearanceBackgroundUi() {
 
 
 function openAppearanceBackgroundViewer() {
-    if (!appearanceHasBackground || !appearanceBackgroundObjectUrl) return;
-
     const modal = document.getElementById("appearanceBackgroundViewer");
     const image = document.getElementById("appearanceBackgroundViewerImage");
-    if (!modal || !image) return;
+    const body = modal?.querySelector(".appearance-background-viewer-body");
+    if (!modal || !image || !body) return;
 
-    image.src = appearanceBackgroundObjectUrl;
+    const hasBackground = Boolean(appearanceHasBackground && appearanceBackgroundObjectUrl);
+    body.dataset.hasBackground = String(hasBackground);
+    if (hasBackground) image.src = appearanceBackgroundObjectUrl;
+    else image.removeAttribute("src");
+
     modal.classList.remove("hidden");
     modal.setAttribute("aria-hidden", "false");
 }
