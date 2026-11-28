@@ -698,14 +698,31 @@ function updateAppearanceBackgroundUi() {
 }
 
 
-function openAppearanceBackgroundViewer() {
+async function openAppearanceBackgroundViewer() {
+    // The saved wallpaper is restored asynchronously during startup. Wait for
+    // that same load if the viewer is opened before the current image is ready.
+    if (appearanceBackgroundDraftMode === "unchanged" && !appearanceBackgroundObjectUrl) {
+        await loadAppearanceBackground();
+    }
+
     const modal = document.getElementById("appearanceBackgroundViewer");
     const image = document.getElementById("appearanceBackgroundViewerImage");
     const body = modal?.querySelector(".appearance-background-viewer-body");
+    const preview = document.getElementById("appearanceBackgroundPreview");
     if (!modal || !image || !body) return;
 
     const hasBackground = Boolean(appearanceHasBackground && appearanceBackgroundObjectUrl);
+    const previewColor = preview ? window.getComputedStyle(preview).backgroundColor : "";
+    const pageColor = window.getComputedStyle(document.body).backgroundColor;
+    const transparent = !previewColor || previewColor === "rgba(0, 0, 0, 0)";
     body.dataset.hasBackground = String(hasBackground);
+    body.style.setProperty(
+        "background-color",
+        !hasBackground && !transparent ? previewColor : pageColor,
+        "important"
+    );
+    body.style.setProperty("background-image", "none", "important");
+
     if (hasBackground) image.src = appearanceBackgroundObjectUrl;
     else image.removeAttribute("src");
 
