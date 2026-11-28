@@ -325,3 +325,31 @@ body[data-appearance-theme] #appearanceBackgroundViewer .appearance-background-v
 body[data-appearance-theme] #appearanceBackgroundViewer .appearance-background-viewer-body[data-has-background="true"] img {
     display:block;
 }
+
+/* Enlarged preview mirrors the wallpaper as it is currently displayed. */
+body[data-appearance-theme] #appearanceBackgroundViewer .appearance-background-viewer-body {
+    position:relative;
+    isolation:isolate;
+    padding:0!important;
+    overflow:hidden!important;
+    background-image:none!important;
+}
+body[data-appearance-theme] #appearanceBackgroundViewer .appearance-background-viewer-body img {
+    position:absolute;
+    inset:0;
+    width:100%!important;
+    height:100%!important;
+    max-width:none!important;
+    max-height:none!important;
+    object-fit:var(--background-size,cover)!important;
+    filter:blur(var(--background-blur,0px));
+    transform:scale(1.035);
+}
+body[data-appearance-theme] #appearanceBackgroundViewer .appearance-background-viewer-body[data-has-background="true"]::after {
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:1;
+    background:rgba(var(--background-mask-rgb,0,0,0),var(--background-mask-alpha,0));
+    pointer-events:none;
+}
