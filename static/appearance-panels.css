@@ -300,3 +300,28 @@ body[data-appearance-theme="dark"] {
     color:var(--text-subtle);
     font-size:var(--font-xs);
 }
+
+/* The background preview remains a clickable preview even when no image is set. */
+body[data-appearance-theme] #appearanceBackgroundPreview.appearance-background-preview {
+    border:0!important;
+    cursor:zoom-in;
+}
+body[data-appearance-theme] #appearanceBackgroundPreview.appearance-background-preview:not([data-has-background="true"]) {
+    border:0!important;
+    background-color:rgb(var(--dmate-chat-background-rgb,var(--surface-0-rgb)))!important;
+    background-image:none!important;
+    color:transparent!important;
+}
+body[data-appearance-theme] #appearanceBackgroundPreview.appearance-background-preview:focus-visible {
+    outline:2px solid var(--accent);
+    outline-offset:3px;
+}
+body[data-appearance-theme] #appearanceBackgroundViewer .appearance-background-viewer-body[data-has-background="false"] {
+    background-color:rgb(var(--dmate-chat-background-rgb,var(--surface-0-rgb)))!important;
+}
+body[data-appearance-theme] #appearanceBackgroundViewer .appearance-background-viewer-body[data-has-background="false"] img {
+    display:none!important;
+}
+body[data-appearance-theme] #appearanceBackgroundViewer .appearance-background-viewer-body[data-has-background="true"] img {
+    display:block;
+}
