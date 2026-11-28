@@ -60,17 +60,16 @@
     }
     const preview = $('appearanceBackgroundPreview');
     if (preview) {
+      preview.textContent = '';
       preview.dataset.hasBackground = String(Boolean(backgroundURL));
-      preview.textContent = backgroundURL ? '' : text('无');
       preview.style.setProperty('background-image', backgroundURL ? 'url("' + backgroundURL + '")' : 'none', 'important');
+      preview.tabIndex = 0;
+      preview.setAttribute('role','button');
+      preview.setAttribute('aria-label',text('预览全局背景'));
       if (backgroundURL) {
         preview.style.setProperty('background-size','cover','important');
         preview.style.setProperty('background-position','center','important');
         preview.style.setProperty('background-repeat','no-repeat','important');
-        preview.tabIndex = 0; preview.setAttribute('role','button');
-        preview.setAttribute('aria-label',text('查看当前背景大图'));
-      } else {
-        preview.removeAttribute('tabindex'); preview.removeAttribute('role'); preview.removeAttribute('aria-label');
       }
     }
     if ($('appearanceBackgroundRemove')) $('appearanceBackgroundRemove').disabled = pending || !backgroundURL;
@@ -120,10 +119,16 @@
     $('appearanceBackgroundViewerImage')?.removeAttribute('src');
   }
   function openViewer() {
-    if (!backgroundURL || !$('appearanceBackgroundViewerImage')) return;
-    $('appearanceBackgroundViewerImage').src = backgroundURL;
-    $('appearanceBackgroundViewer')?.classList.remove('hidden');
-    $('appearanceBackgroundViewer')?.setAttribute('aria-hidden','false');
+    const viewer = $('appearanceBackgroundViewer');
+    const image = $('appearanceBackgroundViewerImage');
+    const body = viewer?.querySelector('.appearance-background-viewer-body');
+    if (!viewer || !image || !body) return;
+    const hasBackground = Boolean(backgroundURL);
+    body.dataset.hasBackground = String(hasBackground);
+    if (hasBackground) image.src = backgroundURL;
+    else image.removeAttribute('src');
+    viewer.classList.remove('hidden');
+    viewer.setAttribute('aria-hidden','false');
     $('appearanceBackgroundViewerClose')?.focus({preventScroll:true});
   }
   function hideModal() {
