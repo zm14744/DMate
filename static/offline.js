@@ -598,7 +598,11 @@
     const revision = state.notesRenderRevision = (state.notesRenderRevision || 0) + 1;
     const versions = new Map(state.noteRows.map(row => [row.id, row.updatedAt]));
     await flushNoteDrafts();
-    const [savedNotes, metadata] = await Promise.all([all("notes"), transaction("settings", "readonly", os => os.get("notebook-deletions"))]);
+    const [savedNotes, metadata, orderMetadata] = await Promise.all([
+      all("notes"),
+      transaction("settings", "readonly", os => os.get("notebook-deletions")),
+      transaction("settings", "readonly", os => os.get("notebook-order"))
+    ]);
     if (revision !== state.notesRenderRevision || state.panel !== "notes" || !workspaceCurrent()) return;
     const byId = new Map(savedNotes.filter(row => !metadata?.deleted?.[row.id]
       || noteTime(metadata.deleted[row.id]) < noteTime(row.updatedAt)).map(row => [row.id, row]));
@@ -610,8 +614,27 @@
           && (!byId.has(row.id) || noteTime(byId.get(row.id).updatedAt) < noteTime(row.updatedAt))) byId.set(row.id, {...row});
     }
     for (const [id, row] of state.noteDrafts) byId.set(id, {...row});
-    const rows = [...byId.values()].sort((a,b) => noteTime(b.updatedAt) - noteTime(a.updatedAt));
+    const savedOrder = Array.isArray(orderMetadata?.order)
+      ? [...new Set(orderMetadata.order.filter(id => typeof id === "string"))] : [];
+    const orderIndex = new Map(savedOrder.map((id, index) => [id, index]));
+    const rows = [...byId.values()];
+    rows.sort((a,b) => {
+      const left = orderIndex.get(a.id), right = orderIndex.get(b.id);
+      if (left !== undefined && right !== undefined) return left - right;
+      if (left !== undefined) return 1;
+      if (right !== undefined) return -1;
+      return noteTime(b.updatedAt) - noteTime(a.updatedAt) || String(a.id).localeCompare(String(b.id));
+    });
     state.noteRows = rows;
+    const normalizedOrder = rows.map(row => row.id);
+    if (JSON.stringify(savedOrder) !== JSON.stringify(normalizedOrder)) {
+      try {
+        await put("settings", {id:"notebook-order",order:normalizedOrder,updatedAt:stamp()});
+      } catch (error) {
+        if (workspaceCurrent()) toast("条目顺序保存失败：" + storageError(error));
+      }
+      if (revision !== state.notesRenderRevision || state.panel !== "notes" || !workspaceCurrent()) return;
+    }
     if (!rows.some(row => row.id === state.selectedNoteId)) state.selectedNoteId = rows[0]?.id || null;
     const host = $("noteList");
     const previous = noteView, reopenId = previous && notebookSheet?.contains(previous.editor) ? previous.id : null;
@@ -666,6 +689,21 @@
         const title = row.title.trim() || tr("未命名条目", "Untitled entry");
         const item = el("div", "dcn-note" + (row.id === state.selectedNoteId ? " is-current" : ""));
         item.dataset.noteId = row.id;
+        const dragHandle = button("", "dcn-note-drag", () => {});
+        dragHandle.title = tr("拖动调整顺序", "Drag to reorder");
+        dragHandle.setAttribute("aria-label", tr("调整条目顺序：" + title, "Reorder entry: " + title));
+        dragHandle.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown Home End");
+        const grip = document.createElementNS("http://www.w3.org/2000/svg","svg");
+        grip.setAttribute("viewBox","0 0 24 24"); grip.setAttribute("width","16"); grip.setAttribute("height","16");
+        grip.setAttribute("fill","currentColor"); grip.setAttribute("aria-hidden","true");
+        grip.innerHTML = '<circle cx="9" cy="5" r="1.35"/><circle cx="15" cy="5" r="1.35"/><circle cx="9" cy="12" r="1.35"/><circle cx="15" cy="12" r="1.35"/><circle cx="9" cy="19" r="1.35"/><circle cx="15" cy="19" r="1.35"/>';
+        dragHandle.append(grip);
+        dragHandle.addEventListener("pointerdown",event => startNoteReorder(event,row.id,dragHandle,item));
+        dragHandle.addEventListener("pointermove",moveNoteReorder);
+        dragHandle.addEventListener("pointerup",finishNoteReorder);
+        dragHandle.addEventListener("pointercancel",event => finishNoteReorder(event,true));
+        dragHandle.addEventListener("lostpointercapture",event => finishNoteReorder(event,true));
+        dragHandle.addEventListener("keydown",event => handleNoteReorderKey(event,row.id));
         const open = button(title, "dcn-note-open", () => {
           noteIntentRevision++; noteOpenIntent = null;
           state.selectedNoteId = row.id; renderList(); renderEditor(); renderActions();
@@ -687,8 +725,96 @@
         });
         deletion.title = tr("删除概念", "Delete concept");
         deletion.setAttribute("aria-label", tr("删除概念：" + title, "Delete concept: " + title) + (names.get(title) > 1 ? "（" + row.id + "）" : ""));
-        item.append(open, deletion); list.append(item);
+        item.append(dragHandle, open, deletion); list.append(item);
       }
+    }
+    function persistNoteOrder() {
+      const snapshot = {id:"notebook-order",order:state.noteRows.map(row => row.id),updatedAt:stamp()};
+      state.noteOrderSaveQueue = (state.noteOrderSaveQueue || Promise.resolve()).then(async () => {
+        if (!workspaceCurrent()) return false;
+        await put("settings", snapshot);
+        return workspaceCurrent();
+      }).catch(error => {
+        if (workspaceCurrent()) toast("条目顺序保存失败：" + storageError(error));
+        return false;
+      });
+      return state.noteOrderSaveQueue;
+    }
+    function visibleNoteIds() {
+      const query = state.noteQuery.trim().toLocaleLowerCase();
+      return state.noteRows.filter(row => !query || (row.title + "\n" + row.content).toLocaleLowerCase().includes(query)).map(row => row.id);
+    }
+    function applyVisibleOrder(ids, focusId) {
+      const currentIds = visibleNoteIds(), visibleSet = new Set(currentIds), nextIds = [...ids];
+      if (nextIds.length !== currentIds.length || nextIds.some(id => !visibleSet.has(id))
+          || new Set(nextIds).size !== nextIds.length || nextIds.every((id,index) => id === currentIds[index])) return false;
+      const byId = new Map(state.noteRows.map(row => [row.id,row]));
+      let cursor = 0;
+      state.noteRows = state.noteRows.map(row => visibleSet.has(row.id) ? byId.get(nextIds[cursor++]) : row);
+      void persistNoteOrder();
+      renderList(); renderActions();
+      if (focusId) [...list.querySelectorAll(".dcn-note")].find(row => row.dataset.noteId === focusId)
+        ?.querySelector(".dcn-note-drag")?.focus({preventScroll:true});
+      return true;
+    }
+    function moveVisibleNote(id, targetIndex) {
+      const ids = visibleNoteIds(), from = ids.indexOf(id);
+      if (from < 0) return false;
+      const to = Math.max(0, Math.min(ids.length - 1, targetIndex));
+      if (from === to) return false;
+      const [moved] = ids.splice(from,1); ids.splice(to,0,moved);
+      return applyVisibleOrder(ids,id);
+    }
+    let reorderDrag = null;
+    function startNoteReorder(event,id,handle,row) {
+      if (reorderDrag || event.button !== 0 || visibleNoteIds().length < 2) return;
+      event.preventDefault();
+      reorderDrag = {id,pointerId:event.pointerId,startY:event.clientY,handle,row,moved:false};
+      try { handle.setPointerCapture(event.pointerId); } catch (_error) {}
+    }
+    function moveNoteReorder(event) {
+      const drag = reorderDrag;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      if (!drag.moved && Math.abs(event.clientY - drag.startY) < 5) return;
+      drag.moved = true; event.preventDefault(); drag.row.classList.add("is-dragging");
+      const rows = [...list.querySelectorAll(".dcn-note")].filter(row => row !== drag.row);
+      if (!rows.length) return;
+      const first = rows[0].getBoundingClientRect(), last = rows[rows.length - 1].getBoundingClientRect();
+      if (event.clientY < first.top) list.insertBefore(drag.row,rows[0]);
+      else if (event.clientY > last.bottom) list.append(drag.row);
+      else {
+        let target = null, distance = Infinity;
+        for (const row of rows) {
+          const rect = row.getBoundingClientRect(), next = Math.abs(event.clientY - (rect.top + rect.height / 2));
+          if (next < distance) { distance = next; target = row; }
+        }
+        if (target) {
+          const rect = target.getBoundingClientRect();
+          list.insertBefore(drag.row,event.clientY < rect.top + rect.height / 2 ? target : target.nextSibling);
+        }
+      }
+      const bounds = list.getBoundingClientRect();
+      if (event.clientY < bounds.top + 28) list.scrollTop -= 12;
+      else if (event.clientY > bounds.bottom - 28) list.scrollTop += 12;
+    }
+    function finishNoteReorder(event,cancelled = false) {
+      const drag = reorderDrag;
+      if (!drag || event && event.pointerId !== drag.pointerId) return;
+      reorderDrag = null; drag.row.classList.remove("is-dragging");
+      try { if (drag.handle.hasPointerCapture?.(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId); } catch (_error) {}
+      if (cancelled) { if (drag.moved) renderList(); return; }
+      if (drag.moved) applyVisibleOrder([...list.querySelectorAll(".dcn-note")].map(row => row.dataset.noteId),drag.id);
+    }
+    function handleNoteReorderKey(event,id) {
+      const ids = visibleNoteIds(), index = ids.indexOf(id);
+      if (index < 0) return;
+      let target = index;
+      if (event.key === "ArrowUp") target = index - 1;
+      else if (event.key === "ArrowDown") target = index + 1;
+      else if (event.key === "Home") target = 0;
+      else if (event.key === "End") target = ids.length - 1;
+      else return;
+      event.preventDefault(); moveVisibleNote(id,target);
     }
     function renderEditor() {
       const row = state.noteRows.find(note => note.id === state.selectedNoteId);
