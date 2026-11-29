@@ -398,3 +398,55 @@
 @media(max-width:760px) and (prefers-reduced-motion:reduce){
     .dcn-mobile-sheet,.dcn-mobile-sheet[open]{animation:none;transition:none}
 }
+
+
+/* Manual ordering for notebook entries. */
+.dcn-dialog .dcn-note-drag {
+    appearance:none;
+    -webkit-appearance:none;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex:0 0 26px;
+    width:26px;
+    min-width:26px;
+    height:34px;
+    min-height:34px;
+    margin:0;
+    padding:0;
+    border:0!important;
+    border-radius:6px;
+    background:transparent!important;
+    color:var(--text-subtle,#64748b)!important;
+    box-shadow:none!important;
+    opacity:.58;
+    cursor:grab;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+}
+.dcn-dialog .dcn-note-drag:hover,
+.dcn-dialog .dcn-note-drag:focus-visible {
+    color:var(--text-primary)!important;
+    opacity:1;
+}
+.dcn-dialog .dcn-note-drag:focus-visible {
+    outline:2px solid var(--accent);
+    outline-offset:1px;
+}
+.dcn-dialog .dcn-note-drag:active { cursor:grabbing; }
+.dcn-dialog .dcn-note-drag svg { display:block; pointer-events:none; }
+.dcn-dialog .dcn-note.is-dragging {
+    opacity:.48;
+    border-color:var(--accent)!important;
+    background:var(--surface-3)!important;
+}
+@media(max-width:760px) {
+    .dcn-dialog .dcn-note-drag {
+        flex-basis:32px;
+        width:32px;
+        min-width:32px;
+        height:40px;
+        min-height:40px;
+    }
+}
