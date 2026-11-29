@@ -6,7 +6,7 @@
     const identifier = value => typeof value === 'string' && value.length > 0 && value.length <= 80
         && /^[A-Za-z0-9_.:-]+$/.test(value) && !['__proto__', 'prototype', 'constructor'].includes(value);
     const timestamp = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-    const empty = () => ({ notes: [], deleted: {} });
+    const empty = () => ({ notes: [], deleted: {}, order: [], orderUpdatedAt: 0, orderRevision: "" });
     const contentKey = note => JSON.stringify([note.title, note.content]);
     function note(value) {
         if (!object(value) || !identifier(value.id) || typeof value.title !== 'string'
@@ -24,9 +24,22 @@
     }
     function combine(states) {
         const deleted = {}, grouped = new Map(), byId = new Map();
+        let preferredOrder = null;
         for (const state of states) {
             if (object(state?.deleted)) for (const [id, at] of Object.entries(state.deleted)) {
                 if (identifier(id) && timestamp(at)) deleted[id] = Math.max(at, deleted[id] ?? 0);
+            }
+            if (Array.isArray(state?.order)) {
+                const order = [...new Set(state.order.filter(identifier))];
+                const updatedAt = timestamp(state.orderUpdatedAt) ? state.orderUpdatedAt : 0;
+                const revision = typeof state.orderRevision === "string" ? state.orderRevision.slice(0, 128) : "";
+                if (order.length || updatedAt > 0) {
+                    const candidate = { order, updatedAt, revision, key:JSON.stringify(order) };
+                    if (!preferredOrder || candidate.updatedAt > preferredOrder.updatedAt
+                        || candidate.updatedAt === preferredOrder.updatedAt && candidate.revision > preferredOrder.revision
+                        || candidate.updatedAt === preferredOrder.updatedAt && candidate.revision === preferredOrder.revision
+                            && candidate.key > preferredOrder.key) preferredOrder = candidate;
+                }
             }
             if (Array.isArray(state?.notes)) for (const raw of state.notes) {
                 const row = note(raw);
@@ -66,8 +79,26 @@
             while (byId.has(id) && contentKey(byId.get(id)) !== contentKey(row));
             if (deleted[id] === undefined || deleted[id] < row.updatedAt) byId.set(id, { ...row, id });
         }
-        return { notes: [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt
-            || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), deleted };
+        const rows = [...byId.values()];
+        let notes, order;
+        if (preferredOrder) {
+            const orderedIds = preferredOrder.order.filter(id => byId.has(id));
+            const rank = new Map(orderedIds.map((id, index) => [id, index]));
+            const unlisted = rows.filter(row => !rank.has(row.id)).sort((a, b) => b.updatedAt - a.updatedAt
+                || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+            const listed = rows.filter(row => rank.has(row.id)).sort((a, b) => rank.get(a.id) - rank.get(b.id));
+            notes = [...unlisted, ...listed];
+            order = orderedIds;
+        } else {
+            notes = rows.sort((a, b) => b.updatedAt - a.updatedAt
+                || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+            order = notes.map(row => row.id);
+        }
+        return {
+            notes, deleted, order,
+            orderUpdatedAt:preferredOrder?.updatedAt ?? 0,
+            orderRevision:preferredOrder?.revision ?? ""
+        };
     }
     function normalize(value) { return combine([object(value) ? value : empty()]); }
     function merge(left, right) { return combine([left, right]); }
@@ -80,6 +111,17 @@
             if (!row || ids.has(row.id)) throw new Error('笔记内容或编号无效，请检查后重试。');
             ids.add(row.id);
         }
+        if (value.order !== undefined) {
+            if (!Array.isArray(value.order) || value.order.some(id => !identifier(id))
+                || new Set(value.order).size !== value.order.length) {
+                throw new Error('笔记排序记录无效，请重新打开笔记本。');
+            }
+        }
+        if (value.orderUpdatedAt !== undefined && !timestamp(value.orderUpdatedAt))
+            throw new Error('笔记排序时间无效，请重新打开笔记本。');
+        if (value.orderRevision !== undefined
+            && (typeof value.orderRevision !== 'string' || value.orderRevision.length > 128))
+            throw new Error('笔记排序版本无效，请重新打开笔记本。');
         for (const [id, at] of Object.entries(value.deleted)) {
             if (!identifier(id) || !timestamp(at)) throw new Error('笔记删除记录无效，请重新打开笔记本。');
         }
