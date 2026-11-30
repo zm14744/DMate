@@ -31,6 +31,31 @@ function installNotebookTransport() {
   };
 }
 
+
+async function dragNotebookRow(page, listSelector, fromId, toId, mobile) {
+  const from = await page.locator(listSelector + ' .dcn-note[data-note-id="' + fromId + '"] .dcn-note-open').boundingBox();
+  const to = await page.locator(listSelector + ' .dcn-note[data-note-id="' + toId + '"]').boundingBox();
+  assert.ok(from && to, 'Both notebook rows are visible before dragging');
+  const start = {x:from.x + from.width / 2, y:from.y + from.height / 2};
+  const end = {x:to.x + to.width / 2, y:to.y + to.height - 2};
+  if (mobile) {
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{id:1,x:start.x,y:start.y}]});
+      await page.waitForTimeout(440);
+      await session.send('Input.dispatchTouchEvent', {type:'touchMove',touchPoints:[{id:1,x:end.x,y:end.y}]});
+      await page.waitForTimeout(60);
+      await session.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+    } finally { await session.detach(); }
+  } else {
+    await page.mouse.move(start.x,start.y);
+    await page.mouse.down();
+    await page.waitForTimeout(260);
+    await page.mouse.move(end.x,end.y,{steps:8});
+    await page.mouse.up();
+  }
+}
+
 async function runCase(browser, width, theme) {
   const context = await browser.newContext({ viewport: { width, height: 950 }, serviceWorkers: 'block',
     reducedMotion: 'reduce', ...(width <= 1100 ? { isMobile: true, hasTouch: true } : {}) });
@@ -87,6 +112,13 @@ async function runCase(browser, width, theme) {
       await page.keyboard.press('Escape');
       await sheet.waitFor({state:'hidden'});
     }
+    assert.equal(await dialog.locator('.dcn-note-drag').count(),0,'Notebook rows have no dedicated drag button');
+    const initialOrder = await dialog.locator('.dcn-note').evaluateAll(rows => rows.map(row => row.dataset.noteId));
+    const expectedOrder = [...initialOrder.slice(1), initialOrder[0]];
+    await dragNotebookRow(page,'#conceptNotebookDialog',initialOrder[0],initialOrder[initialOrder.length-1],compact);
+    await page.waitForFunction(expected => JSON.stringify([...document.querySelectorAll('#conceptNotebookDialog .dcn-note')].map(row => row.dataset.noteId)) === JSON.stringify(expected),expectedOrder);
+    assert.deepEqual(await page.evaluate(() => window.dmateConceptNotebook.getState().notes.map(note => note.id)),expectedOrder,
+      'A long press on the entry itself changes the saved order');
     await checkbox('beta').check();
     await dialog.locator('.dcn-note[data-note-id="alpha"] .dcn-note-open').click();
     assert.equal(await dialog.locator('.dcn-title').inputValue(), '当前打开的群概念');

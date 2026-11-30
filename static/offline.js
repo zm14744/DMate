@@ -4,7 +4,7 @@
   const libraryMobile = window.matchMedia("(max-width:1100px)");
   const libraryScroll = {concepts:0, questions:0};
   let libraryDetail = null;
-  let notebookSheet = null, noteView = null, replacingNoteSheet = false;
+  let notebookSheet = null, noteView = null, replacingNoteSheet = false, noteReorderController = null;
   let noteIntentRevision = 0, noteOpenIntent = null;
   const state = {
     storage: null, ready:false, concepts: [], questions: [], graph: null, translations: {concepts:{},questions:{}},
@@ -115,6 +115,7 @@
   function invalidateWorkspace() {
     if (!workspaceActive) return;
     workspaceActive = false;
+    noteReorderController?.destroy(); noteReorderController = null;
     closeNotebookSheet();
     notebookSheet?.destroy(); notebookSheet = null; noteView = null;
     state.ready = false;
@@ -641,6 +642,7 @@
     const peek = Boolean(notebookSheet?.isPeeked());
     const active = document.activeElement, field = active === previous?.name ? "name" : active === previous?.body ? "body" : null;
     const selection = field ? {start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection,scroll:active.scrollTop} : null;
+    noteReorderController?.destroy(); noteReorderController = null;
     replacingNoteSheet = true;
     try { notebookSheet?.close(); } finally { replacingNoteSheet = false; }
     host.replaceChildren();
@@ -689,26 +691,12 @@
         const title = row.title.trim() || tr("未命名条目", "Untitled entry");
         const item = el("div", "dcn-note" + (row.id === state.selectedNoteId ? " is-current" : ""));
         item.dataset.noteId = row.id;
-        const dragHandle = button("", "dcn-note-drag", () => {});
-        dragHandle.title = tr("拖动调整顺序", "Drag to reorder");
-        dragHandle.setAttribute("aria-label", tr("调整条目顺序：" + title, "Reorder entry: " + title));
-        dragHandle.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown Home End");
-        const grip = document.createElementNS("http://www.w3.org/2000/svg","svg");
-        grip.setAttribute("viewBox","0 0 24 24"); grip.setAttribute("width","16"); grip.setAttribute("height","16");
-        grip.setAttribute("fill","currentColor"); grip.setAttribute("aria-hidden","true");
-        grip.innerHTML = '<circle cx="9" cy="5" r="1.35"/><circle cx="15" cy="5" r="1.35"/><circle cx="9" cy="12" r="1.35"/><circle cx="15" cy="12" r="1.35"/><circle cx="9" cy="19" r="1.35"/><circle cx="15" cy="19" r="1.35"/>';
-        dragHandle.append(grip);
-        dragHandle.addEventListener("pointerdown",event => startNoteReorder(event,row.id,dragHandle,item));
-        dragHandle.addEventListener("pointermove",moveNoteReorder);
-        dragHandle.addEventListener("pointerup",finishNoteReorder);
-        dragHandle.addEventListener("pointercancel",event => finishNoteReorder(event,true));
-        dragHandle.addEventListener("lostpointercapture",event => finishNoteReorder(event,true));
-        dragHandle.addEventListener("keydown",event => handleNoteReorderKey(event,row.id));
-        const open = button(title, "dcn-note-open", () => {
+        const open = button(title, "dcn-note-open", () => {        const open = button(title, "dcn-note-open", () => {
           noteIntentRevision++; noteOpenIntent = null;
           state.selectedNoteId = row.id; renderList(); renderEditor(); renderActions();
           showNotebookEditor();
         });
+        open.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown Home End");
         if (row.title.trim()) open.setAttribute("data-i18n-content", "");
         open.setAttribute("aria-current", String(row.id === state.selectedNoteId));
         const deletion = button("", "dcn-note-delete", async event => {
@@ -725,7 +713,7 @@
         });
         deletion.title = tr("删除概念", "Delete concept");
         deletion.setAttribute("aria-label", tr("删除概念：" + title, "Delete concept: " + title) + (names.get(title) > 1 ? "（" + row.id + "）" : ""));
-        item.append(dragHandle, open, deletion); list.append(item);
+        item.append(open, deletion); list.append(item);
       }
     }
     function persistNoteOrder() {
@@ -744,7 +732,8 @@
       const query = state.noteQuery.trim().toLocaleLowerCase();
       return state.noteRows.filter(row => !query || (row.title + "\n" + row.content).toLocaleLowerCase().includes(query)).map(row => row.id);
     }
-    function applyVisibleOrder(ids, focusId) {
+
+    function applyVisibleOrder(ids, focusId, render = true) {
       const currentIds = visibleNoteIds(), visibleSet = new Set(currentIds), nextIds = [...ids];
       if (nextIds.length !== currentIds.length || nextIds.some(id => !visibleSet.has(id))
           || new Set(nextIds).size !== nextIds.length || nextIds.every((id,index) => id === currentIds[index])) return false;
@@ -752,9 +741,9 @@
       let cursor = 0;
       state.noteRows = state.noteRows.map(row => visibleSet.has(row.id) ? byId.get(nextIds[cursor++]) : row);
       void persistNoteOrder();
-      renderList(); renderActions();
+      if (render) { renderList(); renderActions(); }
       if (focusId) [...list.querySelectorAll(".dcn-note")].find(row => row.dataset.noteId === focusId)
-        ?.querySelector(".dcn-note-drag")?.focus({preventScroll:true});
+        ?.querySelector(".dcn-note-open")?.focus({preventScroll:true});
       return true;
     }
     function moveVisibleNote(id, targetIndex) {
@@ -765,57 +754,12 @@
       const [moved] = ids.splice(from,1); ids.splice(to,0,moved);
       return applyVisibleOrder(ids,id);
     }
-    let reorderDrag = null;
-    function startNoteReorder(event,id,handle,row) {
-      if (reorderDrag || event.button !== 0 || visibleNoteIds().length < 2) return;
-      event.preventDefault();
-      reorderDrag = {id,pointerId:event.pointerId,startY:event.clientY,handle,row,moved:false};
-      try { handle.setPointerCapture(event.pointerId); } catch (_error) {}
-    }
-    function moveNoteReorder(event) {
-      const drag = reorderDrag;
-      if (!drag || event.pointerId !== drag.pointerId) return;
-      if (!drag.moved && Math.abs(event.clientY - drag.startY) < 5) return;
-      drag.moved = true; event.preventDefault(); drag.row.classList.add("is-dragging");
-      const rows = [...list.querySelectorAll(".dcn-note")].filter(row => row !== drag.row);
-      if (!rows.length) return;
-      const first = rows[0].getBoundingClientRect(), last = rows[rows.length - 1].getBoundingClientRect();
-      if (event.clientY < first.top) list.insertBefore(drag.row,rows[0]);
-      else if (event.clientY > last.bottom) list.append(drag.row);
-      else {
-        let target = null, distance = Infinity;
-        for (const row of rows) {
-          const rect = row.getBoundingClientRect(), next = Math.abs(event.clientY - (rect.top + rect.height / 2));
-          if (next < distance) { distance = next; target = row; }
-        }
-        if (target) {
-          const rect = target.getBoundingClientRect();
-          list.insertBefore(drag.row,event.clientY < rect.top + rect.height / 2 ? target : target.nextSibling);
-        }
-      }
-      const bounds = list.getBoundingClientRect();
-      if (event.clientY < bounds.top + 28) list.scrollTop -= 12;
-      else if (event.clientY > bounds.bottom - 28) list.scrollTop += 12;
-    }
-    function finishNoteReorder(event,cancelled = false) {
-      const drag = reorderDrag;
-      if (!drag || event && event.pointerId !== drag.pointerId) return;
-      reorderDrag = null; drag.row.classList.remove("is-dragging");
-      try { if (drag.handle.hasPointerCapture?.(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId); } catch (_error) {}
-      if (cancelled) { if (drag.moved) renderList(); return; }
-      if (drag.moved) applyVisibleOrder([...list.querySelectorAll(".dcn-note")].map(row => row.dataset.noteId),drag.id);
-    }
-    function handleNoteReorderKey(event,id) {
-      const ids = visibleNoteIds(), index = ids.indexOf(id);
-      if (index < 0) return;
-      let target = index;
-      if (event.key === "ArrowUp") target = index - 1;
-      else if (event.key === "ArrowDown") target = index + 1;
-      else if (event.key === "Home") target = 0;
-      else if (event.key === "End") target = ids.length - 1;
-      else return;
-      event.preventDefault(); moveVisibleNote(id,target);
-    }
+    noteReorderController = window.DMateNotebookReorder?.mount(list, {
+      getIds:visibleNoteIds,
+      onReorder:(ids,id) => applyVisibleOrder(ids,id,false),
+      onMove:moveVisibleNote,
+      onCancel:renderList
+    }) || null;
     function renderEditor() {
       const row = state.noteRows.find(note => note.id === state.selectedNoteId);
       editor.hidden = !row;

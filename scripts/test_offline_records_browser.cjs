@@ -32,6 +32,31 @@ async function navigate(page, panel) {
   await page.locator('.offline-nav-item[data-panel="'+panel+'"]').click();
   await page.locator('#'+panel+'Panel').waitFor({state:'visible'});
 }
+
+async function dragNotebookRow(page, listSelector, fromId, toId, mobile) {
+  const from = await page.locator(listSelector + ' .dcn-note[data-note-id="' + fromId + '"] .dcn-note-open').boundingBox();
+  const to = await page.locator(listSelector + ' .dcn-note[data-note-id="' + toId + '"]').boundingBox();
+  assert.ok(from && to, 'Both notebook rows are visible before dragging');
+  const start = {x:from.x + from.width / 2, y:from.y + from.height / 2};
+  const end = {x:to.x + to.width / 2, y:to.y + to.height - 2};
+  if (mobile) {
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{id:1,x:start.x,y:start.y}]});
+      await page.waitForTimeout(440);
+      await session.send('Input.dispatchTouchEvent', {type:'touchMove',touchPoints:[{id:1,x:end.x,y:end.y}]});
+      await page.waitForTimeout(60);
+      await session.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+    } finally { await session.detach(); }
+  } else {
+    await page.mouse.move(start.x,start.y);
+    await page.mouse.down();
+    await page.waitForTimeout(260);
+    await page.mouse.move(end.x,end.y,{steps:8});
+    await page.mouse.up();
+  }
+}
+
 async function checkNoteControlRow(panel, expectEmpty, beforeCreate) {
   const page = panel.page(), viewport = page.viewportSize();
   const online = await panel.getAttribute('id') === 'conceptNotebookDialog';
@@ -358,6 +383,15 @@ async function exercise(page,reference,width) {
     const notes=await __offlineTestStore.all('notes');
     return notes.length===2&&notes.some(row=>row.content==='路径、回路和连通性');
   });
+  assert.equal(await notebook.locator('.dcn-note-drag').count(),0,'Offline notebook rows have no dedicated drag button');
+  const initialOrder = await page.locator('#noteList .dcn-note').evaluateAll(rows => rows.map(row => row.dataset.noteId));
+  const expectedNoteOrder = [...initialOrder].reverse();
+  await dragNotebookRow(page,'#noteList',initialOrder[0],initialOrder[initialOrder.length-1],width<=760);
+  await page.waitForFunction(expected => JSON.stringify([...document.querySelectorAll('#noteList .dcn-note')].map(row => row.dataset.noteId)) === JSON.stringify(expected),expectedNoteOrder);
+  await page.waitForFunction(async expected => {
+    const rows = await __offlineTestStore.all('settings');
+    return JSON.stringify(rows.find(row => row.id === 'notebook-order')?.order || []) === JSON.stringify(expected);
+  },expectedNoteOrder);
   assert.equal((await records(page,'notes')).find(row=>row.id===firstNote.id)?.content,'保留我的原始推导：幂集含有所有子集',
     'Creating and editing another note retains the original note content');
   assert.equal(await notebook.locator('.dcn-relation-trigger, .dcn-analysis-panel').count(),0,
@@ -373,6 +407,8 @@ async function exercise(page,reference,width) {
   if(width===390&&process.env.OFFLINE_RECORDS_SCREENSHOTS==='1')await page.screenshot({path:'/tmp/dmate-offline-records-390-notes.png'});
   await page.reload({waitUntil:'networkidle'});await ready(page);await navigate(page,'notes');
   assert.equal((await records(page,'notes')).length,2,'Notes survive a fully offline refresh');
+  assert.deepEqual(await page.locator('#noteList .dcn-note').evaluateAll(rows => rows.map(row => row.dataset.noteId)),expectedNoteOrder,
+    'The manually chosen order survives a fully offline refresh');
   if(width<=760){
     const sheet=notebook.locator('.dcn-mobile-sheet[open]');
     await sheet.locator('.dcn-sheet-handle[aria-expanded="false"]').waitFor();

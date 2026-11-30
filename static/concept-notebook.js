@@ -138,14 +138,16 @@ function mount(options){
   const query=search.value.trim().toLocaleLowerCase();
   return state.notes.filter(note=>(note.title+'\n'+note.content).toLocaleLowerCase().includes(query)).map(note=>note.id);
  }
- function applyVisibleOrder(ids,focusId){
+
+ function applyVisibleOrder(ids,focusId,render=true){
   const currentIds=visibleStateIds(),visibleSet=new Set(currentIds),nextIds=[...ids];
   if(nextIds.length!==currentIds.length||nextIds.some(id=>!visibleSet.has(id))||new Set(nextIds).size!==nextIds.length)return false;
   if(nextIds.every((id,index)=>id===currentIds[index]))return false;
   const byId=new Map(state.notes.map(note=>[note.id,note]));let cursor=0;
   state.notes=state.notes.map(note=>visibleSet.has(note.id)?byId.get(nextIds[cursor++]):note);
-  touchOrder();invalidate();persist();renderList();renderActions();
-  if(focusId){[...list.querySelectorAll('.dcn-note')].find(row=>row.dataset.noteId===focusId)?.querySelector('.dcn-note-drag')?.focus({preventScroll:true});}
+  touchOrder();invalidate();persist();
+  if(render){renderList();renderActions();}
+  if(focusId){[...list.querySelectorAll('.dcn-note')].find(row=>row.dataset.noteId===focusId)?.querySelector('.dcn-note-open')?.focus({preventScroll:true});}
   return true;
  }
  function moveVisibleNote(id,targetIndex){
@@ -156,48 +158,12 @@ function mount(options){
   const [moved]=ids.splice(from,1);ids.splice(to,0,moved);
   return applyVisibleOrder(ids,id);
  }
- let reorderDrag=null;
- function startNoteReorder(event,id,handle,row){
-  if(reorderDrag||event.button!==0||visibleStateIds().length<2)return;
-  event.preventDefault();
-  reorderDrag={id,pointerId:event.pointerId,startY:event.clientY,handle,row,moved:false};
-  try{handle.setPointerCapture(event.pointerId);}catch(_error){}
- }
- function moveNoteReorder(event){
-  const drag=reorderDrag;if(!drag||event.pointerId!==drag.pointerId)return;
-  if(!drag.moved&&Math.abs(event.clientY-drag.startY)<5)return;
-  drag.moved=true;event.preventDefault();drag.row.classList.add('is-dragging');
-  const rows=[...list.querySelectorAll('.dcn-note')].filter(row=>row!==drag.row);
-  if(!rows.length)return;
-  const first=rows[0].getBoundingClientRect(),last=rows[rows.length-1].getBoundingClientRect();
-  if(event.clientY<first.top){list.insertBefore(drag.row,rows[0]);}
-  else if(event.clientY>last.bottom){list.append(drag.row);}
-  else{
-   let target=null,distance=Infinity;
-   for(const row of rows){const rect=row.getBoundingClientRect(),next=Math.abs(event.clientY-(rect.top+rect.height/2));if(next<distance){distance=next;target=row;}}
-   if(target){const rect=target.getBoundingClientRect();list.insertBefore(drag.row,event.clientY<rect.top+rect.height/2?target:target.nextSibling);}
-  }
-  const bounds=list.getBoundingClientRect();
-  if(event.clientY<bounds.top+28)list.scrollTop-=12;
-  else if(event.clientY>bounds.bottom-28)list.scrollTop+=12;
- }
- function finishNoteReorder(event,cancelled=false){
-  const drag=reorderDrag;if(!drag||event&&event.pointerId!==drag.pointerId)return;
-  reorderDrag=null;drag.row.classList.remove('is-dragging');
-  try{if(drag.handle.hasPointerCapture?.(drag.pointerId))drag.handle.releasePointerCapture(drag.pointerId);}catch(_error){}
-  if(cancelled){if(drag.moved)renderList();return;}
-  if(drag.moved)applyVisibleOrder([...list.querySelectorAll('.dcn-note')].map(row=>row.dataset.noteId),drag.id);
- }
- function handleNoteReorderKey(event,id){
-  const ids=visibleStateIds(),index=ids.indexOf(id);if(index<0)return;
-  let target=index;
-  if(event.key==='ArrowUp')target=index-1;
-  else if(event.key==='ArrowDown')target=index+1;
-  else if(event.key==='Home')target=0;
-  else if(event.key==='End')target=ids.length-1;
-  else return;
-  event.preventDefault();moveVisibleNote(id,target);
- }
+ const noteReorder=root.DMateNotebookReorder?.mount(list,{
+  getIds:visibleStateIds,
+  onReorder:(ids,id)=>applyVisibleOrder(ids,id,false),
+  onMove:moveVisibleNote,
+  onCancel:renderList
+ });
  function invalidate(){
   deletePrompt?.finish(false);deletePending=null;serial++;active?.controller.abort();active=null;analysisComplete=false;result.replaceChildren();status.textContent='';renderActions();
  }
@@ -224,28 +190,14 @@ function mount(options){
    const name=noteName(note);
    const hit=el('label','dcn-note-select'),check=el('input');check.type='checkbox';check.checked=selected.has(note.id);check.setAttribute('aria-label',uiText('选择概念：'+name,'Select concept: '+name));hit.append(check);
    check.addEventListener('change',()=>{if(check.checked)selected.add(note.id);else selected.delete(note.id);invalidate();renderActions();});
-   const dragHandle=el('button','dcn-note-drag');dragHandle.type='button';
-   dragHandle.title=uiText('拖动调整顺序','Drag to reorder');
-   dragHandle.setAttribute('aria-label',uiText('调整条目顺序：'+name,'Reorder entry: '+name));
-   dragHandle.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
-   const grip=d.createElementNS('http://www.w3.org/2000/svg','svg');
-   grip.setAttribute('viewBox','0 0 24 24');grip.setAttribute('width','16');grip.setAttribute('height','16');
-   grip.setAttribute('fill','currentColor');grip.setAttribute('aria-hidden','true');
-   grip.innerHTML='<circle cx="9" cy="5" r="1.35"/><circle cx="15" cy="5" r="1.35"/><circle cx="9" cy="12" r="1.35"/><circle cx="15" cy="12" r="1.35"/><circle cx="9" cy="19" r="1.35"/><circle cx="15" cy="19" r="1.35"/>';
-   dragHandle.append(grip);
-   dragHandle.addEventListener('pointerdown',event=>startNoteReorder(event,note.id,dragHandle,row));
-   dragHandle.addEventListener('pointermove',moveNoteReorder);
-   dragHandle.addEventListener('pointerup',finishNoteReorder);
-   dragHandle.addEventListener('pointercancel',event=>finishNoteReorder(event,true));
-   dragHandle.addEventListener('lostpointercapture',event=>finishNoteReorder(event,true));
-   dragHandle.addEventListener('keydown',event=>handleNoteReorderKey(event,note.id));
-   const openNote=action(name,()=>{currentId=note.id;renderList();renderEditor();renderActions();openEditorSheet();},'dcn-note-open');
+   const openNote=action(name,()=>{   const openNote=action(name,()=>{currentId=note.id;renderList();renderEditor();renderActions();openEditorSheet();},'dcn-note-open');
+   openNote.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
    const remove=action('',event=>{event.stopPropagation();void removeNote(note.id);},'dcn-note-delete');
    remove.disabled=!!deletePending;remove.title=uiText('删除概念','Delete concept');
    const duplicate=names.get(name)>1?'（'+note.id+'）':'';
    remove.setAttribute('aria-label',uiText('删除概念：'+name,'Delete concept: '+name)+duplicate);
    if(note.title.trim())contentNode(openNote);
-   openNote.setAttribute('aria-current',String(note.id===currentId));row.append(dragHandle,hit,openNote,remove);list.append(row);
+   openNote.setAttribute('aria-current',String(note.id===currentId));row.append(hit,openNote,remove);list.append(row);
   }
  }
  function renderEditor(){
@@ -354,7 +306,7 @@ function mount(options){
   search.value=typeof value.search==='string'?value.search:'';question.value=typeof value.question==='string'?value.question:'';
   if(previous!==JSON.stringify([loadedContext,state.notes,[...selected].sort()]))invalidate();
   renderList();renderEditor();renderActions();ensureEditorPeek();
- },destroy(){if(destroyed)return;sheet?.close();hideAnalysisPanel();invalidate();destroyed=true;sheetMedia?.removeEventListener('change',onBreakpointChange);sheet?.destroy();button.removeEventListener('click',open);dialog.removeEventListener('close',onClose);dialog.removeEventListener('cancel',onCancel);dialog.removeEventListener('keydown',onKeyDown,true);dialog.removeEventListener('pointerdown',onPointerDown);for(const type of ['input','change','click'])dialog.removeEventListener(type,viewChange);if(dialog.open)dialog.close();dialog.replaceChildren();}};
+ },destroy(){if(destroyed)return;noteReorder?.destroy();sheet?.close();hideAnalysisPanel();invalidate();destroyed=true;sheetMedia?.removeEventListener('change',onBreakpointChange);sheet?.destroy();button.removeEventListener('click',open);dialog.removeEventListener('close',onClose);dialog.removeEventListener('cancel',onCancel);dialog.removeEventListener('keydown',onKeyDown,true);dialog.removeEventListener('pointerdown',onPointerDown);for(const type of ['input','change','click'])dialog.removeEventListener(type,viewChange);if(dialog.open)dialog.close();dialog.replaceChildren();}};
 }
 root.DMateConceptNotebook={mount};
 })(typeof window!=='undefined'?window:globalThis);
