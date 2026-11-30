@@ -691,7 +691,7 @@
         const title = row.title.trim() || tr("未命名条目", "Untitled entry");
         const item = el("div", "dcn-note" + (row.id === state.selectedNoteId ? " is-current" : ""));
         item.dataset.noteId = row.id;
-        const open = button(title, "dcn-note-open", () => {        const open = button(title, "dcn-note-open", () => {
+        const open = button(title, "dcn-note-open", () => {
           noteIntentRevision++; noteOpenIntent = null;
           state.selectedNoteId = row.id; renderList(); renderEditor(); renderActions();
           showNotebookEditor();

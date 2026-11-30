@@ -190,7 +190,7 @@ function mount(options){
    const name=noteName(note);
    const hit=el('label','dcn-note-select'),check=el('input');check.type='checkbox';check.checked=selected.has(note.id);check.setAttribute('aria-label',uiText('选择概念：'+name,'Select concept: '+name));hit.append(check);
    check.addEventListener('change',()=>{if(check.checked)selected.add(note.id);else selected.delete(note.id);invalidate();renderActions();});
-   const openNote=action(name,()=>{   const openNote=action(name,()=>{currentId=note.id;renderList();renderEditor();renderActions();openEditorSheet();},'dcn-note-open');
+   const openNote=action(name,()=>{currentId=note.id;renderList();renderEditor();renderActions();openEditorSheet();},'dcn-note-open');
    openNote.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
    const remove=action('',event=>{event.stopPropagation();void removeNote(note.id);},'dcn-note-delete');
    remove.disabled=!!deletePending;remove.title=uiText('删除概念','Delete concept');
