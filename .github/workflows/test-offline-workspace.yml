@@ -1,5 +1,11 @@
 name: Test offline workspace
 
+# Keep the latest validation for each ref; stale runs from rapid commits
+# should not queue behind the current workspace tests.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     paths:

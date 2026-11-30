@@ -1,5 +1,11 @@
 name: Build DMate Desktop
 
+# Keep only the latest push build for each ref. Manual platform builds remain
+# isolated so a Windows build does not cancel a separately requested macOS build.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.platform || 'push' }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
     inputs:

@@ -114,14 +114,17 @@
             if (!current) return false;
             return isPeeked() ? close({ restoreFocus:true }) : setPeek(true);
         };
-        handle.addEventListener('click', event => {
-            if (!draggedHandle || event.detail === 0) setPeek(!isPeeked());
-        });
-        handle.addEventListener('keydown', event => {
-            if (event.key !== 'Escape' || !isPeeked()) return;
+        // Escape must work while focus is inside the editor, not only when the
+        // small sheet handle itself has focus. The first press collapses the
+        // editor to its grabber; the next press closes the sheet.
+        sheet.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.isComposing) return;
             event.preventDefault();
             event.stopPropagation();
             dismissSheet();
+        });
+        handle.addEventListener('click', event => {
+            if (!draggedHandle || event.detail === 0) setPeek(!isPeeked());
         });
         sheet.addEventListener('cancel', event => {
             event.preventDefault();
