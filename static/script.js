@@ -23561,6 +23561,7 @@ function renderAll(options = {}) {
         startupSecondaryRenderPending = false;
         renderInfo();
         renderLearningSummary();
+        renderKnowledgeGraph();
         return;
     }
 
@@ -23572,7 +23573,6 @@ function renderAll(options = {}) {
     renderSessions();
     renderChat();
     if (startupPrimary) {
-        renderKnowledgeGraph();
         refreshInputAvailability();
         refreshConversationTitle();
         return;
