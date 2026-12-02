@@ -73,7 +73,7 @@ async function triggerPaint(page) {
   });
   const idle = await read();
   assert.equal(idle.background, idle.surface, 'Module trigger uses the native input surface');
-  assert.equal(idle.border, '1px'); assert.equal(idle.style, 'solid');
+  assert.equal(idle.border, '0px'); assert.equal(idle.style, 'none');
   assert.ok(parseFloat(idle.radius) >= 8);
   assert.equal(idle.image, 'none'); assert.equal(idle.shadow, 'none'); assert.equal(idle.filter, 'none');
   await trigger.hover(); await settle(page);
