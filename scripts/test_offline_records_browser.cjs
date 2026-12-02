@@ -257,7 +257,7 @@ async function onlineStyles(page,theme) {
   await checkNoteControlRow(notebook, false, emptyColumns);
   result.create=await style(notebook.locator('.dcn-new'));
   await notebook.locator('.dcn-search').fill('没有这条记录');
-  assert.equal(await notebook.locator('.dcn-list-empty').innerText(), '无');
+  assert.equal(await notebook.locator('.dcn-list-empty').innerText(), '暂无搜索结果');
   await notebook.locator('.dcn-search').fill('');
   result.remove=await circle(notebook.locator('.dcn-note-delete'));
   await notebook.locator('.dcn-note-delete').click();
