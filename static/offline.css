@@ -396,3 +396,44 @@ body.offline-workspace .offline-panel {
 body.offline-workspace .offline-sidebar.left {
     border-right:0!important;
 }
+
+/* Offline workspace: keep the current surfaces and colors, but remove the
+   outlines from all dropdowns, search fields and question disclosures. */
+@layer dmate-select-controls {
+    body.offline-workspace[data-appearance-theme] select:not([multiple]):is(:not([size]),[size="1"]) {
+        border:0!important;
+    }
+    :root:not([data-dmate-focus-input="pointer"]) body.offline-workspace[data-appearance-theme] select:not([multiple]):is(:not([size]),[size="1"]):not(:disabled):focus-visible {
+        border:0!important;
+        box-shadow:none!important;
+    }
+}
+@layer dmate-button-themes {
+    body.offline-workspace[data-appearance-theme] :is(.mobile-select-trigger,[aria-controls="mobileChoiceModal"]) {
+        border:0!important;
+    }
+    :root:not([data-dmate-focus-input="pointer"]) body.offline-workspace[data-appearance-theme] :is(.mobile-select-trigger,[aria-controls="mobileChoiceModal"]):focus-visible {
+        border:0!important;
+        box-shadow:none!important;
+    }
+}
+@layer dmate-search-controls {
+    body.offline-workspace[data-appearance-theme] :is(.dmate-search-wrap,.wrong-search-wrap,.dcn-search-wrap) > input,
+    body.offline-workspace[data-appearance-theme] input[type="search"] {
+        border:0!important;
+    }
+    :root:not([data-dmate-focus-input="pointer"]) body.offline-workspace[data-appearance-theme] :is(.dmate-search-wrap,.wrong-search-wrap,.dcn-search-wrap) > input:focus-visible,
+    :root:not([data-dmate-focus-input="pointer"]) body.offline-workspace[data-appearance-theme] input[type="search"]:focus-visible {
+        border:0!important;
+        box-shadow:none!important;
+    }
+}
+body.offline-workspace[data-appearance-theme] :is(#questionDetail,#conceptDetail) {
+    border:0!important;
+}
+body.offline-workspace[data-appearance-theme] :is(#questionDetail,#mistakeList) :is(.wrong-answer-details,.wrong-analysis-details) {
+    border:0!important;
+}
+body.offline-workspace[data-appearance-theme] :is(#questionDetail,#mistakeList) :is(.wrong-answer-details[open] > .wrong-answer-summary,.wrong-analysis-details[open] > .wrong-analysis-summary) {
+    border-bottom:0!important;
+}
