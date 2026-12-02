@@ -375,3 +375,15 @@ body.offline-workspace.has-custom-background .offline-panel { background:rgba(va
     border-radius:var(--dmate-tool-window-radius,18px);
   }
 }
+
+/* Offline wrong-book cards use the same borderless treatment as the online view.
+   Keep existing surface colors, spacing and text styles unchanged. */
+body.offline-workspace #mistakesPanel #mistakeList > .wrong-card {
+    border:0!important;
+}
+body.offline-workspace #mistakesPanel #mistakeList > .wrong-card :is(.wrong-answer-details,.wrong-analysis-details) {
+    border:0!important;
+}
+body.offline-workspace #mistakesPanel #mistakeList > .wrong-card :is(.wrong-answer-details[open] .wrong-answer-summary,.wrong-analysis-details[open] .wrong-analysis-summary) {
+    border-bottom:0!important;
+}
