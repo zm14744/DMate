@@ -30,11 +30,15 @@ jobs:
           root = pathlib.Path("browser-extension/edge")
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert manifest["manifest_version"] == 3
+          assert manifest["version"] == "1.0.5"
           assert manifest["side_panel"]["default_path"] == "sidebar.html"
           manifests = sorted(p.relative_to(root).as_posix() for p in root.rglob("manifest.json"))
           assert manifests == ["manifest.json"], f"Extension package must contain exactly one manifest.json: {manifests}"
           assert (root / "static/vendor/vendor-packages.json").is_file()
           html = (root / "sidebar.html").read_text(encoding="utf-8")
+          script = (root / "static/script.js").read_text(encoding="utf-8")
+          assert "function showCopyToast() {\n    // Transient toast notices are intentionally disabled throughout DMate.\n}" in script
+          assert ".copy-toast" not in html and ".copy-toast" not in script
           assert "<iframe" not in html.lower()
           assert "{{" not in html and "{%" not in html
           assert not re.search(r'\son[a-z]+\s*=', html, re.I)
@@ -112,7 +116,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DMate-Edge-Release-v1.0.4
+          name: DMate-Edge-Release-v1.0.5
           path: |
             browser-extension/DMate_Edge_Original_UI.zip
             browser-extension/DMate_Edge_Store_Assets.zip

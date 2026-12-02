@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DMate",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "在 Firefox 侧边栏中使用 DMate 离散数学智能辅学系统。",
   "browser_specific_settings": {
     "gecko": {

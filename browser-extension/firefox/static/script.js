@@ -10755,13 +10755,8 @@ function buildNativeSelectionClipboardPayload(node) {
 }
 
 
-function showCopyToast(message = "已复制") {
-    document.querySelectorAll(".copy-toast").forEach(node => node.remove());
-    const toast = document.createElement("div");
-    toast.className = "copy-toast";
-    toast.textContent = message;
-    document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 1200);
+function showCopyToast() {
+    // Transient toast notices are intentionally disabled throughout DMate.
 }
 
 async function writeRichClipboardWhenReady(payloadPromise, fallback) {

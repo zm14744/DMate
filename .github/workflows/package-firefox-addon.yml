@@ -44,7 +44,7 @@ jobs:
           root = pathlib.Path("browser-extension/firefox")
           manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert manifest["manifest_version"] == 3
-          assert manifest["version"] == "1.0.4"
+          assert manifest["version"] == "1.0.5"
           assert manifest["sidebar_action"]["default_panel"] == "sidebar.html"
           assert manifest["browser_specific_settings"]["gecko"]["id"]
           assert manifest["browser_specific_settings"]["gecko"]["strict_min_version"] == "140.0"
@@ -60,6 +60,9 @@ jobs:
           assert (root / "static/vendor/vendor-packages.json").is_file()
 
           html = (root / "sidebar.html").read_text(encoding="utf-8")
+          script = (root / "static/script.js").read_text(encoding="utf-8")
+          assert "function showCopyToast() {\n    // Transient toast notices are intentionally disabled throughout DMate.\n}" in script
+          assert ".copy-toast" not in html and ".copy-toast" not in script
           assert "<iframe" not in html.lower()
           assert "{{" not in html and "{%" not in html
           assert not re.search(r'\son[a-z]+\s*=', html, re.I)
@@ -166,7 +169,7 @@ jobs:
       - name: Upload Firefox submission artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DMate-Firefox-AMO-Submission-v1.0.4
+          name: DMate-Firefox-AMO-Submission-v1.0.5
           path: |
             browser-extension/DMate_Firefox_Addon.zip
             browser-extension/DMate_Firefox_Source_Code.zip
