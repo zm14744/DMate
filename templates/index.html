@@ -1537,5 +1537,21 @@ html[data-ui-language="en"] .learning-review-section-title {
 }
 </style>
 
+
+<style id="dmateWrongBookBorderlessCards">
+/* Keep the existing surfaces and colors; remove only the wrong-book card outlines. */
+@layer dmate-panel-surfaces {
+    body[data-appearance-theme] #wrongBookModal #wrongBookList > .wrong-card {
+        border:0!important;
+    }
+    body[data-appearance-theme] #wrongBookModal #wrongBookList > .wrong-card :is(.wrong-answer-details,.wrong-analysis-details) {
+        border:0!important;
+    }
+    body[data-appearance-theme] #wrongBookModal #wrongBookList > .wrong-card :is(.wrong-answer-details[open] .wrong-answer-summary,.wrong-analysis-details[open] .wrong-analysis-summary) {
+        border-bottom:0!important;
+    }
+}
+</style>
+
 </body>
 </html>
