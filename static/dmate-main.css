@@ -7790,3 +7790,46 @@ body[data-appearance-theme] .input .image-picker-wrap > #imageInput,
         height:0 !important;
     }
 }
+
+/* Online search empty states mirror the knowledge-graph prompt typography. */
+.dmate-search-empty-state {
+    box-sizing:border-box;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:12px;
+    padding:16px;
+    margin:0;
+    text-align:center;
+    background:transparent;
+    color:var(--text-muted);
+    font-size:var(--font-small);
+    font-weight:600;
+    line-height:1.4;
+}
+.dmate-search-empty-state > .dmate-search-empty-icon {
+    display:block;
+    flex:0 0 44px;
+    width:44px;
+    height:44px;
+    fill:none;
+    stroke:var(--text-subtle);
+    stroke-width:1.4;
+    stroke-linecap:round;
+    stroke-linejoin:round;
+    pointer-events:none;
+}
+#wrongBookList > .wrong-empty.dmate-search-empty-state {
+    background:transparent;
+    background-image:none;
+    box-shadow:none;
+}
+#conceptNotebookDialog .dcn-list > .dmate-search-empty-state {
+    width:100%;
+    min-width:0;
+    color:var(--text-muted);
+    font-size:var(--font-small);
+    font-weight:600;
+    line-height:1.4;
+}

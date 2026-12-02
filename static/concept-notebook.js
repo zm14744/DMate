@@ -183,7 +183,12 @@ function mount(options){
  function renderList(){
   const query=search.value.trim().toLocaleLowerCase();searchClear.hidden=!search.value;list.replaceChildren();
   const visible=state.notes.filter(note=>(note.title+'\n'+note.content).toLocaleLowerCase().includes(query));
-  if(!visible.length)list.append(el('p','dcn-list-empty',state.notes.length?uiText('无','None'):uiText('暂无条目','No entries yet')));
+  if(!visible.length){
+   if(query){
+    const empty=win.DMateSearchEmptyState?.create?.(uiText('暂无搜索结果','No search results'),{document:d,tagName:'p',className:'dcn-list-empty'});
+    list.append(empty||el('p','dcn-list-empty',uiText('暂无搜索结果','No search results')));
+   }else list.append(el('p','dcn-list-empty',uiText('暂无条目','No entries yet')));
+  }
   const names=new Map();for(const note of state.notes)names.set(noteName(note),(names.get(noteName(note))||0)+1);
   for(const note of visible){
    const row=el('div','dcn-note'+(note.id===currentId?' is-current':''));row.dataset.noteId=note.id;

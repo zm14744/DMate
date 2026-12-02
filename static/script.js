@@ -5,6 +5,28 @@ marked.setOptions({
 
 const dmateUiText = (source, english) => window.DMateI18n?.t(source, english) ?? source;
 const dmateUiLanguage = () => window.DMateI18n?.getLanguage() || "zh-CN";
+
+window.DMateSearchEmptyState = Object.freeze({
+    create(message, options = {}) {
+        const targetDocument = options.document || document;
+        const empty = targetDocument.createElement(options.tagName || "div");
+        empty.className = ["dmate-search-empty-state", options.className || ""].filter(Boolean).join(" ");
+        empty.setAttribute("role", "status");
+        empty.setAttribute("aria-live", "polite");
+
+        const icon = targetDocument.createElementNS("http://www.w3.org/2000/svg", "svg");
+        icon.setAttribute("class", "dmate-search-empty-icon");
+        icon.setAttribute("viewBox", "0 0 24 24");
+        icon.setAttribute("aria-hidden", "true");
+        icon.setAttribute("focusable", "false");
+        icon.innerHTML = '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>';
+
+        const label = targetDocument.createElement("span");
+        label.textContent = String(message ?? "");
+        empty.append(icon, label);
+        return empty;
+    }
+});
 const dmateKnowledgeLabel = value => {
     const label = window.DMateKnowledgeLanguage?.label(value, dmateUiLanguage());
     return label && label !== value ? label : dmateUiText(value);
@@ -10344,17 +10366,22 @@ function renderWrongBook() {
     updateWrongBookToolbar(allItems);
 
     if (!items.length) {
+        if (wrongBookSearch) {
+            list.append(window.DMateSearchEmptyState.create(
+                dmateUiText("暂无搜索结果", "No search results"),
+                {className:"wrong-empty"}
+            ));
+            return;
+        }
         if (!allItems.some(item => wrongBookStatus(item).key === wrongBookFilter)) {
             list.append(createLearningEmptyState("wrong-empty learning-empty-state", "wrongBookBtn",
                 dmateUiText("暂时没有错题", "No mistakes yet")));
             return;
         }
-        const empty = document.createElement("div");
-        empty.className = "wrong-empty";
-
-        empty.textContent = dmateUiText("无", "None");
-
-        list.appendChild(empty);
+        list.append(window.DMateSearchEmptyState.create(
+            dmateUiText("暂无搜索结果", "No search results"),
+            {className:"wrong-empty"}
+        ));
         return;
     }
 
