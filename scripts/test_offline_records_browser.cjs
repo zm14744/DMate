@@ -445,6 +445,8 @@ async function run(browser,width,theme) {
     const reference=await onlineStyles(page,theme);
     await page.evaluate(async()=>{await navigator.serviceWorker.register('/offline-service-worker.js',{scope:'/'});await navigator.serviceWorker.ready;});
     await page.goto(baseURL+'/offline',{waitUntil:'networkidle'});await ready(page);await page.waitForFunction(()=>navigator.serviceWorker.controller);
+    assert.equal(await page.locator('#offlineToast, .offline-toast, .copy-toast, #offlinePreparationStatus').count(),0,
+      'The offline workspace never renders transient toast notices');
     // Local appearance is a device preference, independent of the online
     // account. Give this visual comparison fixture its matching local theme.
     await page.evaluate(theme=>__offlineTestStore.put('settings',{id:'appearance',settings:{mode:theme},updatedAt:Date.now()}),theme);

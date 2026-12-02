@@ -50,12 +50,8 @@
     return node;
   }
 
-  function toast(message) {
-    const node = $("offlineToast");
-    node.textContent = String(message || "操作未完成");
-    node.hidden = false;
-    clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => { node.hidden = true; }, 3600);
+  function toast() {
+    // Transient toast notices are intentionally disabled throughout DMate.
   }
   function storageError(error) {
     const messages = {

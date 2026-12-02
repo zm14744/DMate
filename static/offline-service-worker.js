@@ -1,6 +1,6 @@
 "use strict";
-const CACHE_NAME = "dmate-offline-shell-v164";
-const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v163";
+const CACHE_NAME = "dmate-offline-shell-v165";
+const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v164";
 const CACHE_READY = "/__dmate_offline_ready__/"+CACHE_NAME;
 const PRECACHE = [
   "/static/appearance-bootstrap.js?v=5",
@@ -12,7 +12,7 @@ const PRECACHE = [
   "/static/icons/dmate-app-v52-48.png",
   "/static/icons/dmate-app-v52-192.png",
   "/static/icons/dmate-app-v52-180.png",
-  "/static/dmate-main.css?v=97",
+  "/static/dmate-main.css?v=98",
   "/static/graph-editor.css?v=29",
   "/static/drawing-workspace.css?v=60",
   "/static/modal-chrome.css",
@@ -25,7 +25,7 @@ const PRECACHE = [
   "/static/button-themes.css?v=72",
   "/static/offline-knowledge-graph.css?v=56",
   "/static/knowledge-graph-sheet.css?v=8",
-  "/static/offline.css?v=78",
+  "/static/offline.css?v=79",
   "/static/search-controls.css?v=30",
   "/static/search-controls.js?v=29",
   "/static/select-controls.css?v=46",
@@ -67,9 +67,9 @@ const PRECACHE = [
   "/static/vendor/fflate-0.8.2/fflate.min.js",
   "/static/offline-backup.js?v=3",
   "/static/backup-download.js?v=1",
-  "/static/offline-entry.js?v=50",
+  "/static/offline-entry.js?v=51",
   "/static/notebook-sheet.js?v=6",
-  "/static/offline.js?v=86",
+  "/static/offline.js?v=87",
   "/static/offline-content/concepts.zh-CN.json?v=34",
   "/static/offline-content/questions.zh-CN.json?v=34",
   "/static/offline-content/knowledge_graph.json?v=28",

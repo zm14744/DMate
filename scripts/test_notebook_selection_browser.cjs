@@ -68,6 +68,9 @@ async function runCase(browser, width, theme) {
   const count = () => page.evaluate(() => notebookSelectionProbe.requests.length);
   try {
     await page.goto(baseURL, { waitUntil: 'networkidle' });
+    await page.evaluate(() => window.showCopyToast('测试提醒'));
+    assert.equal(await page.locator('.copy-toast').count(), 0,
+      'Online actions never render transient toast notices');
     await page.evaluate(theme => {
       appearanceSettings.mode = theme; applyAppearanceSettings({ save: false });
       learningState.conceptNotebook = { notes: [

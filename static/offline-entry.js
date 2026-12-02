@@ -9,19 +9,6 @@
   function clearPreparationNotice() {
     document.getElementById("offlinePreparationStatus")?.remove();
   }
-  function showPreparationNotice() {
-    if (document.getElementById("offlinePreparationStatus")) return;
-    const notice = document.createElement("div");
-    notice.id = "offlinePreparationStatus";
-    notice.className = "copy-toast";
-    notice.setAttribute("role","status");
-    notice.setAttribute("aria-live","polite");
-    notice.style.maxWidth = "calc(100vw - 32px)";
-    notice.textContent = window.DMateI18n?.t?.("离线资源尚未准备完成，请联网打开离线版后重试",
-      "Offline resources are not ready. Reconnect and open offline mode, then retry.")
-      || "离线资源尚未准备完成，请联网打开离线版后重试";
-    document.body.append(notice);
-  }
   async function shellIsCached() {
     if (!supportsWorker || !("caches" in window)) return false;
     try {
@@ -64,7 +51,6 @@
     checking = true;
     try {
       if (!await shellIsCached()) {
-        if (!navigator.onLine) showPreparationNotice();
         return;
       }
       if (!navigator.onLine) await openOfflineWorkspace(true);
