@@ -1504,5 +1504,38 @@ html[data-ui-language="en"] .learning-review-section-title {
 }
 </style>
 
+
+<style id="dmateBorderlessSearchAndSelects">
+/* Remove only the outlines of search fields and dropdown controls on the online website.
+   Keep their existing backgrounds, text colors, icons and hover colors unchanged. */
+@layer dmate-search-controls {
+    body[data-appearance-theme] :is(.dmate-search-wrap,.wrong-search-wrap,.dcn-search-wrap) > input,
+    body[data-appearance-theme] input[type="search"] {
+        border:0!important;
+    }
+}
+@layer dmate-select-controls {
+    body[data-appearance-theme] select:not([multiple]):is(:not([size]),[size="1"]),
+    body[data-appearance-theme] :is(#ocrGroupingDialog select[data-group-field],.dmate-graph-scan .dge-overlay-tools select) {
+        border:0!important;
+    }
+    :root:not([data-dmate-focus-input="pointer"]) body[data-appearance-theme] select:not([multiple]):is(:not([size]),[size="1"]):not(:disabled):focus-visible,
+    :root:not([data-dmate-focus-input="pointer"]) body[data-appearance-theme] :is(#ocrGroupingDialog select[data-group-field],.dmate-graph-scan .dge-overlay-tools select):focus-visible {
+        border:0!important;
+        box-shadow:none!important;
+    }
+}
+@layer dmate-button-themes {
+    body[data-appearance-theme] :is(.mobile-select-trigger,#knowledgeGraphModal #knowledgeGraphCategoryTrigger,#wrongBookModal #wrongBookSortTrigger,[aria-controls="mobileChoiceModal"]) {
+        border:0!important;
+    }
+    :root:not([data-dmate-focus-input="pointer"]) body[data-appearance-theme] #knowledgeGraphModal #knowledgeGraphCategoryTrigger:focus-visible,
+    :root:not([data-dmate-focus-input="pointer"]) body[data-appearance-theme] #wrongBookModal #wrongBookSortTrigger:focus-visible {
+        border:0!important;
+        box-shadow:none!important;
+    }
+}
+</style>
+
 </body>
 </html>
