@@ -144,8 +144,9 @@ async function checkNativeStyle(page) {
   assert.ok(fields.length > 0);
   for (const field of fields) {
     assert.equal(field.appearance, 'auto', field.id + ': native desktop appearance');
-    assert.equal(field.border, 'solid', field.id + ': input border');
-    assert.ok(field.width >= 1 && field.radius >= 8, field.id + ': rounded input shape');
+    assert.equal(field.border, 'none', field.id + ': borderless native select');
+    assert.equal(field.width, 0, field.id + ': no border stroke');
+    assert.ok(field.radius >= 8, field.id + ': rounded input shape');
     assert.equal(field.image, 'none', field.id + ': no custom arrow image');
   }
 }

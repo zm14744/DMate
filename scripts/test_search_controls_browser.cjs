@@ -110,10 +110,10 @@ async function checkSearch(input, expectedStyle) {
   await input.evaluate(node => node.blur());
   await settle(input.page());
   const actual = await searchStyle(input);
-  assert.equal(actual.border, 'solid');
-  assert.equal(actual.width, '1px');
+  assert.equal(actual.border, 'none', 'Search fields remain borderless');
+  assert.equal(actual.width, '0px', 'Search fields do not reserve a border stroke');
   assert.equal(actual.background, actual.surface, 'Search uses the theme’s flat surface');
-  assert.equal(actual.color, actual.borderColor, 'Search uses the strong theme border');
+  assert.equal(actual.image, 'none');
   assert.equal(actual.image, 'none');
   assert.equal(actual.shadow, 'none');
   assert.equal(actual.radius, '999px', 'Search retains the pill shape at every viewport');
@@ -270,7 +270,7 @@ async function onlineSearches(page, reference) {
   await page.locator('#conceptNotebookDialog').waitFor({ state: 'visible' });
   const notebook = page.locator('#conceptNotebookDialog .dcn-search');
   await checkSearch(notebook, wrongStyle);
-  assert.notEqual((await searchStyle(notebook)).color, wrongStyle.color, 'Keyboard focus retains the online search border cue');
+  assert.equal((await searchStyle(notebook)).border, 'none', 'Keyboard focus keeps the search borderless');
   assert.ok((await clearButton(notebook).getAttribute('class')).includes('dcn-search-clear'), 'Reuse notebook clear control');
   await expectClear(notebook, false);
   for (const name of ['Alpha Graph', 'Beta Logic']) {
