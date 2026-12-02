@@ -23571,14 +23571,15 @@ function renderAll(options = {}) {
     renderOcrTasks();
     renderSessions();
     renderChat();
-    renderKnowledgeGraph();
     if (startupPrimary) {
+        renderKnowledgeGraph();
         refreshInputAvailability();
         refreshConversationTitle();
         return;
     }
     renderInfo();
     renderLearningSummary();
+    renderKnowledgeGraph();
     refreshInputAvailability();
     refreshConversationTitle();
 }
