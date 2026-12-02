@@ -387,3 +387,12 @@ body.offline-workspace #mistakesPanel #mistakeList > .wrong-card :is(.wrong-answ
 body.offline-workspace #mistakesPanel #mistakeList > .wrong-card :is(.wrong-answer-details[open] .wrong-answer-summary,.wrong-analysis-details[open] .wrong-analysis-summary) {
     border-bottom:0!important;
 }
+
+/* Remove the outer frame from the offline workspace panels and the sidebar
+   divider; retain the existing backgrounds, colors, radius and layout. */
+body.offline-workspace .offline-panel {
+    border:0!important;
+}
+body.offline-workspace .offline-sidebar.left {
+    border-right:0!important;
+}
