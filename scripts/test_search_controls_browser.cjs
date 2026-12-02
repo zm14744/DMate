@@ -114,7 +114,6 @@ async function checkSearch(input, expectedStyle) {
   assert.equal(actual.width, '0px', 'Search fields do not reserve a border stroke');
   assert.equal(actual.background, actual.surface, 'Search uses the theme’s flat surface');
   assert.equal(actual.image, 'none');
-  assert.equal(actual.image, 'none');
   assert.equal(actual.shadow, 'none');
   assert.equal(actual.radius, '999px', 'Search retains the pill shape at every viewport');
   assert.deepEqual(actual.wrapperBorder, ['0px', '0px', '0px', '0px'], 'Only the input paints a border');
