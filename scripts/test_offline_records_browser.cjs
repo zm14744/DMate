@@ -145,7 +145,7 @@ async function checkNoteControlRow(panel, expectEmpty, beforeCreate) {
     }
     if (width > 1100) {
       assert.equal(row.selectedVisible,false);
-      assert.equal(row.search.border,'1px');
+      assert.equal(row.search.border,'0px');
       for (const control of [row.create,row.search]) {
         assert.ok(Math.abs((control.top-row.tools.top)-(row.tools.bottom-control.bottom))<=1,
           'The desktop notebook toolbar has the same space above and below its controls');

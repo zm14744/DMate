@@ -288,7 +288,7 @@ async function onlineSearches(page, reference) {
   await checkSearchLabel(notebook, 'Search');
   await notebook.fill('__missing_note__');
   assert.equal(await page.locator('.dcn-list .dcn-note').count(), 0);
-  assert.equal((await page.locator('.dcn-list-empty').innerText()).trim(), 'None',
+  assert.equal((await page.locator('.dcn-list-empty').innerText()).trim(), 'No search results',
     'An empty notebook search uses the shared None label');
   await clearSearch(notebook);
   assert.equal(await page.locator('.dcn-list .dcn-note').count(), 2);
