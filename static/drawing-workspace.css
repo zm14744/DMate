@@ -4,7 +4,7 @@
 .graph-editor-dialog:has(.dmate-drawing-workspace),.dmate-drawing-workspace{--ddw-close-size:20px}
 .dmate-drawing-workspace{height:100%;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;gap:14px;padding-top:12px;color:var(--text-primary,#172033);position:relative}
 .ddw-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
-.ddw-name{width:190px;min-width:100px;max-width:100%;border:1px solid var(--border-strong,#cbd5e1);border-radius:9px;background:var(--surface-1,#fff);color:inherit;padding:9px 11px;font:inherit}
+.ddw-name{width:190px;min-width:100px;max-width:100%;border:0;border-radius:9px;background:var(--surface-1,#fff);color:inherit;padding:9px 11px;font:inherit}
 .ddw-page-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;min-width:0;max-width:100%}
 .ddw-page-actions>button{white-space:nowrap}
 .graph-editor-dialog>.graph-editor-dialog-head.has-drawing-header-export{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
