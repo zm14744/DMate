@@ -23553,16 +23553,48 @@ function installMobileVisualViewportFix() {
 // -----------------------------
 // 全刷新
 // -----------------------------
-function renderAll() {
+let startupSecondaryRenderPending = false;
+
+function renderAll(options = {}) {
+    if (options.startupPhase === "secondary") {
+        if (!startupSecondaryRenderPending) return;
+        startupSecondaryRenderPending = false;
+        renderInfo();
+        renderLearningSummary();
+        return;
+    }
+
+    const startupPrimary = options.startupPhase === "primary";
+    if (!startupPrimary) startupSecondaryRenderPending = false;
+
     syncConversationComposer();
     renderOcrTasks();
     renderSessions();
     renderChat();
+    renderKnowledgeGraph();
+    if (startupPrimary) {
+        refreshInputAvailability();
+        refreshConversationTitle();
+        return;
+    }
     renderInfo();
     renderLearningSummary();
-    renderKnowledgeGraph();
     refreshInputAvailability();
     refreshConversationTitle();
+}
+
+function scheduleInitialSecondaryRender() {
+    const finish = () => renderAll({startupPhase:"secondary"});
+    if (document.visibilityState === "hidden") {
+        window.setTimeout(finish, 0);
+        return;
+    }
+    if (typeof window.requestAnimationFrame === "function") {
+        // Let the core chat frame paint before filling the secondary panel.
+        window.requestAnimationFrame(() => window.requestAnimationFrame(finish));
+    } else {
+        window.setTimeout(finish, 0);
+    }
 }
 
 window.addEventListener("dmate:languagechange", () => {
@@ -24255,7 +24287,9 @@ document.addEventListener(
         standaloneDrawingSessionState = window.DMateGuestSession?.drawingState("drawings") || {};
         window.DMateChatEditDraft?.restore?.(window.DMateGuestSession?.read("edit"));
 
-        renderAll();
+        startupSecondaryRenderPending = true;
+        renderAll({startupPhase:"primary"});
+        scheduleInitialSecondaryRender();
         refreshInputAvailability();
         initAccountSystem();
         window.dmateConceptNotebook?.restoreViewState?.(window.DMateGuestSession?.read("notebook-view"));

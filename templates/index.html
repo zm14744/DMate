@@ -106,7 +106,8 @@ window.MathJax = {
 <script defer src="/static/vendor/dompurify-3.2.6/purify.min.js"></script>
 
 
-<link rel="stylesheet" href="/static/graph-editor.css?v={{ dmate_web_revision }}">
+<link rel="stylesheet" href="/static/graph-editor.css?v={{ dmate_web_revision }}" media="print" fetchpriority="low" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="/static/graph-editor.css?v={{ dmate_web_revision }}"></noscript>
 <style>
 .ocr-task-panel[hidden] { display:none !important; }
 .ocr-task-panel { flex:none; box-sizing:border-box; width:min(820px,calc(100% - 32px)); margin:0 auto 12px; padding:12px; border:1px solid var(--border-strong); border-radius:12px; background:var(--surface-2); max-height:min(42dvh,430px); overflow:auto; }
@@ -260,21 +261,27 @@ body[data-appearance-theme] .ocr-upload-stage .image-picker-wrap > #imageInput {
 }
 </style>
 <link rel="stylesheet" href="/static/voice-input.css?v={{ dmate_web_revision }}">
-<link rel="stylesheet" href="/static/concept-notebook.css?v={{ dmate_web_revision }}-borderless-1">
+<link rel="stylesheet" href="/static/concept-notebook.css?v={{ dmate_web_revision }}-borderless-1" media="print" fetchpriority="low" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="/static/concept-notebook.css?v={{ dmate_web_revision }}-borderless-1"></noscript>
 <link rel="stylesheet" href="/static/chat-composer.css?v={{ dmate_web_revision }}">
 <link rel="stylesheet" href="/static/chat-message-edit.css?v={{ dmate_web_revision }}">
 <link rel="stylesheet" href="/static/image-groups.css?v={{ dmate_web_revision }}">
-<link rel="stylesheet" href="/static/drawing-workspace.css?v={{ dmate_web_revision }}">
+<link rel="stylesheet" href="/static/drawing-workspace.css?v={{ dmate_web_revision }}" media="print" fetchpriority="low" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="/static/drawing-workspace.css?v={{ dmate_web_revision }}"></noscript>
 <link rel="stylesheet" href="/static/ai-answer-renderer.css?v={{ dmate_web_revision }}">
-<link rel="stylesheet" href="/static/modal-chrome.css?v={{ dmate_web_revision }}-borderless-1">
+<link rel="stylesheet" href="/static/modal-chrome.css?v={{ dmate_web_revision }}-borderless-1" media="print" fetchpriority="low" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="/static/modal-chrome.css?v={{ dmate_web_revision }}-borderless-1"></noscript>
 {% if is_dmate_android_app or is_dmate_desktop_app %}
-<link rel="stylesheet" href="/static/client-update.css?v={{ dmate_web_revision }}">
+<link rel="stylesheet" href="/static/client-update.css?v={{ dmate_web_revision }}" media="print" fetchpriority="low" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="/static/client-update.css?v={{ dmate_web_revision }}"></noscript>
 {% endif %}
 <link rel="stylesheet" href="/static/appearance-panels.css?v={{ dmate_web_revision }}">
-<link rel="stylesheet" href="/static/learning-report.css?v={{ dmate_web_revision }}">
+<link rel="stylesheet" href="/static/learning-report.css?v={{ dmate_web_revision }}" media="print" fetchpriority="low" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="/static/learning-report.css?v={{ dmate_web_revision }}"></noscript>
 <link rel="stylesheet" href="/static/red-circle-controls.css?v={{ dmate_web_revision }}">
 <link rel="stylesheet" href="/static/desktop-shell.css?v={{ dmate_web_revision }}">
-<link rel="stylesheet" href="/static/knowledge-graph-sheet.css?v={{ dmate_web_revision }}">
+<link rel="stylesheet" href="/static/knowledge-graph-sheet.css?v={{ dmate_web_revision }}" media="print" fetchpriority="low" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="/static/knowledge-graph-sheet.css?v={{ dmate_web_revision }}"></noscript>
 <link rel="stylesheet" href="/static/learning-panel.css?v={{ dmate_web_revision }}">
 <link rel="stylesheet" href="/static/ui-tooltip.css?v={{ dmate_web_revision }}">
 <link rel="stylesheet" href="/static/select-controls.css?v={{ dmate_web_revision }}">
