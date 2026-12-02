@@ -178,7 +178,8 @@ async function checkNoteControlRow(panel, expectEmpty, beforeCreate) {
     }
     assert.equal(row.newText,'新条目');
     assert.equal(row.create.radius,'10px','The labeled tablet action retains its corners');
-    for (const key of ['border','style']) assert.equal(row.create[key],row.search[key]);
+    assert.equal(row.create.border,'1px'); assert.equal(row.create.style,'solid');
+    assert.equal(row.search.border,'0px'); assert.equal(row.search.style,'none');
     if (hasAnalysis) {
       assert.ok(row.create.bottom < row.relation.top && Math.abs(row.create.left-row.relation.left)<1
         && Math.abs(row.create.right-row.search.right)<1,
