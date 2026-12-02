@@ -420,3 +420,9 @@
 @media (hover:none) and (pointer:coarse) {
     .dcn-dialog .dcn-note { touch-action:none; }
 }
+
+/* The two concept-note editor fields keep their surface and radius without an outline. */
+.dcn-dialog textarea.dcn-title,
+.dcn-dialog textarea.dcn-original {
+    border:0!important;
+}

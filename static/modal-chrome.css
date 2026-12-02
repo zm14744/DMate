@@ -251,3 +251,16 @@
     .dcn-confirm-actions > .dcn-confirm-delete:disabled,
     .dmate-delete-confirm-actions > .dmate-delete-confirm-delete:disabled { opacity:.5; cursor:wait!important; }
 }
+
+/* Remove only the outer frame stroke from popup windows across the app.
+   Keep each popup's existing surface, radius, shadow and internal separators. */
+body[data-appearance-theme] :is(.modal-card,.appearance-card,.ocr-review-dialog) {
+    border:0!important;
+}
+.modal-card,
+.appearance-card,
+.ocr-review-dialog,
+#downloadModal .download-modal-card,
+dialog[open] {
+    border:0!important;
+}
