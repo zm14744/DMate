@@ -56,7 +56,7 @@ async function chooseModule(page, value, english = false) {
   if (mobile(page)) assert.equal((await page.locator('#knowledgeGraphCategoryTrigger').innerText()).trim(), await moduleLabel(page, value, english));
 }
 
-async function triggerPaint(page) {
+async function triggerPaint(page, offline) {
   const trigger = page.locator('#knowledgeGraphCategoryTrigger');
   if (!mobile(page)) {
     assert.equal(await trigger.isVisible(), false, 'Desktop keeps its native select');
@@ -73,7 +73,8 @@ async function triggerPaint(page) {
   });
   const idle = await read();
   assert.equal(idle.background, idle.surface, 'Module trigger uses the native input surface');
-  assert.equal(idle.border, '0px'); assert.equal(idle.style, 'none');
+  assert.equal(idle.border, offline ? '1px' : '0px');
+  assert.equal(idle.style, offline ? 'solid' : 'none');
   assert.ok(parseFloat(idle.radius) >= 8);
   assert.equal(idle.image, 'none'); assert.equal(idle.shadow, 'none'); assert.equal(idle.filter, 'none');
   await trigger.hover(); await settle(page);
@@ -140,13 +141,13 @@ async function graphNavigationPaint(page) {
   }
 }
 
-async function moduleControls(page) {
+async function moduleControls(page, offline) {
   assert.equal(await page.locator('label[for="knowledgeGraphCategory"]').count(), 0, 'No outside Module label remains');
   const first = page.locator('#knowledgeGraphCategory option').first();
   assert.equal(await first.getAttribute('value'), '全部');
   assert.equal((await first.textContent()).trim(), '全部模块');
   assert.equal(await page.locator('#knowledgeGraphCategory').getAttribute('aria-label'), '按模块筛选');
-  await triggerPaint(page);
+  await triggerPaint(page, offline);
   for (const value of ['图论', '初等数论', '全部']) await chooseModule(page, value);
   if (mobile(page)) {
     await page.locator('#knowledgeGraphCategoryTrigger').tap();
@@ -359,7 +360,7 @@ async function runCase(browser, width, theme, offline) {
       await graphNavigationPaint(page);
     }
     await phoneToolbarRows(page, offline);
-    await moduleControls(page);
+    await moduleControls(page, offline);
     if (offline) {
       await sidebarAppearance(page);
       if (mobile(page)) {
@@ -396,7 +397,7 @@ async function disconnectedCase(browser) {
     await revealInterface(page);
     assert.equal(await page.evaluate(() => navigator.onLine), false);
     await offlineHeader(page);
-    await moduleControls(page);
+    await moduleControls(page, true);
     await studyMetadata(page);
     console.log('PASS disconnected reload: new module picker labels, offline chrome and plain study metadata remain available');
   } finally { await context.close(); }
