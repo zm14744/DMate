@@ -25,11 +25,10 @@ on:
     paths:
       - "scripts/generate_icons.py"
       - "scripts/stage_native_offline.py"
-      # The native offline bundle embeds the complete precache dependency list,
-      # including shared styles, graph tools, icons and content packs.
-      - "static/**"
+      # Web and offline-workspace asset changes are validated by their own
+      # workflows and must not rebuild desktop installers automatically.
+      # Refresh the embedded native offline bundle deliberately via workflow_dispatch.
       - "desktop/src-tauri/**"
-      - ".github/workflows/build-desktop.yml"
 
 jobs:
   build:
