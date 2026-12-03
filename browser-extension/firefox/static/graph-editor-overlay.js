@@ -162,7 +162,7 @@ function mount(host,o){
    scroll.scrollLeft=cx*ratio-scroll.clientWidth/2;
    scroll.scrollTop=cy*ratio-scroll.clientHeight/2;
  };
- // 100% fills the viewport width. "Fit" also accounts for tall images.
+ // Fit keeps the complete image visible inside the viewport.
  const fitImage=(fitDrawing=o.drawingOnly)=>{
    if(!loaded||scroll.clientWidth<=0||scroll.clientHeight<=0)return;
    if(fitDrawing&&fitGraph())return;
@@ -172,7 +172,7 @@ function mount(host,o){
    const viewportHeight=Math.max(1,scroll.clientHeight);
    const originalHeightAt100=viewportWidth*h/Math.max(1,w);
    // Image review fills the frame width; tall images remain draggable in the clipped viewport.
-   zoom(o.scanOnly?100:Math.min(100,(viewportHeight-4)/Math.max(1,originalHeightAt100)*100));
+   zoom(Math.min(100,(viewportHeight-4)/Math.max(1,originalHeightAt100)*100));
    const scale=viewportWidth*s.zoom/100;
    const padX=Math.max(0,(viewportWidth/scale-1)/2);
    const padY=Math.max(0,(viewportHeight/(scale*h/w)-1)/2);
