@@ -215,9 +215,10 @@ async function interrupted(page, desktop) {
                 assert.equal(sidebar.toolsClosed,true,'learning tools panel must close immediately');
                 assert.equal(sidebar.resourcesAdded,0,'opening a sidebar must not fetch or lazy-load assets');
                 if (width>1100) {
-                    assert.equal(sidebar.layoutDuration,'0s','desktop chat grid must not animate layout on every frame');
-                    assert.ok(sidebar.panelTransition.includes('opacity') && sidebar.panelTransition.includes('transform'),
-                        'desktop sidebar should animate only its own opacity and transform');
+                    assert.ok(sidebar.layoutDuration.split(',').some(value => parseFloat(value)>0),
+                        'desktop chat grid must resize continuously with the sidebar');
+                    assert.ok(sidebar.panelTransition.includes('opacity') && sidebar.panelTransition.includes('padding'),
+                        'desktop sidebar padding and opacity must follow the animated grid');
                 }
                 await page.waitForFunction(() => !document.querySelector('.center').hasAttribute('data-composer-motion'));
                 await page.evaluate(({language,homeDraft}) => {

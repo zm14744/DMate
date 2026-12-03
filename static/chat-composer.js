@@ -383,7 +383,7 @@
         if (first.every((rect, i) => Math.abs(rect.x-last[i].x) < .5
             && Math.abs(rect.y-last[i].y) < .5 && Math.abs(rect.width-last[i].width) < .5)) return;
 
-        const saved = targets.map(node => ['width', 'translate'].map(property => ({
+        const saved = targets.map(node => ['width', 'translate', 'margin-inline'].map(property => ({
             property, value:node.style.getPropertyValue(property),
             priority:node.style.getPropertyPriority(property)
         })));
@@ -398,8 +398,12 @@
             targets.forEach((node, i) => {
                 const from = first[i], to = last[i];
                 if (node === capsule) {
-                    const width = to.width + (from.width-to.width)*remaining;
-                    node.style.setProperty('width', Math.max(1, width)+'px', 'important');
+                    const width = Math.max(1, to.width + (from.width-to.width)*remaining);
+                    node.style.setProperty('width', width+'px', 'important');
+                    // Auto margins become zero while the interpolated capsule
+                    // is wider than the centered home wrapper. Keep its center
+                    // fixed there too, so the translation remains continuous.
+                    node.style.setProperty('margin-inline', 'calc(50% - '+width/2+'px)', 'important');
                 }
                 const dx = from.x+from.width/2-to.x-to.width/2;
                 const dy = from.y+from.height/2-to.y-to.height/2;

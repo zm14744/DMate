@@ -16,6 +16,10 @@
 <meta name="color-scheme" content="dark">
 <meta name="supported-color-schemes" content="dark">
 <meta name="theme-color" content="#171717">
+<style>
+html[data-appearance-background-pending] > body { visibility:hidden; opacity:0; }
+html[data-appearance-background-pending] :is(.appearance-background-layer,.appearance-mask-layer) { transition:none; }
+</style>
 <script src="/static/guest-session.js?v={{ dmate_web_revision }}"></script>
 <script id="dmateAppearanceBootstrap" src="/static/appearance-bootstrap.js?v={{ dmate_web_revision }}" data-scope="online" data-owner="{{ dmate_initial_appearance_owner or '' }}"></script>
 <meta name="application-name" content="DMate">

@@ -1,4 +1,7 @@
 /* Generated from templates/index.html by scripts/sync_offline_styles.py. */
+html[data-appearance-background-pending] > body { visibility:hidden; opacity:0; }
+html[data-appearance-background-pending] :is(.appearance-background-layer,.appearance-mask-layer) { transition:none; }
+
 .ocr-task-panel[hidden] { display:none !important; }
 .ocr-task-panel { flex:none; box-sizing:border-box; width:min(820px,calc(100% - 32px)); margin:0 auto 12px; padding:12px; border:1px solid var(--border-strong); border-radius:12px; background:var(--surface-2); max-height:min(42dvh,430px); overflow:auto; }
 .ocr-task-panel-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }

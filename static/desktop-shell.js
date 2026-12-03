@@ -18,6 +18,7 @@
         // Every visit starts with the same compact layout for guests and accounts.
         let sidebarCollapsed = true;
         let toolsOpen = false;
+        let cancelScrollAnchor = () => {};
 
         function label(button, source) {
             const value = root.DMateI18n?.t(source) || source;
@@ -56,8 +57,10 @@
         }
 
         function preserveChatPosition() {
+            cancelScrollAnchor();
             const chat = document.getElementById('chat');
-            if (!chat) return;
+            if (!chat || !root.ResizeObserver) return;
+            let width = chat.getBoundingClientRect().width;
             const viewport = chat.getBoundingClientRect();
             const atBottom = chat.scrollHeight - chat.clientHeight - chat.scrollTop <= 24;
             const anchor = atBottom ? null : Array.from(chat.querySelectorAll('.msg')).find(message => {
@@ -67,18 +70,34 @@
             if (!atBottom && !anchor) return;
             const offset = anchor ? anchor.getBoundingClientRect().top - viewport.top : 0;
 
-            // The grid changes width once. Restore the visible message after
-            // that single reflow instead of observing every frame of a layout
-            // animation across the entire conversation.
-            root.requestAnimationFrame(() => {
-                if (!chat.isConnected) return;
-                if (atBottom) {
-                    chat.scrollTop = chat.scrollHeight - chat.clientHeight;
-                } else if (anchor && chat.contains(anchor)) {
+            const cancel = () => {
+                observer.disconnect();
+                root.clearTimeout(timer);
+                chat.removeEventListener('wheel', cancel);
+                chat.removeEventListener('touchstart', cancel);
+                document.removeEventListener('keydown', onScrollKey, true);
+                if (cancelScrollAnchor === cancel) cancelScrollAnchor = () => {};
+            };
+            const onScrollKey = event => {
+                if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)
+                    && !event.target.closest?.('input, textarea, select, [contenteditable]')) cancel();
+            };
+            const observer = new root.ResizeObserver(() => {
+                const nextWidth = chat.getBoundingClientRect().width;
+                if (Math.abs(nextWidth - width) < 0.1) return;
+                width = nextWidth;
+                if (atBottom) chat.scrollTop = chat.scrollHeight - chat.clientHeight;
+                else if (chat.contains(anchor)) {
                     const delta = anchor.getBoundingClientRect().top - chat.getBoundingClientRect().top - offset;
                     if (Math.abs(delta) > 0.5) chat.scrollTop += delta;
-                }
+                } else cancel();
             });
+            const timer = root.setTimeout(cancel, 320);
+            cancelScrollAnchor = cancel;
+            chat.addEventListener('wheel', cancel, {passive:true});
+            chat.addEventListener('touchstart', cancel, {passive:true});
+            document.addEventListener('keydown', onScrollKey, true);
+            observer.observe(chat);
         }
 
         function setSidebarCollapsed(collapsed) {
@@ -125,6 +144,7 @@
         });
 
         const onBreakpointChange = event => {
+            cancelScrollAnchor();
             desktop = event.matches;
             renderSidebar();
             setToolsOpen(false);

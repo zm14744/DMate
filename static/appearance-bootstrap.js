@@ -22,11 +22,15 @@
   const readJSON = (storage,key) => {try {return JSON.parse(storage.getItem(key) || 'null');} catch (_) {return null;}};
   const guest = window.DMateGuestSession;
   const meta = scope === 'online' && owner ? readJSON(localStorage,'discrete_math_ai_cloud_sync_v1') : null;
+  const wallpaperPending = 'data-appearance-background-pending';
+  if (scope === 'online' && (owner ? meta?.username === owner : guest?.sections().includes('background'))) {
+    document.documentElement.setAttribute(wallpaperPending,'');
+  }
   let settings = normalize(scope === 'offline' ? readJSON(localStorage,offlineKey)
     : owner ? readJSON(localStorage,'discrete_math_ai_appearance_v1::'+encodeURIComponent(owner))
       || (meta?.username === owner ? readJSON(localStorage,'discrete_math_ai_appearance_v1') : null)
       : guest?.read('appearance'));
-  let picture = null, epoch = 0, task = Promise.resolve();
+  let picture = null, rejectedBlob = null, epoch = 0, task = Promise.resolve();
   function paint() {
     const root = document.documentElement, body = document.body;
     root.dataset.appearanceTheme = defaults.mode;
@@ -46,7 +50,15 @@
     document.querySelector('meta[name="supported-color-schemes"]')?.setAttribute('content','dark');
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#171717');
     const layer = document.getElementById('appearanceBackgroundLayer');
-    if (picture && layer && body) {layer.style.backgroundImage = 'url("'+picture.url+'")';body.classList.add('has-custom-background');}
+    if (picture && layer && body) {
+      layer.style.backgroundImage = 'url("'+picture.url+'")';
+      body.classList.add('has-custom-background');
+      if (root.hasAttribute(wallpaperPending)) {
+        // Resolve the restored layers at their final opacity before revealing the workspace.
+        getComputedStyle(layer).opacity;
+        root.removeAttribute(wallpaperPending);
+      }
+    }
   }
   const observer = new MutationObserver(() => {
     paint();
@@ -60,15 +72,29 @@
     try {image.src = url;await image.decode();return {blob,url};}
     catch (_) {URL.revokeObjectURL(url);return null;}
   }
+  async function sameBlob(a,b) {
+    if (a === b) return true;
+    if (!a || !b || a.size !== b.size || a.type !== b.type) return false;
+    const signature = async blob => {
+      const buffer = await blob.arrayBuffer();
+      return new Uint8Array(window.crypto?.subtle ? await crypto.subtle.digest('SHA-256',buffer) : buffer);
+    };
+    const [first,second] = await Promise.all([signature(a),signature(b)]);
+    return first.every((byte,index) => byte === second[index]);
+  }
   function begin(load) {
     const generation = ++epoch;
     task = Promise.resolve(load).then(async value => {
       if (generation !== epoch) return;
       if (scope === 'offline' && value?.settings) {settings = normalize(value.settings);paint();}
-      const decoded = await decode(value?.backgroundBlob ?? value);
+      const blob = value?.backgroundBlob ?? value;
+      const decoded = await decode(blob);
       if (generation !== epoch) {if (decoded) URL.revokeObjectURL(decoded.url);return;}
+      if (scope === 'online' && !decoded && blob instanceof Blob) rejectedBlob = blob;
       picture = decoded;paint();
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      if (generation === epoch && !picture) document.documentElement.removeAttribute(wallpaperPending);
+    });
   }
   async function onlineBackground() {
     if (!owner) return guest?.readBlob('background');
@@ -76,7 +102,7 @@
     return new Promise(resolve => {
       const opening = indexedDB.open('discrete_math_ai_appearance_assets_v1',1);
       opening.onupgradeneeded = () => {opening.transaction.abort();};
-      opening.onerror = () => resolve(null);
+      opening.onerror = opening.onblocked = () => resolve(null);
       opening.onsuccess = () => {
         const db = opening.result;
         if (!db.objectStoreNames.contains('assets')) {db.close();resolve(null);return;}
@@ -86,18 +112,20 @@
       };
     });
   }
-  function cancel() {epoch++;if (picture) URL.revokeObjectURL(picture.url);picture = null;observer.disconnect();}
+  function cancel() {
+    epoch++;
+    document.documentElement.removeAttribute(wallpaperPending);
+    if (picture) URL.revokeObjectURL(picture.url);
+    picture = null;rejectedBlob = null;observer.disconnect();
+  }
   window.DMateAppearanceBootstrap = Object.freeze({scope,owner,get settings() {return {...settings};},
     restoreOffline:load => {if (scope === 'offline') begin(load);},
     rememberOffline:value => {if (scope === 'offline') {settings = normalize(value);try {localStorage.setItem(offlineKey,JSON.stringify(settings));} catch (_) {}}},
+    isRejectedPicture:blob => sameBlob(rejectedBlob,blob),
     async takePicture(blob) {
       await task;
       if (!picture) return null;
-      if (blob && blob !== picture.blob) {
-        if (blob.size !== picture.blob.size || blob.type !== picture.blob.type) {cancel();return null;}
-        const hash = async value => [...new Uint8Array(await crypto.subtle.digest('SHA-256',await value.arrayBuffer()))].join(',');
-        if (await hash(blob) !== await hash(picture.blob)) {cancel();return null;}
-      }
+      if (blob && !await sameBlob(blob,picture.blob)) {cancel();return null;}
       const result = picture;picture = null;epoch++;observer.disconnect();return result;
     },cancel});
   if (scope === 'online') begin(onlineBackground());

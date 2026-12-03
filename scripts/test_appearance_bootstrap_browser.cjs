@@ -53,14 +53,54 @@ async function seed(page, width) {
 async function captureFrames(context) {
   await context.addInitScript(() => {
     window.__appearanceFrames=[];
-    const frame=()=>{if (document.body && document.getElementById('appearanceBackgroundLayer')) {
+    const frame=()=>{
+      const layer=document.getElementById('appearanceBackgroundLayer'), mask=document.querySelector('.appearance-mask-layer');
+      const field=document.querySelector('.input #text');
+      if (document.body && layer && mask) {
       __appearanceFrames.push({accent:document.documentElement.style.getPropertyValue('--accent'),theme:document.documentElement.dataset.appearanceTheme,font:document.documentElement.style.getPropertyValue('--font-scale'),
-        panel:document.documentElement.style.getPropertyValue('--panel-alpha')});
+        panel:document.documentElement.style.getPropertyValue('--panel-alpha'),
+        visible:getComputedStyle(document.body).opacity!=='0' && getComputedStyle(document.body).visibility==='visible',
+        wallpaper:document.body.classList.contains('has-custom-background') && !!layer.style.backgroundImage,
+        imageOpacity:getComputedStyle(layer).opacity, maskOpacity:getComputedStyle(mask).opacity,
+        capsule:field && getComputedStyle(field.closest('.input')).borderTopColor,
+        fieldBorder:field && getComputedStyle(field).borderTopWidth, fieldFocused:field && field===document.activeElement});
     } if (__appearanceFrames.length<180) requestAnimationFrame(frame);};requestAnimationFrame(frame);
   });
 }
+function verifyWorkspaceFrames(frames, valid) {
+  const visible=frames.filter(frame=>frame.visible);
+  assert.ok(visible.length && visible.every(frame=>frame.wallpaper===valid),valid
+    ? 'The first visible workspace frame already contains the saved wallpaper'
+    : 'An invalid saved image reveals the normal workspace');
+  if (valid) assert.ok(visible.every(frame=>frame.imageOpacity==='1' && frame.maskOpacity==='1'),
+    'The wallpaper and its mask are fully painted on every visible startup frame');
+  const composer=visible.filter(frame=>frame.capsule);
+  assert.ok(composer.length && composer.every(frame=>frame.capsule===composer[composer.length-1].capsule
+    && frame.fieldBorder==='0px' && !frame.fieldFocused),'The unfocused composer keeps its settled border throughout startup');
+}
+async function delayWallpaperDecode(page) {
+  await page.addInitScript(() => {
+    const decode=HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode=async function () {
+      if (this.src.startsWith('blob:')) {
+        HTMLImageElement.prototype.decode=decode;
+        await new Promise(resolve=>{window.__releaseWallpaperDecode=resolve;});
+      }
+      return decode.call(this);
+    };
+  });
+}
+async function releaseWallpaperDecode(page, valid=true) {
+  await page.waitForFunction(()=>window.__releaseWallpaperDecode && window.__appearanceFrames.length>=2);
+  const waiting=await page.evaluate(()=>__appearanceFrames.slice());
+  assert.ok(waiting.every(frame=>!frame.visible),'The workspace must remain unpainted while its saved wallpaper is being decoded');
+  await page.evaluate(()=>__releaseWallpaperDecode());
+  await page.waitForFunction(()=>__appearanceFrames.some(frame=>frame.visible && frame.capsule));
+  verifyWorkspaceFrames(await page.evaluate(()=>__appearanceFrames),valid);
+}
 async function verifiedOnline(context, accent) {
   const page=await context.newPage(), main=gate(), auth=gate();let authRequested=false;
+  await delayWallpaperDecode(page);
   await page.route(base+'/',async route=>{
     const response=await route.fetch(),html=(await response.text()).replace(/(id="dmateAppearanceBootstrap"[^>]*data-owner=")[^"]*/, '$1'+owner);
     await route.fulfill({response,body:html});
@@ -69,6 +109,7 @@ async function verifiedOnline(context, accent) {
   await page.route('**/auth/me',async route=>{authRequested=true;await auth.ready;await route.fulfill({json:{configured:true,authenticated:true,user:{username:owner}}});});
   await page.route('**/sync*',route=>route.fulfill({json:{revision:0,sessions:[],learning:{}}}));
   await page.goto(base+'/',{waitUntil:'commit'});
+  await releaseWallpaperDecode(page);
   await savedPaint(page,accent); // Main script is still held, proving head restoration.
   const initialURL=(await sample(page)).backgroundImage;
   main.release();await page.waitForFunction(()=>typeof initAppearanceSystem==='function');
@@ -80,6 +121,7 @@ async function verifiedOnline(context, accent) {
   await savedPaint(page,accent);
   assert.equal((await sample(page)).backgroundImage,initialURL,'Verified account initialization keeps the same wallpaper');
   const frames=await page.evaluate(()=>__appearanceFrames);
+  verifyWorkspaceFrames(frames,true);
   assert.ok(frames.length>0);
   assert.ok(frames.every(frame=>frame.theme==='dark' && frame.accent===accent && frame.font==='1' && frame.panel==='0.8'),'Every painted frame keeps the saved colors and standard text size');
   assert.equal(await page.evaluate(()=>document.documentElement.style.backgroundColor),'rgb(13, 13, 13)','The root overscroll color is black after legacy settings load');
@@ -100,11 +142,13 @@ async function offlineStartup(context, accent) {
   await page.close();
 }
 async function guestIsolation(context) {
-  const page=await context.newPage(), main=gate();
+  const page=await context.newPage();let main=gate();
   await page.route('**/static/script.js*',async route=>{await main.ready;await route.continue();});
   await page.route('**/auth/me',route=>route.fulfill({json:{configured:true,authenticated:false}}));
   await page.goto(base+'/',{waitUntil:'commit'});
   await page.waitForFunction(()=>document.body && document.getElementById('appearanceBackgroundLayer'));
+  await page.waitForFunction(()=>__appearanceFrames.length>=1);
+  assert.ok(await page.evaluate(()=>__appearanceFrames[0].visible),'A new guest sees the first workspace frame immediately');
   assert.equal((await sample(page)).theme,'dark');assert.equal((await sample(page)).background,false,'Guest does not inherit account wallpaper or offline appearance');
   assert.deepEqual(await page.evaluate(()=>[
     document.documentElement.style.backgroundColor,
@@ -112,11 +156,26 @@ async function guestIsolation(context) {
     getComputedStyle(document.body).backgroundColor
   ]),['rgb(13, 13, 13)','#171717','rgb(13, 13, 13)'],'The first document, browser bar and page use their black-theme colors despite the light OS preference');
   main.release();await page.waitForFunction(()=>typeof appearanceSettings!=='undefined' && accountState.configured!==null);
-  await page.evaluate(async profile=>{appearanceSettings={...profile};applyAppearanceSettings({save:true});
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=8;const blob=await new Promise(resolve=>canvas.toBlob(resolve));
-    await writeAppearanceBackgroundBlob(blob);setAppearanceBackgroundVisual(blob);},profile);
-  await page.reload({waitUntil:'networkidle'});
+  await page.evaluate(profile=>{appearanceSettings={...profile};applyAppearanceSettings({save:true});},profile);
+  const writePicture=corrupt=>page.evaluate(async corrupt=>{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=8;
+    const png=await new Promise(resolve=>canvas.toBlob(resolve));
+    await writeAppearanceBackgroundBlob(corrupt ? new Blob([new Uint8Array(png.size)],{type:png.type}) : png);
+  },corrupt);
+  await writePicture(false);
+  await delayWallpaperDecode(page);
+  main=gate();await page.reload({waitUntil:'commit'});
+  await releaseWallpaperDecode(page);main.release();
+  await page.waitForFunction(()=>typeof appearanceSettings!=='undefined' && accountState.configured!==null);
   assert.equal((await sample(page)).theme,'dark');assert.equal((await sample(page)).accent,'#8b5cf6');assert.equal((await sample(page)).background,true,'Same guest tab reload preserves its temporary appearance');
+  await writePicture(true);
+  main=gate();await page.reload({waitUntil:'commit'});
+  await releaseWallpaperDecode(page,false);main.release();
+  await page.waitForFunction(()=>typeof appearanceSettings!=='undefined' && accountState.configured!==null);
+  await page.evaluate(()=>loadAppearanceBackground());
+  assert.equal((await sample(page)).background,false,'Later application initialization also leaves the broken wallpaper cleared');
+  await writePicture(false);await page.evaluate(()=>loadAppearanceBackground());
+  await savedPaint(page,'#8b5cf6'); // A replacement of the same size and MIME type still restores normally.
   await page.close();
   const fresh=await context.newPage();await fresh.goto(base+'/',{waitUntil:'domcontentloaded'});
   assert.equal((await sample(fresh)).theme,'dark');assert.equal((await sample(fresh)).accent,'#3b82f6');assert.equal((await sample(fresh)).background,false,'Closed guest tab never restores in a new tab');

@@ -77,9 +77,9 @@ async function warm(page) {
   const deadline=Date.now()+30000;
   while(Date.now()<deadline) {
     if(await page.evaluate(async()=>{
-      const cache=await caches.open('dmate-offline-shell-v154');
+      const cache=await caches.open('dmate-offline-shell-v167');
       return !!await cache.match('/offline')
-        && !!await cache.match('/__dmate_offline_ready__/dmate-offline-shell-v154');
+        && !!await cache.match('/__dmate_offline_ready__/dmate-offline-shell-v167');
     }))return;
     await page.waitForTimeout(50);
   }
@@ -139,13 +139,14 @@ async function manualReturn(page) {
       if(shell)await(await caches.open(latest)).put('/offline',shell);
     });
     await network(true);
-    await page.locator('#offlinePreparationStatus').waitFor({state:'visible'});
+    await page.waitForFunction(() => !navigator.onLine);
+    await page.waitForTimeout(200);
     assert.equal(new URL(page.url()).pathname,'/','Missing cached resources keep the loaded page rather than displaying a browser network error');
-    assert.equal(await page.locator('#text').inputValue(),draft,'The missing-cache notice retains the current draft');
-    await network(false);await page.locator('#offlinePreparationStatus').waitFor({state:'detached'});await warm(page);
+    assert.equal(await page.locator('#text').inputValue(),draft,'Incomplete offline resources must not discard the draft');
+    await network(false);await warm(page);
     await network(true);await offline(page);
     await network(false);await manualReturn(page);
-    console.log('PASS an evicted cache containing only HTML shows a truthful notice, repairs on reconnection and supports the next automatic entry');
+    console.log('PASS a cache containing only HTML retains the open page and draft, repairs on reconnection and supports the next automatic entry');
 
     // During a rollout the previous worker has a complete offline shell but
     // the new online scripts may still be in flight when the connection drops.
@@ -181,7 +182,7 @@ async function manualReturn(page) {
     await page.evaluate(()=>{window.__DMATE_NATIVE_OFFLINE_AVAILABLE__=true;});
     await network(true);
     await startup.setContent('<!doctype html><html><body><button id="offlineWorkspaceBtn">离线版</button>'
-      +'<script src="'+baseURL+'/static/offline-entry.js?v=50"></script></body></html>',{waitUntil:'domcontentloaded'});
+      +'<script src="'+baseURL+'/static/offline-entry.js?v=51"></script></body></html>',{waitUntil:'domcontentloaded'});
     await offline(startup);await startup.close();
     console.log('PASS entry scripts initialized while already disconnected use the cached offline workspace automatically');
     assert.deepEqual(errors,[],'Automatic navigation and cache repair raise no page errors');

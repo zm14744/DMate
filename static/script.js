@@ -784,6 +784,7 @@ async function loadAppearanceBackground() {
     if (!shouldPersistClientState()) {
         const context = cloudSyncContextVersion, previous = appearanceGuestCommittedBackgroundBlob;
         const blob = appearanceGuestCommittedBackgroundBlob || await window.DMateGuestSession?.readBlob("background");
+        if (blob instanceof Blob && bootstrap?.owner === "" && await bootstrap.isRejectedPicture?.(blob)) return;
         if (shouldPersistClientState() || context !== cloudSyncContextVersion || previous !== appearanceGuestCommittedBackgroundBlob) return;
         if (blob instanceof Blob) { appearanceGuestCommittedBackgroundBlob = blob; setAppearanceBackgroundVisual(blob); }
         else clearAppearanceBackgroundVisual();
@@ -792,6 +793,7 @@ async function loadAppearanceBackground() {
     const owner = accountState.username;
     try {
         const blob = await readAppearanceBackgroundBlob();
+        if (blob instanceof Blob && bootstrap?.owner === owner && await bootstrap.isRejectedPicture?.(blob)) return;
         // 异步读取期间可能已退出或切换账号，绝不能把旧图片放到新页面。
         if (!accountState.authenticated || accountState.username !== owner) return;
         if (blob instanceof Blob) {

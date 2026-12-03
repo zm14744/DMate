@@ -40,7 +40,7 @@ body[data-appearance-theme] :is(#desktopNewChatBtn,#mobileNewChatBtn) {
         grid-template-columns:var(--dmate-sidebar-width) minmax(0,1fr);
         width:100%; height:100vh; height:100dvh; min-height:0;
         overflow:hidden;
-        transition:none; /* One layout pass; animate the sidebar itself, not the whole chat grid. */
+        transition:grid-template-columns .22s cubic-bezier(.2,.8,.2,1);
     }
     html[data-desktop-sidebar="collapsed"] body[data-appearance-theme] > .layout {
         grid-template-columns:0px minmax(0,1fr);
@@ -51,7 +51,7 @@ body[data-appearance-theme] :is(#desktopNewChatBtn,#mobileNewChatBtn) {
         box-sizing:border-box; width:100% !important; min-width:0 !important;
         height:100%; min-height:0; max-height:100%;
         padding:12px !important; overflow:hidden !important;
-        transition:opacity .16s ease,transform .22s cubic-bezier(.2,.8,.2,1);
+        transition:padding .22s cubic-bezier(.2,.8,.2,1),opacity .16s ease;
     }
     body[data-appearance-theme] #conversationSidebar > :is(.btn,#sessions,.dmate-brand) {
         min-width:calc(var(--dmate-sidebar-width) - 24px);
@@ -66,10 +66,7 @@ body[data-appearance-theme] :is(#desktopNewChatBtn,#mobileNewChatBtn) {
         min-height:0; flex:1 1 auto; overflow-y:auto; overflow-x:hidden;
     }
     html[data-desktop-sidebar="collapsed"] body[data-appearance-theme] #conversationSidebar {
-        padding-inline:0 !important; opacity:0; pointer-events:none; transform:translateX(-12px);
-    }
-    html[data-desktop-sidebar="expanded"] body[data-appearance-theme] #conversationSidebar {
-        transform:translateX(0);
+        padding-inline:0 !important; opacity:0; pointer-events:none;
     }
     body[data-appearance-theme] .layout > .center {
         position:relative; inset:auto; display:flex !important;
