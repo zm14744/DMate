@@ -32,15 +32,20 @@ async function incompleteGuestHome(context) {
       // Paint timing must have an opportunity to report a partial frame, including on engines that hold rAF.
       await new Promise(resolve=>setTimeout(resolve,80));
       return {visibility:getComputedStyle(node).visibility,field:!!node.querySelector('#text'),
+        waitsForControls:!!document.querySelector('link[rel~=expect][blocking~=render][href="#voiceInputStatus"]'),
         expectSupported:document.createElement('link').relList.supports('expect'),
         contentPainted:performance.getEntriesByName('first-contentful-paint').length>0};
     });
     assert.deepEqual(beforeScripts,['rgb(13, 13, 13)','dark'],'The empty document already has its final canvas before external scripts execute');
     assert.equal(partial.field,false);
     assert.equal(partial.visibility,'hidden','A partial input rim is never revealed while the HTML is streaming');
+    assert.ok(partial.waitsForControls,'The page waits for the final composer controls before its first render');
     if(partial.expectSupported) assert.equal(partial.contentPainted,false,'The initial content paint waits for the full composer');
     fragment.release();
     await page.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0,null,{polling:10});
+    const keyboard=wrap.locator('.dmate-symbol-keyboard');
+    const initialKeyboard=await keyboard.elementHandle();
+    assert.ok(initialKeyboard && await initialKeyboard.isVisible(),'The complete composer includes the visible symbol keyboard before the app is initialized');
     const complete=await wrap.evaluate(node=>{
       const field=node.querySelector('#text'),box=getComputedStyle(node.querySelector('.input'));
       return [getComputedStyle(node).visibility,!!node.querySelector('#sendBtn'),!!node.querySelector('#voiceInputStatus'),
@@ -48,6 +53,15 @@ async function incompleteGuestHome(context) {
     });
     assert.deepEqual(complete,['visible',true,true,'rgb(38, 38, 38)','rgb(48, 48, 48)','0px',false,'undefined'],
       'The fully parsed default composer paints with its final unfocused rim while the main script is still delayed');
+    const keyboardBox=await initialKeyboard.boundingBox();
+    main.release();
+    await page.waitForFunction(()=>!!window.dmateChatComposer);
+    assert.equal(await keyboard.count(),1);
+    assert.ok(await initialKeyboard.evaluate(button=>button===document.querySelector('.dmate-symbol-keyboard')),'Initialization reuses the already painted keyboard');
+    assert.deepEqual(await keyboard.boundingBox(),keyboardBox);
+    await keyboard.click();
+    assert.equal(await keyboard.getAttribute('aria-expanded'),'true');
+    assert.ok(await page.locator('#dmate-symbol-panel').isVisible());
   } finally {head.release();fragment.release();main.release();await page.close();}
 }
 async function sample(page) {

@@ -55,7 +55,7 @@
     function mountSymbolKeyboard(input, win) {
         const doc = input.ownerDocument;
         const host = input.parentElement;
-        if (!host || host.querySelector('.dmate-symbol-keyboard')) return null;
+        if (!host) return null;
 
         function normalizeItem(item) {
             if (Array.isArray(item)) {
@@ -70,15 +70,18 @@
             };
         }
 
-        const toggle = doc.createElement('button');
-        toggle.type = 'button';
-        toggle.className = 'dmate-symbol-keyboard';
+        const existingToggle = host.querySelector(':scope > .dmate-symbol-keyboard');
+        const toggle = existingToggle || doc.createElement('button');
+        if (!existingToggle) {
+            toggle.type = 'button';
+            toggle.className = 'dmate-symbol-keyboard';
+            toggle.setAttribute('aria-controls', 'dmate-symbol-panel');
+            toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg>';
+            host.append(toggle);
+        }
         toggle.setAttribute('aria-label', uiText('数学符号键盘'));
         toggle.setAttribute('title', uiText('数学符号'));
         toggle.setAttribute('aria-expanded', 'false');
-        toggle.setAttribute('aria-controls', 'dmate-symbol-panel');
-        // Lucide keyboard artwork; keep the composer's original SVG parameters.
-        toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg>';
 
         const panel = doc.createElement('div');
         panel.id = 'dmate-symbol-panel';
@@ -105,7 +108,6 @@
         grid.setAttribute('aria-label', uiText('可插入的数学符号'));
 
         panel.append(header, tabs, grid);
-        host.append(toggle);
         doc.body.append(panel);
 
         let activeGroup = 'logic';
@@ -357,14 +359,20 @@
                 doc.removeEventListener('scroll', requestPanelPosition, true);
                 win.removeEventListener('dmate:languagechange', refreshLanguage);
                 if (positionFrame) win.cancelAnimationFrame(positionFrame);
-                toggle.remove();
+                if (existingToggle) toggle.setAttribute('aria-expanded', 'false');
+                else toggle.remove();
                 panel.remove();
             }
         };
     }
 
-    function transitionConversation(center, empty) {
-        if (!center || center.classList.contains('chat-empty') === empty) return;
+    function transitionConversation(center, empty, onLayout) {
+        if (!center) return;
+        if (center.classList.contains('chat-empty') === empty) {
+            const motion = conversationMotions.get(center);
+            if (motion) onLayout?.(motion.bounds());
+            return;
+        }
         const win = center.ownerDocument.defaultView || root;
         const capsule = center.querySelector(':scope > .input-wrap > .input');
         const mode = center.querySelector(':scope > .input-wrap > .manual-question-mode');
@@ -372,14 +380,15 @@
         const targets = [capsule, mode].filter(node => node?.getClientRects().length);
         // Capture the visible frame before cancelling an interrupted transition.
         const first = targets.map(node => node.getBoundingClientRect());
-        conversationMotions.get(center)?.();
+        conversationMotions.get(center)?.stop();
         center.classList.toggle('chat-empty', empty);
         const reduced = win.matchMedia?.('(prefers-reduced-motion:reduce)');
         if (!capsule || !targets.length) return;
         instances.get(input)?.refresh();
-        if (reduced?.matches) return;
         let last = targets.map(node => node.getBoundingClientRect());
         if (last.some(rect => !rect.width || !rect.height)) return;
+        onLayout?.(last[targets.indexOf(capsule)]);
+        if (reduced?.matches) return;
         if (first.every((rect, i) => Math.abs(rect.x-last[i].x) < .5
             && Math.abs(rect.y-last[i].y) < .5 && Math.abs(rect.width-last[i].width) < .5)) return;
 
@@ -424,7 +433,7 @@
             // The symbol panel follows the composer once, after the layout settles.
             instance?.refreshPosition();
         };
-        conversationMotions.set(center, stop);
+        conversationMotions.set(center, {stop, bounds:() => last[targets.indexOf(capsule)]});
         center.dataset.composerMotion = 'moving';
         reduced?.addEventListener?.('change', stop);
 
@@ -444,7 +453,10 @@
                 // then restore the exact in-flight frame before the next paint.
                 targets.forEach((node, i) => restore(node, saved[i]));
                 const next = targets.map(node => node.getBoundingClientRect());
-                if (next.every(rect => rect.width > 0 && rect.height > 0)) last = next;
+                if (next.every(rect => rect.width > 0 && rect.height > 0)) {
+                    last = next;
+                    onLayout?.(last[targets.indexOf(capsule)]);
+                }
                 applyMotion(currentRemaining);
             });
             resizeObserver.observe(center);

@@ -13545,13 +13545,7 @@ function installRichSelectionCopy() {
 // 快捷跳转控件只观察 #chat 自身，不接管页面/图谱滚动。
 let chatJumpRefreshId = 0;
 
-function updateChatJumpControls() {
-    const chat = document.getElementById("chat");
-    const topButton = document.getElementById("chatJumpTop");
-    const bottomButton = document.getElementById("chatJumpBottom");
-    const center = chat?.closest(".center");
-    if (!chat || !topButton || !bottomButton || !center) return;
-
+function updateChatInputHeight(chat, center) {
     const inputWrap = center.querySelector(".input-wrap");
     // When reviewing uploads, the enlarged image panel replaces the composer.
     const taskStage = center.querySelector("#ocrUploadStage:not([hidden])");
@@ -13566,6 +13560,16 @@ function updateChatJumpControls() {
         center.style.setProperty("--dmate-chat-input-height", nextInputHeight);
         if (wasAtBottom) chat.scrollTop = chat.scrollHeight;
     }
+}
+
+function updateChatJumpControls() {
+    const chat = document.getElementById("chat");
+    const topButton = document.getElementById("chatJumpTop");
+    const bottomButton = document.getElementById("chatJumpBottom");
+    const center = chat?.closest(".center");
+    if (!chat || !topButton || !bottomButton || !center) return;
+
+    updateChatInputHeight(chat, center);
 
     const maxScroll = Math.max(0, chat.scrollHeight - chat.clientHeight);
     const scrollTop = Math.max(0, Math.min(chat.scrollTop, maxScroll));
@@ -13580,6 +13584,17 @@ function queueChatJumpControlsUpdate() {
         chatJumpRefreshId = 0;
         updateChatJumpControls();
     });
+}
+
+function alignChatUserMessages(chat, capsuleBounds) {
+    if (!chat || !capsuleBounds?.width || !capsuleBounds.height) return;
+    const chatBounds = chat.getBoundingClientRect();
+    const paddingRight = parseFloat(getComputedStyle(chat).paddingRight) || 0;
+    const contentRight = chatBounds.left + chat.clientLeft + chat.clientWidth - paddingRight;
+    const inset = `${Math.round((contentRight - capsuleBounds.right) * 1000) / 1000}px`;
+    if (chat.style.getPropertyValue("--dmate-user-message-right-inset") !== inset) {
+        chat.style.setProperty("--dmate-user-message-right-inset", inset);
+    }
 }
 
 function installChatJumpControls() {
@@ -13653,15 +13668,7 @@ function installChatJumpControls() {
             if (style.getPropertyValue("--dmate-tool-window-bottom") !== bottom) {
                 style.setProperty("--dmate-tool-window-bottom", bottom);
             }
-            if (capsuleBounds?.width && capsuleBounds.height) {
-                const chatBounds = chat.getBoundingClientRect();
-                const paddingRight = parseFloat(getComputedStyle(chat).paddingRight) || 0;
-                const contentRight = chatBounds.left + chat.clientLeft + chat.clientWidth - paddingRight;
-                const inset = `${Math.round((contentRight - capsuleBounds.right) * 1000) / 1000}px`;
-                if (chat.style.getPropertyValue("--dmate-user-message-right-inset") !== inset) {
-                    chat.style.setProperty("--dmate-user-message-right-inset", inset);
-                }
-            }
+            alignChatUserMessages(chat, capsuleBounds);
         }
         queueChatJumpControlsUpdate();
     };
@@ -18664,12 +18671,20 @@ function renderChat(preparedReply = null, options = {}) {
     const session = getCurrent();
     syncComposerMessageEdit(session);
     const center = chat.closest(".center");
+    let composerLayoutBounds = null;
+    const alignToComposer = bounds => {
+        composerLayoutBounds = bounds;
+        alignChatUserMessages(chat, bounds);
+    };
     if (options.skipComposerTransition) {
         // The first startup render may restore a previously selected guest chat.
         // Apply its final layout immediately; animate only later user navigation.
         center?.classList.toggle("chat-empty", !session);
+        composerLayoutBounds = center?.querySelector(":scope > .input-wrap > .input")?.getBoundingClientRect();
     } else if (window.DMateChatComposer?.transitionConversation) {
-        window.DMateChatComposer.transitionConversation(center, !session);
+        // Message bubbles use the settled footer edge from their first paint,
+        // while the same composer continues its independent navigation motion.
+        window.DMateChatComposer.transitionConversation(center, !session, alignToComposer);
     } else center?.classList.toggle("chat-empty", !session);
 
     // Reuse unchanged ready content from this view. A history refresh must not
@@ -18695,6 +18710,11 @@ function renderChat(preparedReply = null, options = {}) {
         : null;
 
     preserveChatScrollOnce = null;
+
+    // Reserve the destination footer before positioning this conversation.
+    // Waiting for the jump-controls frame would move long histories a second
+    // time as the old home footer height is replaced.
+    updateChatInputHeight(chat, center);
 
     if (
         window.MathJax
@@ -18923,6 +18943,11 @@ function renderChat(preparedReply = null, options = {}) {
 
     forceChatBottomOnce = false;
     lastRenderedChatSessionId = session.id;
+
+    // Adding or removing a long history can change the native scrollbar
+    // gutter. Align against its final content width before the first paint.
+    alignChatUserMessages(chat, composerLayoutBounds
+        || center?.querySelector(":scope > .input-wrap > .input")?.getBoundingClientRect());
 
     // 先给一个同步位置，避免 MathJax 渲染期间出现肉眼可见的闪跳。
     if (shouldStickBottom) {

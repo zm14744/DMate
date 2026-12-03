@@ -102,9 +102,78 @@ async function interrupted(page, desktop) {
     }, desktop);
 }
 
+async function savedConversationFrames(page) {
+    return page.evaluate(async () => {
+        const previousSessions = sessions, previousId = currentId;
+        const fixture = (id, text) => ({id, name:id, nameSource:'user', createdAt:Date.now(),
+            messages:[{role:'user', source:'ocr', ocrIsQuestion:true, text},
+                {role:'ai', text:'已保存的回答。'}, {role:'user', text:'给出答案', manualIsQuestion:false}],
+            teaching:null, learningQuestion:null, retest:null});
+        const short = fixture('motion-saved-short', '这是保存的图片题目。');
+        const long = fixture('motion-saved-long', Array.from({length:70}, (_, i) =>
+            '第'+i+'行：保留题目的条件和所有聊天内容。').join('\n'));
+        sessions = [...sessions, short, long];
+        const chat = document.getElementById('chat'), center = chat.closest('.center');
+        const capsule = center.querySelector(':scope > .input-wrap > .input');
+        const settle = () => new Promise(resolve => setTimeout(resolve, 300));
+        const snapshot = () => {
+            const chatTop = chat.getBoundingClientRect().top;
+            return {users:[...chat.querySelectorAll('.msg.user > .msg-bubble')].map(bubble => {
+                const box = bubble.getBoundingClientRect();
+                return {right:box.right, y:box.top-chatTop};
+            }), right:capsule.getBoundingClientRect().right, scrollTop:chat.scrollTop,
+                reserve:center.style.getPropertyValue('--dmate-chat-input-height')};
+        };
+        const open = async id => {
+            document.querySelector('#sessions [data-session-id="'+id+'"] [data-session-name]').click();
+            const rows = [];
+            await new Promise((resolve, reject) => {
+                const requested = performance.now();
+                let visibleAt = null;
+                function sample() {
+                    if (String(currentId) === id && String(lastRenderedChatSessionId) === id) {
+                        if (visibleAt === null) visibleAt = performance.now();
+                        rows.push(snapshot());
+                    }
+                    if (visibleAt !== null && performance.now()-visibleAt > 350) resolve();
+                    else if (performance.now()-requested > 2000) reject(new Error('Saved conversation did not open'));
+                    else requestAnimationFrame(sample);
+                }
+                sample();
+            });
+            return rows;
+        };
+        try {
+            currentId = null; renderAll(); await settle();
+            const shortFromHome = await open(short.id);
+            currentId = null; renderAll(); await settle();
+            const longFromHome = await open(long.id);
+            const alternate = await open(short.id);
+            return {shortFromHome, longFromHome, alternate};
+        } finally {
+            sessions = previousSessions; currentId = previousId;
+            renderAll({skipComposerTransition:true});
+        }
+    });
+}
+
+function stableSavedConversation(rows, label) {
+    const last = rows.at(-1);
+    assert.equal(last.users.length, 2, label+': OCR and ordinary user bubbles render');
+    for (const row of rows) {
+        assert.equal(row.reserve, last.reserve, label+': footer reservation changes after first paint');
+        assert.ok(Math.abs(row.scrollTop-last.scrollTop) < 1.5, label+': history scroll jumps after opening');
+        row.users.forEach((user, i) => {
+            assert.ok(Math.abs(user.right-last.right) < 1.5, label+': bubble waits for the composer to align');
+            assert.ok(Math.abs(user.y-last.users[i].y) < 1.5, label+': bubble moves inside the transcript');
+        });
+    }
+}
+
 (async () => {
     const browser=await chromium.launch({headless:true,
         executablePath:process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
+        ignoreDefaultArgs:['--hide-scrollbars'],
         args:['--no-sandbox']});
     let cases=0;
     try {
@@ -221,6 +290,10 @@ async function interrupted(page, desktop) {
                         'desktop sidebar padding and opacity must follow the animated grid');
                 }
                 await page.waitForFunction(() => !document.querySelector('.center').hasAttribute('data-composer-motion'));
+                const saved = await savedConversationFrames(page);
+                for (const [name, rows] of Object.entries(saved)) {
+                    stableSavedConversation(rows, `${width}/${language}/${name}`); cases++;
+                }
                 await page.evaluate(({language,homeDraft}) => {
                     window.DMateI18n.setLanguage(language,false);
                     currentId=null; renderAll();
