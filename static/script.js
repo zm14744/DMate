@@ -18631,7 +18631,7 @@ document.addEventListener("visibilitychange", () => {
 // -----------------------------
 // 渲染聊天
 // -----------------------------
-function renderChat(preparedReply = null) {
+function renderChat(preparedReply = null, options = {}) {
     syncKnowledgeGraphWorkspaceDefault();
     prepareChatMessageEditRender();
     const chat = document.getElementById("chat");
@@ -18639,7 +18639,11 @@ function renderChat(preparedReply = null) {
     const session = getCurrent();
     syncComposerMessageEdit(session);
     const center = chat.closest(".center");
-    if (window.DMateChatComposer?.transitionConversation) {
+    if (options.skipComposerTransition) {
+        // The first startup render may restore a previously selected guest chat.
+        // Apply its final layout immediately; animate only later user navigation.
+        center?.classList.toggle("chat-empty", !session);
+    } else if (window.DMateChatComposer?.transitionConversation) {
         window.DMateChatComposer.transitionConversation(center, !session);
     } else center?.classList.toggle("chat-empty", !session);
 
@@ -23571,7 +23575,7 @@ function renderAll(options = {}) {
     syncConversationComposer();
     renderOcrTasks();
     renderSessions();
-    renderChat();
+    renderChat(null, {skipComposerTransition:startupPrimary});
     if (startupPrimary) {
         refreshInputAvailability();
         refreshConversationTitle();

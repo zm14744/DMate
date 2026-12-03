@@ -118,6 +118,33 @@ async function interrupted(page, desktop) {
                 await page.route('**/chat', route => { modelCalls++; return route.abort(); });
                 await page.goto(base,{waitUntil:'networkidle'});
                 await page.waitForFunction(() => window.dmateChatComposer && window.DMateChatComposer.transitionConversation);
+                // Restoring an existing conversation on the first primary render
+                // must land at its final layout without playing the navigation motion.
+                const startup = await page.evaluate(() => {
+                    const id = 'composer-startup-motion-fixture';
+                    sessions = sessions.filter(session => session.id !== id);
+                    sessions.push({id,createdAt:Date.now(),name:'启动布局测试',nameSource:'default',
+                        messages:[],teaching:null,learningQuestion:null,retest:null});
+                    currentId = id;
+                    renderAll({startupPhase:'primary'});
+                    const center = document.querySelector('.center');
+                    const capsule = center.querySelector(':scope > .input-wrap > .input');
+                    const result = {empty:center.classList.contains('chat-empty'),
+                        moving:center.hasAttribute('data-composer-motion'),
+                        width:capsule.getBoundingClientRect().width,
+                        inlineWidth:capsule.style.getPropertyValue('width'),
+                        inlineTranslate:capsule.style.getPropertyValue('translate')};
+                    sessions = sessions.filter(session => session.id !== id);
+                    currentId = null;
+                    renderAll();
+                    return result;
+                });
+                assert.equal(startup.empty,false,'startup fixture must restore an active conversation');
+                assert.equal(startup.moving,false,'initial conversation restore must not animate');
+                assert.ok(startup.width > 0,'startup composer must have its final measurable width');
+                assert.equal(startup.inlineWidth,'','startup must not leave temporary width styles');
+                assert.equal(startup.inlineTranslate,'','startup must not leave temporary translation');
+                await page.waitForFunction(() => !document.querySelector('.center').hasAttribute('data-composer-motion'));
                 await page.evaluate(({language,homeDraft}) => {
                     window.DMateI18n.setLanguage(language,false);
                     currentId=null; renderAll();
