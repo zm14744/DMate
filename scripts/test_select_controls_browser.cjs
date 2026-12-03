@@ -48,6 +48,16 @@ async function checkChooser(page, selectedLabel) {
   });
   assert.notEqual(paint.active, paint.idle, 'Active background still identifies the selected option');
   assert.ok(await selected.count() >= 1);
+  const chrome = await modal(page).locator('.mobile-choice-card').evaluate(card => {
+    const head = card.querySelector('.modal-head'), option = card.querySelector('.mobile-choice-option');
+    return {
+      cardBorder: getComputedStyle(card).borderTopWidth,
+      headerDivider: getComputedStyle(head).borderBottomWidth,
+      optionBorder: getComputedStyle(option).borderTopWidth
+    };
+  });
+  assert.deepEqual(chrome, { cardBorder: '0px', headerDivider: '0px', optionBorder: '0px' },
+    'Mobile dropdown windows have no card outline, header divider or option borders');
   await noOverflow(page, 'Mobile choices');
 }
 
@@ -329,8 +339,23 @@ async function ocrSelectors(page) {
   await page.evaluate(() => editOcrTask('select-fixture'));
   const region = page.locator('#graphEditorDialog .dge-overlay-tools select');
   assert.equal(await region.isVisible(), false, 'Region shape is hidden while selecting or panning');
+  const assertCompactRegionMode = async label => {
+    if (!mobile(page)) return;
+    const sizes = await page.evaluate(() => {
+      const select = document.querySelector('#graphEditorDialog .dge-overlay-tools select');
+      const buttons = [...document.querySelectorAll('#graphEditorDialog .dge-overlay-tools button[data-overlay-tool]')];
+      return { select: select.getBoundingClientRect().height,
+        buttons: buttons.map(button => button.getBoundingClientRect().height) };
+    });
+    assert.ok(sizes.buttons.length >= 3, label + ': all scan tool buttons remain present');
+    assert.ok(Math.max(...sizes.buttons) - Math.min(...sizes.buttons) <= 1,
+      label + ': select/pan, graph and text tools retain one consistent height');
+    assert.ok(Math.abs(sizes.select - sizes.buttons[0]) <= 1,
+      label + ': the visible shape selector does not enlarge the toolbar row');
+  };
   await page.locator('#graphEditorDialog [data-overlay-tool="bounds"]').click();
   await region.waitFor({ state: 'visible' });
+  await assertCompactRegionMode('Graph framing');
   assert.deepEqual(await shape(region), await shape(reference), 'Region mode shares the ordinary select surface');
   await selectValue(page, region, 'irregular');
   assert.equal(await page.evaluate(() => ocrTasks.get('select-fixture').scanState.view.irregular), true,
@@ -339,6 +364,7 @@ async function ocrSelectors(page) {
   assert.equal(await region.isVisible(), false, 'Returning to selection hides the region shape control');
   await page.locator('#graphEditorDialog [data-overlay-tool="text_rect"]').click();
   assert.equal(await region.isVisible(), true);
+  await assertCompactRegionMode('Text framing');
   assert.equal(await region.inputValue(), 'irregular', 'Graph and text framing retain the chosen shape');
   await page.locator('#graphEditorClose').click();
   await page.evaluate(() => { ocrTasks.clear(); renderOcrTasks(); });
