@@ -1,5 +1,24 @@
 /* Shared by the website, offline workspace and packaged browser sidebars. */
 @layer dmate-select-controls {
+        @media(max-width:760px) {
+            #graphEditorDialog .dmate-graph-scan .dge-overlay-tools select {
+                box-sizing:border-box;
+                min-height:34px!important;
+                padding:6px 8px!important;
+                font-size:12px!important;
+                line-height:normal!important;
+            }
+        }
+        @media(min-width:761px) and (max-width:1100px) {
+            #graphEditorDialog .dmate-graph-scan .dge-overlay-tools select {
+                box-sizing:border-box;
+                min-height:34px!important;
+                padding:6px 9px!important;
+                font-size:13px!important;
+                line-height:normal!important;
+            }
+        }
+
     /* Older cached renderers may still append this decorative radio dot.
        Selection continues to use the option's active background and ARIA state. */
     .mobile-choice-option-check,
