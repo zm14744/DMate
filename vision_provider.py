@@ -22,8 +22,9 @@ GLM_PAID_MODEL='glm-4.6v'
 GLM_53_FLASH_MODEL='glm-5.3-flash'
 GLM_5V_TURBO_MODEL='glm-5v-turbo'
 GLM_URL='https://open.bigmodel.cn/api/paas/v4/chat/completions'
-QWEN_MODEL='qwen3-vl-plus'
 QWEN38_FLASH_MODEL='qwen3.8-flash'
+# Preserve the existing compatibility import name for all graph callers.
+QWEN_MODEL=QWEN38_FLASH_MODEL
 
 
 class VisionError(RuntimeError):
@@ -215,7 +216,7 @@ class VisionProvider:
         if name not in ('qwen','glm'):raise ValueError('Unsupported vision provider')
         if type(thinking) is not bool:raise ValueError('thinking must be explicit boolean')
         if type(retries) is not int or not 0<=retries<=2:raise ValueError('retry limit is 0..2')
-        allowed=(QWEN_MODEL,QWEN38_FLASH_MODEL) if name=='qwen' else (GLM_MODEL,GLM_PAID_MODEL,GLM_53_FLASH_MODEL,GLM_5V_TURBO_MODEL)
+        allowed=(QWEN_MODEL,) if name=='qwen' else (GLM_MODEL,GLM_PAID_MODEL,GLM_53_FLASH_MODEL,GLM_5V_TURBO_MODEL)
         self.name=name;self.model=model or allowed[0]
         if self.model not in allowed:raise ValueError('Unsupported provider model')
         if self.model==GLM_53_FLASH_MODEL:
