@@ -17,7 +17,7 @@
         section.removeAttribute('data-info-animating');
         previous?.cancel();
     }
-    function update(show,render) {
+    function update(show,render,options = {}) {
         // Read the painted position before changing content or cancelling a
         // previous animation; rapid switches continue from that same frame.
         const fromHeight = section.hidden ? 0 : height(section);
@@ -35,7 +35,7 @@
             return;
         }
         targetHeight = nextHeight;
-        const animate = initialized && !reduced.matches && !document.hidden && typeof section.animate === 'function'
+        const animate = !options.skipAnimation && initialized && !reduced.matches && !document.hidden && typeof section.animate === 'function'
             && (Math.abs(fromHeight-nextHeight) > .25 || Math.abs(fromOpacity-(visible ? 1 : 0)) > .01);
         initialized = true;
         section.style.height = fromHeight+'px';
