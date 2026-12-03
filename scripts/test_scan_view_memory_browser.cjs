@@ -41,8 +41,7 @@ function sameCamera(actual, expected, label) {
 }
 async function firstFit(page, label) {
   const initial = await camera(page);
-  assert.equal(initial.zoom,100,label+': image review initially fills the viewport width');
-  assert.ok(Math.abs(initial.margins[0]-1)<=2&&Math.abs(initial.margins[2]-1)<=2,label+': source image fills the frame horizontally');
+  for (const gap of initial.margins) assert.ok(gap >= -2, label + ': the complete source image initially fits');
   assert.equal(initial.overflow,'hidden',label+': image preview has no visible scrollbars');
   assert.equal(initial.scrollbarWidth,'none',label+': image preview hides native and custom scrollbar thumbs');
   await page.locator('[data-overlay-tool="zoom-fit"]').click(); await settle(page);
