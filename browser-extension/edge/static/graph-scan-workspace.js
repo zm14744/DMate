@@ -76,7 +76,7 @@ function mount(container,options){
  }
  function reorder(kind,sourceId,targetId){const list=rows(kind),from=list.findIndex(row=>String(row.id)===sourceId),to=list.findIndex(row=>String(row.id)===targetId);if(from<0||to<0||from===to)return;const [row]=list.splice(from,1);list.splice(to,0,row);emit();refresh();}
  function closePicker(){picker=null;refresh();}
- function openPicker(kind){if(state.mode!=='manual')return;if(picker===kind){closePicker();return;}picker=kind;refresh();}
+ function openPicker(kind){if(state.mode!=='manual'||!rows(kind).length)return;if(picker===kind){closePicker();return;}picker=kind;refresh();}
  function showNewSource(kind){picker=kind;refresh();}
  function positionPicker(){
   pickerFrame=null;const box=pickerLayer.firstElementChild;if(!box)return;
@@ -124,9 +124,9 @@ function mount(container,options){
   else line.append(el('span','',uiText(stateText)));
   return line;
  }
- function heading(section,kind,title){const head=el('div','dgs-section-head');head.append(el('h3','',title));if(state.mode==='manual'){const choose=button('选择信息',()=>openPicker(kind));choose.dataset.sourcePicker=kind;choose.setAttribute('aria-label',kind==='graph'?'选择图形信息':'选择文字信息');choose.setAttribute('aria-expanded',String(picker===kind));head.append(choose);}section.replaceChildren(head);}
+ function heading(section,kind,title){const head=el('div','dgs-section-head');head.append(el('h3','',title));if(state.mode==='manual'){const available=rows(kind).length>0,choose=button('选择信息',()=>openPicker(kind));choose.disabled=saving||!available;choose.classList.toggle('dgs-source-picker-unavailable',!available);choose.dataset.sourcePicker=kind;choose.setAttribute('aria-label',kind==='graph'?'选择图形信息':'选择文字信息');choose.setAttribute('aria-expanded',String(picker===kind));head.append(choose);}section.replaceChildren(head);}
  function refresh(){
-  if(destroyed)return;assemble();nativeMode.setAttribute('aria-selected',String(state.mode==='native'));manualMode.setAttribute('aria-selected',String(state.mode==='manual'));nativeMode.disabled=saving;manualMode.disabled=saving;
+  if(destroyed)return;if(picker&&!rows(picker).length)picker=null;assemble();nativeMode.setAttribute('aria-selected',String(state.mode==='native'));manualMode.setAttribute('aria-selected',String(state.mode==='manual'));nativeMode.disabled=saving;manualMode.disabled=saving;
   const textStates=state.mode==='manual'?selected('text').filter(row=>blocked(row)||row.status==='partial'):[],graphStates=state.mode==='manual'?selected('graph').filter(row=>blocked(row)||row.status==='partial'):[];
   heading(textSection,'text','文字信息');if(document.body_text||!textStates.length){const body=el('div','dgs-body',document.body_text||'暂无文字信息。');if(document.body_text)body.setAttribute('data-i18n-content','');body.style.whiteSpace='pre-wrap';textSection.append(body);}
   for(const row of textStates)textSection.append(regionStatus(row,'text'));
