@@ -203,6 +203,16 @@ body[data-appearance-theme="dark"] {
     body[data-appearance-theme] .ddw-editor .dge-tool-palette > .dge-overlay-tools {
         background-color:rgba(var(--surface-2-rgb),var(--panel-alpha))!important;
     }
+    body[data-appearance-theme] .dmate-graph-scan .dge-tool-palette > .dge-overlay-tools {
+        background-color:transparent!important;
+        background-image:none!important;
+        border:0!important;
+        box-shadow:none!important;
+    }
+    body[data-appearance-theme] .dmate-graph-scan .dge-overlay-viewport {
+        background-color:#fff!important;
+        background-image:none!important;
+    }
 }
 
 /* Knowledge graph node-level teaching video resources. */
