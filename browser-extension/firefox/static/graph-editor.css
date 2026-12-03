@@ -281,7 +281,8 @@
 .dge-scan-only .dge-tool-palette>.dge-overlay-tools{padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 .dge-scan-only .dge-tool-palette .dge-overlay-tools button,.dge-scan-only .dge-tool-palette .dge-overlay-tools select{width:auto;max-width:none;white-space:nowrap;flex:0 0 auto;padding:6px 9px}
 .dge-scan-only .dge-overlay-tools .dgs-source-status{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;overflow:hidden;clip-path:inset(50%)}
-.dge-scan-only .dge-overlay-viewport{flex:1;height:auto;min-height:0;max-height:none;border:1px solid var(--dge-border);border-radius:12px;background:#fff;clip-path:inset(0 round 12px)}
+.dge-scan-only .dge-overlay-viewport{flex:1;height:auto;min-height:0;max-height:none;overflow:hidden;overscroll-behavior:contain;scrollbar-width:none!important;-ms-overflow-style:none;border:1px solid var(--dge-border);border-radius:12px;background:#fff;clip-path:inset(0 round 12px)}
+.dge-scan-only .dge-overlay-viewport::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 .dge-scan-only .dge-overlay-stage,.dge-scan-only .dge-overlay-image{border-radius:11px}
 .dge-scan-only .dge-overlay-bbox,.dge-scan-only .dge-overlay-polygon,.dge-scan-only .dge-overlay-text-region,.dge-scan-only .dge-overlay-selection,.dge-scan-only .dge-freehand-draft{stroke-width:1px;fill:none;opacity:.9;stroke-dasharray:5 4}
 .dge-scan-only .dge-overlay-text-region{stroke:#d97706}
@@ -299,7 +300,7 @@
 .dgs-region-state button{margin:4px 5px 0 0;padding:4px 7px;min-height:30px}
 .dgs-region-state,.dgs-status{font-size:13px;color:var(--text-subtle);overflow-wrap:anywhere}
 .dgs-requirements-label{display:block;margin-top:16px;font-size:14px}
-.dgs-requirements{display:block;width:100%;resize:vertical;margin-top:7px;padding:9px}
+.dmate-graph-editor .dgs-requirements{display:block;width:100%;min-height:74px;resize:none;margin-top:6px;padding:10px;border:0!important;border-radius:9px;background:var(--surface-2,#f8fafc)!important;box-shadow:none!important;outline:none!important}
 @media(max-width:760px){.dgs-workspace{grid-template-columns:minmax(0,1fr);gap:12px}.dgs-source{height:44dvh;min-height:300px}.dgs-information{max-height:36dvh}.dge-scan-only .dge-overlay-tools button{padding:6px 8px}}
 .dge-overlay-svg[data-mode=select] .dge-frame-hit{cursor:pointer}
 
