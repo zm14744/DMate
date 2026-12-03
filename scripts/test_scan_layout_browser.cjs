@@ -107,9 +107,47 @@ async function runCase(browser, width) {
     await page.locator('.dgs-content').evaluate(node=>{node.scrollTop=Math.max(0,node.scrollTop-80);});await settle(page);
     assert.equal(await within(),true,'Source popup repositions after the outer page scrolls');
     await page.keyboard.press('Escape');assert.equal(await popup.count(),0);
-    await page.locator('#graphEditorClose').click();
+
+    // Each information picker is available only when its own kind of crop exists.
+    await page.locator('#graphEditorClose').click();await page.waitForFunction(()=>ocrEditorTaskId===null);
+    await page.evaluate(()=>{
+      const state=ocrTasks.get('continuous-scan').scanState;
+      window.__scanPickerRows={graphs:state.graphRegions.slice(0,1),texts:state.textRegions.slice(0,1)};
+    });
+    for(const scenario of [
+      {graph:false,text:false},
+      {graph:true,text:false},
+      {graph:false,text:true}
+    ]){
+      await page.evaluate(scenario=>{
+        const state=ocrTasks.get('continuous-scan').scanState;
+        state.mode='manual';state.graphRegions=scenario.graph?window.__scanPickerRows.graphs.slice():[];
+        state.textRegions=scenario.text?window.__scanPickerRows.texts.slice():[];state.viewState={};
+        editOcrTask('continuous-scan');
+      },scenario);
+      await page.locator('#graphEditorDialog .dge-overlay[data-geometry-ready="true"]').waitFor();await settle(page);
+      for(const [kind,available] of [['graph',scenario.graph],['text',scenario.text]]){
+        const pickerButton=page.locator('[data-source-picker="'+kind+'"]');
+        assert.equal(await pickerButton.count(),1,width+'/'+kind+': source picker remains visible');
+        assert.equal(await pickerButton.evaluate(node=>node.disabled),!available,width+'/'+kind+': picker enabled only when matching crops exist');
+        if(!available){
+          const style=await pickerButton.evaluate(node=>({opacity:getComputedStyle(node).opacity,background:getComputedStyle(node).backgroundColor}));
+          assert.equal(style.opacity,'0.38',width+'/'+kind+': unavailable picker is dimmed');
+          assert.equal(style.background,'rgba(0, 0, 0, 0)',width+'/'+kind+': unavailable picker has no highlighted background');
+          await pickerButton.evaluate(node=>node.click());
+          assert.equal(await page.locator('.dgs-source-picker').count(),0,width+'/'+kind+': disabled picker cannot open');
+        }else{
+          await pickerButton.click();
+          const availablePopup=page.locator('.dgs-source-picker');
+          await availablePopup.waitFor({state:'visible'});
+          assert.equal(await availablePopup.getAttribute('aria-label'),kind==='graph'?'选择图形来源':'选择文字来源');
+          await page.keyboard.press('Escape');
+        }
+      }
+      await page.locator('#graphEditorClose').click();await page.waitForFunction(()=>ocrEditorTaskId===null);
+    }
     assert.deepEqual(requests,[],'Layout, scrolling and source selection never repeat recognition');assert.deepEqual(errors,[]);
-    console.log('PASS '+width+': compact unframed header, continuous mobile information scrolling and live source-picker behavior');
+    console.log('PASS '+width+': compact unframed header, continuous mobile information scrolling and per-kind source-picker availability');
   }finally{await context.close();}
 }
 (async()=>{
