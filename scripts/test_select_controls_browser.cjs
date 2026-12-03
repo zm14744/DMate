@@ -345,9 +345,11 @@ async function ocrSelectors(page) {
       const select = document.querySelector('#graphEditorDialog .dge-overlay-tools select');
       const buttons = [...document.querySelectorAll('#graphEditorDialog .dge-overlay-tools button[data-overlay-tool]')];
       return { select: select.getBoundingClientRect().height,
+        selectMinHeight: getComputedStyle(select).minHeight,
         buttons: buttons.map(button => button.getBoundingClientRect().height) };
     });
     assert.ok(sizes.buttons.length >= 3, label + ': all scan tool buttons remain present');
+    assert.equal(sizes.selectMinHeight, '34px', label + ': the mobile shape selector uses the compact toolbar minimum height');
     assert.ok(Math.max(...sizes.buttons) - Math.min(...sizes.buttons) <= 1,
       label + ': select/pan, graph and text tools retain one consistent height');
     assert.ok(Math.abs(sizes.select - sizes.buttons[0]) <= 1,
