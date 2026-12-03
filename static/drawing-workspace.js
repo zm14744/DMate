@@ -317,7 +317,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    if(issues.length)throw new Error(issues[0]);
    collect();persist();const title=caption(pageName||normalized.graphs[0].name||uiText('数学图','Math diagram'));
    const page={id:id(),name:title,document:clone(normalized),requirement:String(requestText||'').slice(0,2000),createdAt:Date.now(),updatedAt:Date.now()};
-   pages.push(page);activeId=page.id;panelMode='';persist();mountPage();setStatus(uiText('数学图已生成，可以继续编辑。','Mathematical diagram generated. You can continue editing it.'));
+   pages.push(page);activeId=page.id;panelMode='';persist();mountPage();
    return page.id;
   }
   function togglePanel(mode){if((mode==='ai'||mode==='generate')&&!features.ai)return;if(mode==='ai'&&panelMode!=='ai')answer='';closeTools();editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();closeEditorPanels();panelMode=panelMode===mode?'':mode;renderPanel();syncChrome();}
@@ -358,7 +358,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     if(root.DMateAIAnswer?.render){try{Promise.resolve(root.DMateAIAnswer.render(result,answer,{isCurrent})).then(retryEmptyResult,retryEmptyResult);}catch(_){retryEmptyResult();}}
     else result.textContent=answer;
    } else if(generating&&aiTask==='generate') {
-    result.textContent=uiText('正在生成数学图并自动布局…','Generating and laying out the diagram…');
+    result.textContent=uiText('正在生成中','Generating');
    }
    syncChrome();
   }
