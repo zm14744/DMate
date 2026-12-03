@@ -6658,7 +6658,14 @@ dialog#mobileChoiceModal[data-positioning]::backdrop { visibility:hidden!importa
         padding:14px 16px !important;
         padding-top:14px !important;
         flex:0 0 auto;
+        border:0!important;
+        box-shadow:none!important;
     }
+    /* The mobile chooser is a quiet floating surface: no card outline,
+       header divider or individual option borders. Keep active fills. */
+    #mobileChoiceModal .mobile-choice-card { border:0!important; }
+    #mobileChoiceModal .mobile-choice-list { border:0!important; }
+    #mobileChoiceModal .mobile-choice-option { border:0!important; }
 
     #appConfirmModal .app-confirm-body {
         flex:0 1 auto;
