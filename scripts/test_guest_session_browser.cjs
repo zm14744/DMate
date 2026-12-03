@@ -25,6 +25,29 @@ const baseURL = process.env.DMATE_TEST_BASE_URL || 'http://127.0.0.1:5000';
     await other.goto(baseURL + '/__guest-session-test');
     assert.equal(await other.evaluate(() => DMateGuestSession.read('draft')), null, 'A new tab rejects opener-copied sessionStorage');
     await other.close();
+    const atomic = await page.evaluate(() => {
+      const original = Storage.prototype.setItem, draft = DMateGuestSession.read('draft');
+      let writes = 0, fail = false;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === 'dmate:guest-tab:v1') { writes++; if (fail) throw new DOMException('quota','QuotaExceededError'); }
+        return original.call(this,key,value);
+      };
+      try {
+        const patch = {draft:'Atomic draft',edit:{value:'Atomic edit'}};
+        const saved = DMateGuestSession.writeMany(patch), changedWrites = writes;
+        const unchanged = DMateGuestSession.writeMany(patch), repeatedWrites = writes-changedWrites;
+        const invalid = DMateGuestSession.writeMany({draft:'Must not apply','bad key':'Invalid'});
+        fail = true;
+        const rejected = DMateGuestSession.writeMany({draft:'Unsaved draft',edit:{value:'Unsaved edit'}});
+        const rolledBack = [DMateGuestSession.read('draft'),DMateGuestSession.read('edit')];
+        fail = false;
+        DMateGuestSession.writeMany({draft,edit:null});
+        return {saved,changedWrites,unchanged,repeatedWrites,invalid,rejected,rolledBack};
+      } finally { Storage.prototype.setItem = original; }
+    });
+    assert.deepEqual(atomic,{saved:true,changedWrites:1,unchanged:true,repeatedWrites:0,
+      invalid:false,rejected:false,rolledBack:['Atomic draft',{value:'Atomic edit'}]},
+      'A guest batch writes once, skips unchanged values, and rolls all fields back after invalid input or quota failure');
     assert.equal(await page.evaluate(async () => {
       const original = Storage.prototype.setItem;
       Storage.prototype.setItem = function(key, value) { if(key === 'dmate:guest-tab:v1') throw new DOMException('quota','QuotaExceededError'); return original.call(this,key,value); };

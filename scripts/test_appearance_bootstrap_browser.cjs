@@ -8,6 +8,48 @@ const base = process.env.DMATE_TEST_BASE_URL || 'http://127.0.0.1:5000';
 const owner = 'appearance-first-paint';
 const profile = {mode:'dark',accent:'purple',backgroundFit:'contain',mask:17,blur:3,panelOpacity:80,bubbleOpacity:70};
 function gate() {let release;const ready = new Promise(resolve => {release = resolve;});return {ready,release};}
+async function incompleteGuestHome(context) {
+  const page=await context.newPage(),head=gate(),fragment=gate(),main=gate();
+  try {
+    await page.route(base+'/',async route=>{
+      const response=await route.fetch();
+      const html=(await response.text()).replace('<div class="input">','$&<script src="/__pause_composer__"></script>');
+      await route.fulfill({response,body:html});
+    });
+    await page.route('**/static/guest-session.js*',async route=>{await head.ready;await route.continue();});
+    await page.route('**/__pause_composer__',async route=>{await fragment.ready;await route.fulfill({contentType:'application/javascript',body:''});});
+    await page.route('**/static/script.js*',async route=>{await main.ready;await route.continue();});
+    await page.goto(base+'/',{waitUntil:'commit'});
+    await page.waitForFunction(()=>document.querySelector('script[src*="guest-session.js"]'),null,{polling:10});
+    const beforeScripts=await page.evaluate(()=>{
+      const root=getComputedStyle(document.documentElement);
+      return [root.backgroundColor,root.colorScheme];
+    });
+    head.release();
+    const wrap=page.locator('.center.chat-empty > .input-wrap');
+    await page.waitForFunction(()=>document.querySelector('.input-wrap .input'),null,{polling:10});
+    const partial=await wrap.evaluate(async node=>{
+      // Paint timing must have an opportunity to report a partial frame, including on engines that hold rAF.
+      await new Promise(resolve=>setTimeout(resolve,80));
+      return {visibility:getComputedStyle(node).visibility,field:!!node.querySelector('#text'),
+        expectSupported:document.createElement('link').relList.supports('expect'),
+        contentPainted:performance.getEntriesByName('first-contentful-paint').length>0};
+    });
+    assert.deepEqual(beforeScripts,['rgb(13, 13, 13)','dark'],'The empty document already has its final canvas before external scripts execute');
+    assert.equal(partial.field,false);
+    assert.equal(partial.visibility,'hidden','A partial input rim is never revealed while the HTML is streaming');
+    if(partial.expectSupported) assert.equal(partial.contentPainted,false,'The initial content paint waits for the full composer');
+    fragment.release();
+    await page.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0,null,{polling:10});
+    const complete=await wrap.evaluate(node=>{
+      const field=node.querySelector('#text'),box=getComputedStyle(node.querySelector('.input'));
+      return [getComputedStyle(node).visibility,!!node.querySelector('#sendBtn'),!!node.querySelector('#voiceInputStatus'),
+        box.backgroundColor,box.borderTopColor,getComputedStyle(field).borderTopWidth,document.activeElement===field,typeof appearanceSettings];
+    });
+    assert.deepEqual(complete,['visible',true,true,'rgb(38, 38, 38)','rgb(48, 48, 48)','0px',false,'undefined'],
+      'The fully parsed default composer paints with its final unfocused rim while the main script is still delayed');
+  } finally {head.release();fragment.release();main.release();await page.close();}
+}
 async function sample(page) {
   return page.evaluate(() => ({theme:document.documentElement.dataset.appearanceTheme,
     bodyTheme:document.body?.dataset.appearanceTheme,
@@ -189,6 +231,7 @@ async function guestIsolation(context) {
       // identity and the deliberately held scripts used by these first-paint checks.
       const context=await browser.newContext({viewport:{width,height:900},colorScheme:'light',serviceWorkers:'block'});
       await installStorageProbe(context);await captureFrames(context);
+      if(width===1440) await incompleteGuestHome(context);
       const seedPage=await context.newPage();await seed(seedPage,width);await seedPage.close();
       const expectedAccent=width===1440?'#8b5cf6':'#3b82f6';
       await verifiedOnline(context,expectedAccent);await offlineStartup(context,expectedAccent);await guestIsolation(context);

@@ -21,13 +21,12 @@ const instruction=value=>root.DMateModalText?.instruction(value)??String(value);
    const actions=el('footer','dmate-delete-confirm-actions'),close=el('button','dmate-delete-confirm-close modal-close-dot');
    const confirm=el('button','dmate-delete-confirm-delete',uiText(String(settings.confirmText||'删除')));
    if(settings.content!==undefined){const content=el('span','dmate-delete-confirm-content',String(settings.content));content.setAttribute('data-i18n-content','');body.append(doc.createTextNode('\n'),content);}
-   const previous=doc.activeElement;let finished=false,frame=0;
+   const previous=doc.activeElement;let finished=false;
    title.id='dmateDeleteConfirmTitle'+(++serial);body.id='dmateDeleteConfirmBody'+serial;
    prompt.setAttribute('aria-labelledby',title.id);prompt.setAttribute('aria-describedby',body.id);
    prompt.dataset.positioning='true';close.type=confirm.type='button';close.title=uiText(noticeOnly?'关闭':'取消删除');close.setAttribute('aria-label',close.title);
    const finish=value=>{
     if(finished)return;finished=true;
-    if(frame)win.cancelAnimationFrame(frame);
     parent?.removeEventListener('close',ownerClosed);
     if(pending.get(owner)?.node===prompt)pending.delete(owner);
     if(prompt.open)prompt.close();prompt.remove();
@@ -52,10 +51,7 @@ const instruction=value=>root.DMateModalText?.instruction(value)??String(value);
    pending.set(owner,{node:prompt,finish});(parent||owner).append(prompt);parent?.addEventListener('close',ownerClosed);
    try{
     prompt.showModal();prompt.getBoundingClientRect();
-    frame=win.requestAnimationFrame(()=>{
-     if(finished)return;prompt.getBoundingClientRect();
-     frame=win.requestAnimationFrame(()=>{if(finished)return;delete prompt.dataset.positioning;close.focus({preventScroll:true});});
-    });
+    if(finished)return;delete prompt.dataset.positioning;close.focus({preventScroll:true});
    }catch(_){finish(false);}
   });
  }

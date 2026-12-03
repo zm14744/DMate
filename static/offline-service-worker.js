@@ -1,6 +1,6 @@
 "use strict";
-const CACHE_NAME = "dmate-offline-shell-v167";
-const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v166";
+const CACHE_NAME = "dmate-offline-shell-v168";
+const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v167";
 const CACHE_READY = "/__dmate_offline_ready__/"+CACHE_NAME;
 const PRECACHE = [
   "/static/appearance-bootstrap.js?v=6",
@@ -21,7 +21,7 @@ const PRECACHE = [
   "/static/red-circle-controls.css",
   "/static/ui-tooltip.css",
   "/static/appearance-panels.css?v=7",
-  "/static/dmate-shared-overrides.css?v=28",
+  "/static/dmate-shared-overrides.css?v=29",
   "/static/button-themes.css?v=72",
   "/static/offline-knowledge-graph.css?v=56",
   "/static/knowledge-graph-sheet.css?v=8",
@@ -30,7 +30,7 @@ const PRECACHE = [
   "/static/search-controls.js?v=29",
   "/static/select-controls.css?v=46",
   "/static/control-focus.js?v=1",
-  "/static/mobile-select.js?v=26",
+  "/static/mobile-select.js?v=27",
   "/static/textarea-autosize.css?v=1",
   "/static/textarea-autosize.js?v=1",
   "/static/scrollbars.css?v=27",
@@ -44,12 +44,12 @@ const PRECACHE = [
   "/static/delete-confirm.js",
   "/static/drawing-export.js?v=39",
   "/static/graph-editor.js?v=56",
-  "/static/drawing-workspace.js?v=65",
+  "/static/drawing-workspace.js?v=66",
   "/static/vendor/mathjax-3.2.2/es5/tex-svg.js",
   "/static/vendor/marked-15.0.12/marked.umd.js",
   "/static/vendor/dompurify-3.2.6/purify.min.js",
   "/static/ui-tooltip.js?v=50",
-  "/static/guest-session.js?v=53",
+  "/static/guest-session.js?v=54",
   "/static/offline-interface-state.js?v=1",
   "/static/language-catalog.js?v=76",
   "/static/language-knowledge.js",

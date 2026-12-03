@@ -462,13 +462,18 @@
             const t = (low+high)/2, inverse = 1-t;
             return 2.4*inverse*inverse*t + 3*inverse*t*t + t*t*t;
         };
-        // Start the clock on the first painted frame. Synchronous conversation
-        // rendering must not consume the movement unseen.
+        // Move on the first available frame rather than painting a second
+        // stationary frame. Long synchronous renders can consume at most one
+        // frame of motion before painting, keeping the rest visible.
+        const queuedAt = win.performance.now();
         let started = null;
         const tick = now => {
             if (stopped) return;
             if (!center.isConnected || capsule.closest('.input-wrap')?.hidden) { stop(); return; }
-            if (now !== null && started === null) started = now;
+            if (now !== null && started === null) {
+                const elapsed = Math.max(0, win.performance.now()-queuedAt);
+                started = now-Math.min(1000/60, elapsed);
+            }
             const progress = now === null ? 0 : Math.min(1, Math.max(0, (now-started)/220));
             if (progress >= 1) { stop(); return; }
             currentRemaining = 1-ease(progress);

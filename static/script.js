@@ -91,7 +91,7 @@ function initManualQuestionMode() {
                 );
             } catch (_error) {}
             refreshManualQuestionModeUi();
-            checkpointGuestDrafts();
+            scheduleGuestDraftCheckpoint();
         });
     }
     refreshManualQuestionModeUi();
@@ -1547,12 +1547,12 @@ function setMobileChoiceOpen(open) {
     // The same chooser must appear above native drawing/image dialogs too.
     modal.dataset.positioning = "true";
     if (typeof modal.showModal === "function" && !modal.open) modal.showModal();
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (version !== mobileChoiceOpenVersion || modal.classList.contains("hidden")) return;
-        delete modal.dataset.positioning;
-        (modal.querySelector(".mobile-choice-option.active:not(:disabled)")
-            || modal.querySelector("button:not(:disabled)"))?.focus({ preventScroll:true });
-    }));
+    // Resolve the native dialog's geometry before revealing it in this paint.
+    modal.getBoundingClientRect();
+    if (version !== mobileChoiceOpenVersion || modal.classList.contains("hidden")) return;
+    delete modal.dataset.positioning;
+    (modal.querySelector(".mobile-choice-option.active:not(:disabled)")
+        || modal.querySelector("button:not(:disabled)"))?.focus({ preventScroll:true });
 }
 
 function closeMobileChoiceModal(owner = null) {
@@ -1614,10 +1614,9 @@ function openMobileChoiceModal({ title = "请选择", intro = "", options = [], 
         return button;
     }));
 
-    setMobileChoiceOpen(true);
-
     return new Promise(resolve => {
         mobileChoiceResolver = resolve;
+        setMobileChoiceOpen(true);
     });
 }
 
@@ -16029,18 +16028,40 @@ function reportGuestSaveFailure() {
         : "本标签页未能保存最新内容供刷新恢复，请释放浏览器存储空间后重试");
 }
 
-function checkpointGuestDrafts() {
+let guestDraftCheckpointQueued = false;
+let guestDraftCheckpointIncludesOcr = false;
+function scheduleGuestDraftCheckpoint({includeOcr = false} = {}) {
+    guestDraftCheckpointIncludesOcr ||= includeOcr;
+    if (guestDraftCheckpointQueued) return;
+    guestDraftCheckpointQueued = true;
+    queueMicrotask(() => {
+        if (!guestDraftCheckpointQueued) return;
+        checkpointGuestDrafts({includeOcr:guestDraftCheckpointIncludesOcr});
+    });
+}
+
+function checkpointGuestDrafts({includeOcr = true} = {}) {
+    // Lifecycle callers flush synchronously and also consume any queued input.
+    guestDraftCheckpointQueued = false;
+    guestDraftCheckpointIncludesOcr = false;
     captureConversationComposerDraft();
-    persistConversationComposerDrafts();
-    void checkpointOcrTasks();
-    if (!guestWorkspaceReady || shouldPersistClientState() || !window.DMateGuestSession || window.DMateGuestSession.getOwner()) return;
-    if (!window.DMateGuestSession.write("draft", document.getElementById("text")?.value || "")) reportGuestSaveFailure();
-    if (!window.DMateGuestSession.write("edit", window.DMateChatEditDraft?.snapshot?.() || null)) reportGuestSaveFailure();
-    if (!window.DMateGuestSession.write("notebook-view", window.dmateConceptNotebook?.getViewState?.() || null)) reportGuestSaveFailure();
+    if (includeOcr) void checkpointOcrTasks();
+    const storage = window.DMateGuestSession;
+    if (!guestWorkspaceReady || shouldPersistClientState() || !storage || storage.getOwner()) {
+        persistConversationComposerDrafts();
+        return;
+    }
     const wrongEdit = currentWrongEditId ? {id:currentWrongEditId,
         question:document.getElementById("wrongEditQuestion")?.value || "",
         note:document.getElementById("wrongEditNote")?.value || ""} : null;
-    if (!window.DMateGuestSession.write("workspace-view", {wrongEdit, wrongBookFilter, wrongBookSearch, wrongBookSort})) reportGuestSaveFailure();
+    const patch = {"composer-drafts":conversationComposerDrafts,
+        draft:document.getElementById("text")?.value || "",
+        edit:window.DMateChatEditDraft?.snapshot?.() || null,
+        "notebook-view":window.dmateConceptNotebook?.getViewState?.() || null,
+        "workspace-view":{wrongEdit, wrongBookFilter, wrongBookSearch, wrongBookSort}};
+    const saved = storage.writeMany ? storage.writeMany(patch)
+        : Object.entries(patch).every(([key, value]) => storage.write(key, value));
+    if (!saved) reportGuestSaveFailure();
 }
 
 async function checkpointGuestOcrTasks() {
@@ -23871,13 +23892,14 @@ document.addEventListener(
 
         input?.addEventListener("input", updateComposerMessageEditDraft);
         input?.addEventListener("input", refreshInputAvailability);
-        input?.addEventListener("input", checkpointGuestDrafts);
-        window.addEventListener("dmate:chat-edit-draftchange", checkpointGuestDrafts);
-        window.addEventListener("dmate:notebook-viewchange", checkpointGuestDrafts);
+        window.addEventListener("dmate:chat-edit-draftchange", scheduleGuestDraftCheckpoint);
+        window.addEventListener("dmate:notebook-viewchange", scheduleGuestDraftCheckpoint);
         window.addEventListener("dmate:guest-save-failure", reportGuestSaveFailure);
-        document.addEventListener("input", () => queueMicrotask(checkpointGuestDrafts));
+        document.addEventListener("input", event => scheduleGuestDraftCheckpoint({
+            includeOcr:Boolean(event.target.closest?.("#ocrTaskPanel, #ocrGroupingDialog, #graphEditorDialog"))
+        }));
         for (const type of ["change", "click"]) document.addEventListener(type, event => {
-            if (event.target.closest?.("#ocrTaskPanel, #ocrGroupingDialog, #graphEditorDialog")) queueMicrotask(checkpointGuestDrafts);
+            if (event.target.closest?.("#ocrTaskPanel, #ocrGroupingDialog, #graphEditorDialog")) scheduleGuestDraftCheckpoint({includeOcr:true});
         });
         window.addEventListener("pagehide", checkpointGuestDrafts);
         document.addEventListener("visibilitychange", () => { if (document.hidden) checkpointGuestDrafts(); });

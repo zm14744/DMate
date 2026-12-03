@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-appearance-theme="dark" data-desktop-sidebar="collapsed">
+<html lang="zh-CN" data-appearance-theme="dark" data-desktop-sidebar="collapsed" style="color-scheme:dark;background-color:#0d0d0d">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{# The status element follows the composer controls in the streamed HTML. #}
+<link rel="expect" href="#voiceInputStatus" blocking="render">
 <link rel="preload" as="style" href="/static/dmate-main.css?v={{ dmate_web_revision }}">
 <link rel="preload" as="style" href="/static/chat-composer.css?v={{ dmate_web_revision }}">
 <link rel="preload" as="style" href="/static/desktop-shell.css?v={{ dmate_web_revision }}">
@@ -17,6 +19,7 @@
 <meta name="supported-color-schemes" content="dark">
 <meta name="theme-color" content="#171717">
 <style>
+.center.chat-empty > .input-wrap:not(:has(> #voiceInputStatus)) { visibility:hidden; }
 html[data-appearance-background-pending] > body { visibility:hidden; opacity:0; }
 html[data-appearance-background-pending] :is(.appearance-background-layer,.appearance-mask-layer) { transition:none; }
 </style>

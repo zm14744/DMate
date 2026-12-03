@@ -38,16 +38,37 @@
             store();
         }
     } catch (_) { store(); }
-    function write(section, value) {
-        if (state.owner || !/^[a-z][a-z0-9_-]{0,63}$/i.test(section)) return false;
+    function commit(data) {
+        const previous = state;
+        state = {...state, data};
+        if (store()) return true;
+        state = previous;
+        return false;
+    }
+    function writeMany(patch) {
+        if (state.owner || !patch || typeof patch !== 'object' || Array.isArray(patch)) return false;
         try {
-            const next = {...state, data:{...state.data, [section]:clone(value)}};
-            const previous = state;
-            state = next;
-            if (store()) return true;
-            state = previous;
+            const updates = {};
+            let changed = false;
+            for (const [section, source] of Object.entries(patch)) {
+                if (!/^[a-z][a-z0-9_-]{0,63}$/i.test(section)) return false;
+                const value = clone(source);
+                if (!Object.prototype.hasOwnProperty.call(state.data, section)
+                    || JSON.stringify(state.data[section]) !== JSON.stringify(value)) {
+                    updates[section] = value;
+                    changed = true;
+                }
+            }
+            if (!changed) return true;
+            return commit({...state.data, ...updates});
         } catch (_) {}
         return false;
+    }
+    function write(section, value) {
+        if (state.owner || !/^[a-z][a-z0-9_-]{0,63}$/i.test(section)) return false;
+        // Large session/learning records keep the original single-copy path.
+        try { return commit({...state.data, [section]:clone(value)}); }
+        catch (_) { return false; }
     }
     const assetScope = tab + '|' + launch + '|';
     const leaseStampPrefix = 'dmate:guest-asset-last-seen:';
@@ -118,7 +139,7 @@
     }
     root.DMateGuestSession = Object.freeze({
         read(section) { return state.owner ? null : clone(state.data[section] ?? null); },
-        write,
+        write, writeMany,
         remove(section) {
             if (state.owner) return false;
             const previous = state, value = state.data[section], data = {...state.data};

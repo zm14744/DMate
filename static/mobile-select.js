@@ -54,12 +54,11 @@
     current={modal,resolve,owner,focus:owner instanceof root.Element?owner:doc.activeElement};
     modal.classList.remove('hidden');modal.setAttribute('aria-hidden','false');modal.dataset.positioning='true';
     if(typeof modal.showModal==='function'&&!modal.open)modal.showModal();
-    root.requestAnimationFrame(()=>root.requestAnimationFrame(()=>{
-     if(version!==ownVersion||!current)return;
-     delete modal.dataset.positioning;
-     (list.querySelector('.active:not(:disabled)')||list.querySelector('button:not(:disabled)')
-      ||doc.getElementById('mobileChoiceClose'))?.focus({preventScroll:true});
-    }));
+    modal.getBoundingClientRect();
+    if(version!==ownVersion||!current)return;
+    delete modal.dataset.positioning;
+    (list.querySelector('.active:not(:disabled)')||list.querySelector('button:not(:disabled)')
+     ||doc.getElementById('mobileChoiceClose'))?.focus({preventScroll:true});
    });
   };
  }
