@@ -62,7 +62,7 @@
 }
 .graph-editor-dialog > .graph-editor-dialog-head,
 .ocr-group-dialog > header {
-    border-bottom:1px solid var(--surface-3);
+    border-bottom:0!important;
 }
 .graph-editor-dialog > .graph-editor-dialog-head { margin:-18px -18px 3px; }
 .dcn-dialog > .dcn-heading { margin:-20px -20px -5px; border-bottom:0; }
