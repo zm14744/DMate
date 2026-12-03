@@ -166,12 +166,13 @@ function mount(host,o){
  const fitImage=(fitDrawing=o.drawingOnly)=>{
    if(!loaded||scroll.clientWidth<=0||scroll.clientHeight<=0)return;
    if(fitDrawing&&fitGraph())return;
-   if(fitDrawing)Object.assign(world,{left:0,top:0,right:1,bottom:1});
+   if(fitDrawing||o.scanOnly)Object.assign(world,{left:0,top:0,right:1,bottom:1});
    autoFitted=true;
    const viewportWidth=Math.max(1,scroll.clientWidth);
    const viewportHeight=Math.max(1,scroll.clientHeight);
    const originalHeightAt100=viewportWidth*h/Math.max(1,w);
-   zoom(Math.min(100,(viewportHeight-4)/Math.max(1,originalHeightAt100)*100));
+   // Image review fills the frame width; tall images remain draggable in the clipped viewport.
+   zoom(o.scanOnly?100:Math.min(100,(viewportHeight-4)/Math.max(1,originalHeightAt100)*100));
    const scale=viewportWidth*s.zoom/100;
    const padX=Math.max(0,(viewportWidth/scale-1)/2);
    const padY=Math.max(0,(viewportHeight/(scale*h/w)-1)/2);
