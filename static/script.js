@@ -18269,7 +18269,7 @@ async function deleteChatMessage(sessionId, messageIndex) {
     saveState();
     renderChat();
     renderSessions();
-    renderInfo();
+    renderInfo({skipAnimation:options.skipComposerTransition === true});
     renderLearningSummary();
     renderKnowledgeGraph();
 }
@@ -22712,7 +22712,7 @@ window.matchMedia?.("(max-width: 760px)").addEventListener("change", () => {
 // -----------------------------
 // 右侧对话信息
 // -----------------------------
-function renderInfo() {
+function renderInfo({skipAnimation = false} = {}) {
     const info = document.getElementById("info");
     if (!info) return;
     info.setAttribute("data-i18n-content", "");
@@ -22751,7 +22751,7 @@ function renderInfo() {
             return line;
         }));
     };
-    if (window.DMateLearningPanel?.update) window.DMateLearningPanel.update(hasInfo,render);
+    if (window.DMateLearningPanel?.update) window.DMateLearningPanel.update(hasInfo,render,{skipAnimation});
     else {
         render();
         const section = document.getElementById("conversationInfoSection");
@@ -24286,7 +24286,7 @@ document.addEventListener(
                 activeSession
             ).then(() => {
                 saveState();
-                renderInfo();
+                renderInfo({skipAnimation:true});
                 renderLearningSummary();
             });
         }
