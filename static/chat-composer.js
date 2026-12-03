@@ -393,7 +393,19 @@
                 else node.style.removeProperty(property);
             }
         };
-        let frame = 0, stopped = false, resizeObserver = null;
+        let frame = 0, stopped = false, resizeObserver = null, currentRemaining = 1;
+        const applyMotion = remaining => {
+            targets.forEach((node, i) => {
+                const from = first[i], to = last[i];
+                if (node === capsule) {
+                    const width = to.width + (from.width-to.width)*remaining;
+                    node.style.setProperty('width', Math.max(1, width)+'px', 'important');
+                }
+                const dx = from.x+from.width/2-to.x-to.width/2;
+                const dy = from.y+from.height/2-to.y-to.height/2;
+                node.style.setProperty('translate', dx*remaining+'px '+dy*remaining+'px', 'important');
+            });
+        };
         const stop = () => {
             if (stopped) return;
             stopped = true;
@@ -413,13 +425,23 @@
         reduced?.addEventListener?.('change', stop);
 
         // A sidebar/window resize can change the final destination during the
-        // motion. Re-measure only when the center actually changes size, never
-        // on every animation frame.
+        // motion. Re-measure only on that external layout change, never per frame.
         if (typeof win.ResizeObserver === 'function') {
-            resizeObserver = new win.ResizeObserver(() => {
+            const initialSize = center.getBoundingClientRect();
+            let observedWidth = initialSize.width, observedHeight = initialSize.height;
+            resizeObserver = new win.ResizeObserver(entries => {
                 if (stopped) return;
+                const size = entries[0]?.contentRect;
+                if (!size || (Math.abs(size.width-observedWidth) < .5
+                    && Math.abs(size.height-observedHeight) < .5)) return;
+                observedWidth = size.width;
+                observedHeight = size.height;
+                // Read the natural destination without the current motion styles,
+                // then restore the exact in-flight frame before the next paint.
+                targets.forEach((node, i) => restore(node, saved[i]));
                 const next = targets.map(node => node.getBoundingClientRect());
                 if (next.every(rect => rect.width > 0 && rect.height > 0)) last = next;
+                applyMotion(currentRemaining);
             });
             resizeObserver.observe(center);
         }
@@ -445,17 +467,8 @@
             if (now !== null && started === null) started = now;
             const progress = now === null ? 0 : Math.min(1, Math.max(0, (now-started)/220));
             if (progress >= 1) { stop(); return; }
-            const remaining = 1-ease(progress);
-            targets.forEach((node, i) => {
-                const from = first[i], to = last[i];
-                if (node === capsule) {
-                    const width = to.width + (from.width-to.width)*remaining;
-                    node.style.setProperty('width', Math.max(1, width)+'px', 'important');
-                }
-                const dx = from.x+from.width/2-to.x-to.width/2;
-                const dy = from.y+from.height/2-to.y-to.height/2;
-                node.style.setProperty('translate', dx*remaining+'px '+dy*remaining+'px', 'important');
-            });
+            currentRemaining = 1-ease(progress);
+            applyMotion(currentRemaining);
             frame = win.requestAnimationFrame(tick);
         };
         tick(null);
