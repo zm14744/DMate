@@ -112,7 +112,7 @@ function mount(host,o){
    scroll.scrollLeft=cx*ratio-scroll.clientWidth/2;
    scroll.scrollTop=cy*ratio-scroll.clientHeight/2;
  };
- // 100% fills the viewport width. "Fit" also accounts for tall images.
+ // Drawing fit accounts for height; image review prioritizes filling the viewport width.
  const fitImage=(fitDrawing=o.drawingOnly)=>{
    if(!loaded||scroll.clientWidth<=0||scroll.clientHeight<=0)return;
    if(fitDrawing&&fitGraph())return;
@@ -811,7 +811,7 @@ function mount(host,o){
   draw();syncGeometryReady();
   // An automatic fit follows the panel as it resizes. Only persist a fit
   // here when the user requested it while the drawing was hidden.
-  if(requestedFit){cameraRestoring=false;rememberCamera();cameraRestoring=true;}
+  if(requestedFit||(!restoring&&o.scanOnly)){cameraRestoring=false;rememberCamera();cameraRestoring=true;}
   d.defaultView.cancelAnimationFrame(cameraFrame);
   cameraFrame=d.defaultView.requestAnimationFrame(()=>{cameraRestoring=false;});
   return true;
