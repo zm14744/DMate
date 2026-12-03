@@ -524,6 +524,7 @@ jobs:
           node scripts/test_library_detail_view_browser.cjs
           node scripts/test_mobile_drawers_browser.cjs
           node scripts/test_learning_panel_motion_browser.cjs
+          node scripts/test_composer_motion_browser.cjs
           node scripts/test_question_classification_consistency_browser.cjs
           node scripts/test_knowledge_graph_browser.cjs
           node scripts/test_graph_empty_recent_browser.cjs
@@ -534,7 +535,6 @@ jobs:
           node scripts/test_graph_open_stability_browser.cjs
           node scripts/test_offline_graph_browser.cjs
           node scripts/test_graph_labels_browser.cjs
-          node scripts/test_composer_motion_browser.cjs
           node scripts/test_drawing_panels_browser.cjs
           node scripts/test_responsive_graph_views_browser.cjs
           node scripts/test_overlay_zoom_browser.cjs
