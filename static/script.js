@@ -23564,7 +23564,7 @@ function renderAll(options = {}) {
     renderOcrTasks();
     renderSessions();
     renderChat(null, {skipComposerTransition:options.skipComposerTransition === true});
-    renderInfo();
+    renderInfo({skipAnimation:options.skipComposerTransition === true});
     renderLearningSummary();
     renderKnowledgeGraph();
     refreshInputAvailability();
