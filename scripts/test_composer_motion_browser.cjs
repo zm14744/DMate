@@ -118,8 +118,8 @@ async function interrupted(page, desktop) {
                 await page.route('**/chat', route => { modelCalls++; return route.abort(); });
                 await page.goto(base,{waitUntil:'networkidle'});
                 await page.waitForFunction(() => window.dmateChatComposer && window.DMateChatComposer.transitionConversation);
-                // Restoring an existing conversation on the first primary render
-                // must land at its final layout without playing the navigation motion.
+                // Restoring an existing conversation on the first render
+                // must land at its final layout without playing navigation motion.
                 const startup = await page.evaluate(() => {
                     const id = 'composer-startup-motion-fixture';
                     sessions = sessions.filter(session => session.id !== id);
@@ -144,8 +144,7 @@ async function interrupted(page, desktop) {
                         inlineWidth:capsule.style.getPropertyValue('width'),
                         inlineTranslate:capsule.style.getPropertyValue('translate')};
                     const deferredStyles = [...document.querySelectorAll('link[rel="stylesheet"]')]
-                        .filter(link => link.getAttribute('media') === 'print'
-                            || /this\\.media\\s*=\\s*['"]all/.test(link.getAttribute('onload') || ''))
+                        .filter(link => link.getAttribute('media') === 'print' || link.hasAttribute('onload'))
                         .map(link => link.getAttribute('href'));
                     return {initial,home,restored,deferredStyles};
                 });
