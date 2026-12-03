@@ -124,7 +124,7 @@ async function interrupted(page, desktop) {
                     const id = 'composer-startup-motion-fixture';
                     sessions = sessions.filter(session => session.id !== id);
                     sessions.push({id,createdAt:Date.now(),name:'启动布局测试',nameSource:'default',
-                        messages:[],teaching:null,learningQuestion:null,retest:null});
+                        messages:[{role:'user',text:'侧栏信息预载测试'}],teaching:null,learningQuestion:null,retest:null});
                     currentId = id;
                     renderAll({skipComposerTransition:true});
                     const center = document.querySelector('.center');
@@ -133,7 +133,10 @@ async function interrupted(page, desktop) {
                         moving:center.hasAttribute('data-composer-motion'),
                         width:capsule.getBoundingClientRect().width,
                         inlineWidth:capsule.style.getPropertyValue('width'),
-                        inlineTranslate:capsule.style.getPropertyValue('translate')};
+                        inlineTranslate:capsule.style.getPropertyValue('translate'),
+                        infoVisible:!document.getElementById('conversationInfoSection').hidden,
+                        infoAnimating:document.getElementById('conversationInfoSection').hasAttribute('data-info-animating'),
+                        infoText:document.getElementById('info').textContent};
                     // Exercise the same snapshot-application path used by initial cloud restore.
                     // That path is intentionally unavailable to an unverified guest.
                     const previousAuth = {authenticated:accountState.authenticated, username:accountState.username};
@@ -152,7 +155,9 @@ async function interrupted(page, desktop) {
                         moving:center.hasAttribute('data-composer-motion'),
                         width:capsule.getBoundingClientRect().width,
                         inlineWidth:capsule.style.getPropertyValue('width'),
-                        inlineTranslate:capsule.style.getPropertyValue('translate')};
+                        inlineTranslate:capsule.style.getPropertyValue('translate'),
+                        infoVisible:!document.getElementById('conversationInfoSection').hidden,
+                        infoAnimating:document.getElementById('conversationInfoSection').hasAttribute('data-info-animating')};
                     const deferredStyles = [...document.querySelectorAll('link[rel="stylesheet"]')]
                         .filter(link => link.getAttribute('media') === 'print' || link.hasAttribute('onload'))
                         .map(link => link.getAttribute('href'));
@@ -163,12 +168,17 @@ async function interrupted(page, desktop) {
                 assert.ok(startup.initial.width > 0,'startup composer must have its final measurable width');
                 assert.equal(startup.initial.inlineWidth,'','startup must not leave temporary width styles');
                 assert.equal(startup.initial.inlineTranslate,'','startup must not leave temporary translation');
+                assert.equal(startup.initial.infoVisible,true,'initial conversation info must be ready before opening the tools panel');
+                assert.equal(startup.initial.infoAnimating,false,'initial conversation info must not animate during startup');
+                assert.match(startup.initial.infoText,/消息数：1/,'initial conversation info must be populated synchronously');
                 assert.equal(startup.restored,true,'initial cloud snapshot must apply successfully');
                 assert.equal(startup.home.empty,true,'initial account reconciliation must return to the home composer');
                 assert.equal(startup.home.moving,false,'initial account reconciliation must not animate or flash the composer');
                 assert.ok(startup.home.width > 0,'home composer must have its final measurable width');
                 assert.equal(startup.home.inlineWidth,'','home composer must not retain temporary width styles');
                 assert.equal(startup.home.inlineTranslate,'','home composer must not retain temporary translation');
+                assert.equal(startup.home.infoVisible,false,'cloud restore must hide stale conversation info immediately');
+                assert.equal(startup.home.infoAnimating,false,'cloud restore must not animate stale info into view');
                 assert.deepEqual(startup.deferredStyles,[],'interactive workspace styles must be ready at startup, not deferred');
                 const sidebar = await page.evaluate(() => {
                     const before = performance.getEntriesByType('resource').length;
