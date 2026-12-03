@@ -112,7 +112,7 @@ function mount(host,o){
    scroll.scrollLeft=cx*ratio-scroll.clientWidth/2;
    scroll.scrollTop=cy*ratio-scroll.clientHeight/2;
  };
- // Drawing fit accounts for height; image review prioritizes filling the viewport width.
+ // Fit keeps the complete image visible inside the viewport.
  const fitImage=(fitDrawing=o.drawingOnly)=>{
    if(!loaded||scroll.clientWidth<=0||scroll.clientHeight<=0)return;
    if(fitDrawing&&fitGraph())return;
@@ -122,7 +122,7 @@ function mount(host,o){
    const viewportHeight=Math.max(1,scroll.clientHeight);
    const originalHeightAt100=viewportWidth*h/Math.max(1,w);
    // Image review fills the frame width; tall images remain draggable in the clipped viewport.
-   zoom(o.scanOnly?100:Math.min(100,(viewportHeight-4)/Math.max(1,originalHeightAt100)*100));
+   zoom(Math.min(100,(viewportHeight-4)/Math.max(1,originalHeightAt100)*100));
    const scale=viewportWidth*s.zoom/100;
    const padX=Math.max(0,(viewportWidth/scale-1)/2);
    const padY=Math.max(0,(viewportHeight/(scale*h/w)-1)/2);
@@ -768,7 +768,7 @@ function mount(host,o){
  scroll.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoom(s.zoom*(e.deltaY>0?0.9:1.1));draw();rememberCamera();},{passive:false});
  const syncGeometryReady=()=>{const ready=loaded&&autoFitted&&scroll.clientWidth>0&&scroll.clientHeight>0;root.dataset.geometryReady=String(ready);svg.setAttribute('aria-busy',String(!ready));};
  function validCamera(camera){
-  return camera&&(!o.scanOnly||camera.fitVersion===2)&&finite(camera.zoom)&&camera.zoom>0&&camera.world&&camera.center
+  return camera&&(!o.scanOnly||camera.fitVersion===3)&&finite(camera.zoom)&&camera.zoom>0&&camera.world&&camera.center
    &&['left','top','right','bottom'].every(key=>finite(camera.world[key]))
    &&camera.world.right>camera.world.left&&camera.world.bottom>camera.world.top
    &&finite(camera.center.x)&&finite(camera.center.y);
@@ -782,7 +782,7 @@ function mount(host,o){
   const camera={zoom:s.zoom,world:{...world},center:{
    x:world.left+(scroll.scrollLeft+scroll.clientWidth/2)/scale,
    y:world.top+(scroll.scrollTop+scroll.clientHeight/2)/(scale*h/w)}};
-  if(o.scanOnly)camera.fitVersion=2;
+  if(o.scanOnly)camera.fitVersion=3;
   if(JSON.stringify(camera)!==JSON.stringify(viewState[cameraMode])){
    viewState[cameraMode]=camera;o.onViewChange?.();
   }
