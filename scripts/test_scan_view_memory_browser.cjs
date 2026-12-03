@@ -25,10 +25,11 @@ async function camera(page) {
   return page.locator('#graphEditorDialog .dge-overlay').evaluate(node => {
     const viewport = node.querySelector('.dge-overlay-viewport'), image = node.querySelector('img'),
       v = viewport.getBoundingClientRect(), box = image.getBoundingClientRect();
+    const style=getComputedStyle(viewport);
     return { zoom: parseFloat(node.closest('#graphEditorDialog').querySelector('.dge-overlay-zoom').textContent),
       cx: (v.left + viewport.clientLeft + viewport.clientWidth / 2 - box.left) / box.width,
       cy: (v.top + viewport.clientTop + viewport.clientHeight / 2 - box.top) / box.height,
-      scale: box.width, height: box.height,
+      scale: box.width, height: box.height, overflow:style.overflow, scrollbarWidth:style.scrollbarWidth,
       margins: [box.left - v.left, box.top - v.top, v.right - box.right, v.bottom - box.bottom] };
   });
 }
@@ -40,7 +41,10 @@ function sameCamera(actual, expected, label) {
 }
 async function firstFit(page, label) {
   const initial = await camera(page);
-  for (const gap of initial.margins) assert.ok(gap >= -2, label + ': the complete source image initially fits');
+  assert.equal(initial.zoom,100,label+': image review initially fills the viewport width');
+  assert.ok(Math.abs(initial.margins[0]-1)<=2&&Math.abs(initial.margins[2]-1)<=2,label+': source image fills the frame horizontally');
+  assert.equal(initial.overflow,'hidden',label+': image preview has no visible scrollbars');
+  assert.equal(initial.scrollbarWidth,'none',label+': image preview hides native and custom scrollbar thumbs');
   await page.locator('[data-overlay-tool="zoom-fit"]').click(); await settle(page);
   sameCamera(await camera(page), initial, label + ': first frame already equals explicit Fit');
   return initial;
