@@ -18269,7 +18269,7 @@ async function deleteChatMessage(sessionId, messageIndex) {
     saveState();
     renderChat();
     renderSessions();
-    renderInfo({skipAnimation:options.skipComposerTransition === true});
+    renderInfo();
     renderLearningSummary();
     renderKnowledgeGraph();
 }
@@ -23564,7 +23564,7 @@ function renderAll(options = {}) {
     renderOcrTasks();
     renderSessions();
     renderChat(null, {skipComposerTransition:options.skipComposerTransition === true});
-    renderInfo();
+    renderInfo({skipAnimation:options.skipComposerTransition === true});
     renderLearningSummary();
     renderKnowledgeGraph();
     refreshInputAvailability();
