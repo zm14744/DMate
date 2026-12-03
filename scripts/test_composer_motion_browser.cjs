@@ -170,6 +170,45 @@ async function interrupted(page, desktop) {
                 assert.equal(startup.home.inlineWidth,'','home composer must not retain temporary width styles');
                 assert.equal(startup.home.inlineTranslate,'','home composer must not retain temporary translation');
                 assert.deepEqual(startup.deferredStyles,[],'interactive workspace styles must be ready at startup, not deferred');
+                const sidebar = await page.evaluate(() => {
+                    const before = performance.getEntriesByType('resource').length;
+                    const layout = document.querySelector('body > .layout');
+                    const panel = document.getElementById('conversationSidebar');
+                    const layoutDuration = getComputedStyle(layout).transitionDuration;
+                    const panelTransition = getComputedStyle(panel).transitionProperty;
+                    let opened, closed, toolsOpened, toolsClosed;
+                    if (matchMedia('(min-width:1101px)').matches) {
+                        document.getElementById('desktopSidebarOpen').click();
+                        opened = document.documentElement.dataset.desktopSidebar === 'expanded';
+                        document.getElementById('desktopSidebarToggle').click();
+                        closed = document.documentElement.dataset.desktopSidebar === 'collapsed';
+                        document.getElementById('desktopToolsBtn').click();
+                        toolsOpened = document.body.classList.contains('desktop-tools-open');
+                        document.getElementById('desktopToolsBtn').click();
+                        toolsClosed = !document.body.classList.contains('desktop-tools-open');
+                    } else {
+                        document.getElementById('mobileNavBtn').click();
+                        opened = document.body.classList.contains('mobile-left-open');
+                        document.getElementById('mobileNavClose').click();
+                        closed = !document.body.classList.contains('mobile-left-open');
+                        document.getElementById('mobileToolsBtn').click();
+                        toolsOpened = document.body.classList.contains('mobile-tools-open');
+                        document.getElementById('mobileToolsClose').click();
+                        toolsClosed = !document.body.classList.contains('mobile-tools-open');
+                    }
+                    return {opened,closed,toolsOpened,toolsClosed,layoutDuration,panelTransition,
+                        resourcesAdded:performance.getEntriesByType('resource').length-before};
+                });
+                assert.equal(sidebar.opened,true,'conversation sidebar must open immediately');
+                assert.equal(sidebar.closed,true,'conversation sidebar must close immediately');
+                assert.equal(sidebar.toolsOpened,true,'learning tools panel must open immediately');
+                assert.equal(sidebar.toolsClosed,true,'learning tools panel must close immediately');
+                assert.equal(sidebar.resourcesAdded,0,'opening a sidebar must not fetch or lazy-load assets');
+                if (width>1100) {
+                    assert.equal(sidebar.layoutDuration,'0s','desktop chat grid must not animate layout on every frame');
+                    assert.ok(sidebar.panelTransition.includes('opacity') && sidebar.panelTransition.includes('transform'),
+                        'desktop sidebar should animate only its own opacity and transform');
+                }
                 await page.waitForFunction(() => !document.querySelector('.center').hasAttribute('data-composer-motion'));
                 await page.evaluate(({language,homeDraft}) => {
                     window.DMateI18n.setLanguage(language,false);
