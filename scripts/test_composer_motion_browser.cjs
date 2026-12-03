@@ -135,9 +135,19 @@ async function interrupted(page, desktop) {
                         inlineWidth:capsule.style.getPropertyValue('width'),
                         inlineTranslate:capsule.style.getPropertyValue('translate')};
                     // Exercise the same snapshot-application path used by initial cloud restore.
-                    const restored = applyCloudSnapshot({
-                        sessions:{sessions:[],currentId:null,deletedSessionIds:{}}
-                    }, {selectionId:null,skipComposerTransition:true});
+                    // That path is intentionally unavailable to an unverified guest.
+                    const previousAuth = {authenticated:accountState.authenticated, username:accountState.username};
+                    accountState.authenticated = true;
+                    accountState.username = 'composer-startup-fixture';
+                    let restored = false;
+                    try {
+                        restored = applyCloudSnapshot({
+                            sessions:{sessions:[],currentId:null,deletedSessionIds:{}}
+                        }, {selectionId:null,skipComposerTransition:true});
+                    } finally {
+                        accountState.authenticated = previousAuth.authenticated;
+                        accountState.username = previousAuth.username;
+                    }
                     const home = {empty:center.classList.contains('chat-empty'),
                         moving:center.hasAttribute('data-composer-motion'),
                         width:capsule.getBoundingClientRect().width,
