@@ -1725,7 +1725,7 @@ function clearLegacyPersistentBackup() {
     try { localStorage.removeItem(CLOUD_BACKUP_KEY); } catch (_error) {}
 }
 
-function applyCloudSnapshot(snapshot, { selectionId = currentId } = {}) {
+function applyCloudSnapshot(snapshot, { selectionId = currentId, skipComposerTransition = false } = {}) {
     if (!snapshot || typeof snapshot !== "object") return false;
     // A push that was already in flight can finish with a conflict merge after
     // editing starts. Keep the draft's original objects until it is closed;
@@ -1789,7 +1789,7 @@ function applyCloudSnapshot(snapshot, { selectionId = currentId } = {}) {
 
         // Do not override this device's appearance with older cloud values.
         try {
-            renderAll();
+            renderAll({skipComposerTransition});
             refreshInputAvailability();
             window.dmateConceptNotebook?.refresh?.();
         } catch (error) {
@@ -3192,7 +3192,7 @@ async function pushCloudSnapshot(_legacyForce = false, initialSyncReady = false)
                 if (!isCloudSyncContextValid(owner, contextVersion)) {
                     return false;
                 }
-                if (!applyCloudSnapshot(merged, { selectionId:merged.sessions.currentId })) throw new Error("云端数据未完整载入，保留本机修改后重试");
+                if (!applyCloudSnapshot(merged, { selectionId:merged.sessions.currentId, skipComposerTransition:initialSyncReady })) throw new Error("云端数据未完整载入，保留本机修改后重试");
             }
             if (!isCloudSyncContextValid(owner, contextVersion)) {
                 return false;
@@ -3346,7 +3346,7 @@ async function resolveInitialCloudSync(isNewAccount = false) {
             const applied = applyCloudSnapshot({
                 sessions:{sessions:[], currentId:null, deletedSessionIds:{}},
                 learning:createEmptyLearningState()
-            });
+            }, {skipComposerTransition:true});
             if (!applied) throw new Error("云端数据未完整载入，稍后重试");
             cloudInitialSyncPending = false;
             cloudAppliedPartHashes = partHashes;
@@ -3363,7 +3363,7 @@ async function resolveInitialCloudSync(isNewAccount = false) {
 
         if (!sameAccount) {
             backupLocalSnapshot("登录后切换到云端数据");
-            if (!applyCloudSnapshot(data.data || {})) throw new Error("云端数据未完整载入，稍后重试");
+            if (!applyCloudSnapshot(data.data || {}, {skipComposerTransition:true})) throw new Error("云端数据未完整载入，稍后重试");
         } else if (localDirty && localRevision === cloudRevision) {
             cloudInitialSyncPending = !await pushCloudSnapshot(false, true);
             return;
@@ -3373,7 +3373,7 @@ async function resolveInitialCloudSync(isNewAccount = false) {
             if (typingTimer && typingContextIsCurrent()) forceCompleteTyping();
             backupLocalSnapshot("登录后自动合并同步前");
             const merged = mergeCloudSnapshots(collectCloudSnapshot(), data.data || {});
-            if (!applyCloudSnapshot(merged, { selectionId:merged.sessions.currentId })) throw new Error("云端数据未完整载入，保留本机修改后重试");
+            if (!applyCloudSnapshot(merged, { selectionId:merged.sessions.currentId, skipComposerTransition:true })) throw new Error("云端数据未完整载入，保留本机修改后重试");
             cloudPendingDirtyParts = new Set(CLOUD_SYNC_PARTS);
             persistCloudSyncDirtyParts();
             writeCloudSyncMeta({username:owner, revision:cloudRevision, dirty:true,
@@ -3383,7 +3383,7 @@ async function resolveInitialCloudSync(isNewAccount = false) {
         } else if (!localDirty) {
             // 即使云端版本号与共享缓存相同，也必须实际把数据载入此页面。
             // 否则首次打开、缓存损坏或另一标签改过 meta 时会一直显示旧列表。
-            if (!applyCloudSnapshot(data.data || {})) throw new Error("云端数据未完整载入，稍后重试");
+            if (!applyCloudSnapshot(data.data || {}, {skipComposerTransition:true})) throw new Error("云端数据未完整载入，稍后重试");
         }
 
         cloudInitialSyncPending = false;
