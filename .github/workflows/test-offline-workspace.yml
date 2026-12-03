@@ -105,6 +105,7 @@ on:
       - 'scripts/test_wrongbook_graph_reuse_browser.cjs'
       - 'scripts/test_wrong_question_previews_browser.cjs'
       - 'scripts/test_scan_view_memory_browser.cjs'
+      - 'scripts/test_scan_layout_browser.cjs'
       - 'scripts/test_scrollbar_visibility_browser.cjs'
       - 'scripts/test_select_controls_browser.cjs'
       - 'scripts/test_search_controls_browser.cjs'
@@ -218,6 +219,7 @@ on:
       - 'scripts/test_wrongbook_graph_reuse_browser.cjs'
       - 'scripts/test_wrong_question_previews_browser.cjs'
       - 'scripts/test_scan_view_memory_browser.cjs'
+      - 'scripts/test_scan_layout_browser.cjs'
       - 'scripts/test_scrollbar_visibility_browser.cjs'
       - 'scripts/test_select_controls_browser.cjs'
       - 'scripts/test_search_controls_browser.cjs'
@@ -357,6 +359,7 @@ jobs:
           node --check scripts/test_wrongbook_filters_browser.cjs
           node --check scripts/test_wrong_question_previews_browser.cjs
           node --check scripts/test_scan_view_memory_browser.cjs
+          node --check scripts/test_scan_layout_browser.cjs
           node --check scripts/test_scrollbar_visibility_browser.cjs
           node --check scripts/test_select_controls_browser.cjs
           node --check scripts/test_search_controls_browser.cjs
@@ -513,6 +516,7 @@ jobs:
           node scripts/test_wrongbook_graph_reuse_browser.cjs
           node scripts/test_wrong_question_previews_browser.cjs
           node scripts/test_scan_view_memory_browser.cjs
+          node scripts/test_scan_layout_browser.cjs
           node scripts/test_scrollbar_visibility_browser.cjs
           node scripts/test_select_controls_browser.cjs
       - name: Exercise the libraries, knowledge graph and drawing controls
