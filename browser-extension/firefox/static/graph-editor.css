@@ -277,10 +277,12 @@
 .dge-scan-only .dge-tool-palette{position:static;width:auto;max-width:none;max-height:none;padding:0;border:0;background:transparent;box-shadow:none}
 .dge-scan-only .dge-tool-palette h3{display:none}
 .dge-scan-only .dge-overlay-tools{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px}
-.dge-scan-only .dge-view-controls,.dge-scan-only .dge-tool-palette>.dge-overlay-tools{padding:8px 10px;border:1px solid var(--dge-border);border-radius:12px;background:var(--dge-surface)}
+.dge-scan-only .dge-view-controls{padding:8px 10px;border:1px solid var(--dge-border);border-radius:12px;background:var(--dge-surface)}
+.dge-scan-only .dge-tool-palette>.dge-overlay-tools{padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 .dge-scan-only .dge-tool-palette .dge-overlay-tools button,.dge-scan-only .dge-tool-palette .dge-overlay-tools select{width:auto;max-width:none;white-space:nowrap;flex:0 0 auto;padding:6px 9px}
 .dge-scan-only .dge-overlay-tools .dgs-source-status{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;overflow:hidden;clip-path:inset(50%)}
-.dge-scan-only .dge-overlay-viewport{flex:1;height:auto;min-height:0;max-height:none;border:1px solid var(--dge-border);border-radius:12px}
+.dge-scan-only .dge-overlay-viewport{flex:1;height:auto;min-height:0;max-height:none;border:1px solid var(--dge-border);border-radius:12px;background:#fff;clip-path:inset(0 round 12px)}
+.dge-scan-only .dge-overlay-stage,.dge-scan-only .dge-overlay-image{border-radius:11px}
 .dge-scan-only .dge-overlay-bbox,.dge-scan-only .dge-overlay-polygon,.dge-scan-only .dge-overlay-text-region,.dge-scan-only .dge-overlay-selection,.dge-scan-only .dge-freehand-draft{stroke-width:1px;fill:none;opacity:.9;stroke-dasharray:5 4}
 .dge-scan-only .dge-overlay-text-region{stroke:#d97706}
 .dgs-information{display:flex;flex-direction:column;gap:16px;min-width:0;max-height:clamp(320px,58dvh,620px);overflow:auto;padding:0;border:0}
