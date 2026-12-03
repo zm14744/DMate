@@ -126,7 +126,7 @@ async function interrupted(page, desktop) {
                     sessions.push({id,createdAt:Date.now(),name:'启动布局测试',nameSource:'default',
                         messages:[],teaching:null,learningQuestion:null,retest:null});
                     currentId = id;
-                    renderAll({startupPhase:'primary'});
+                    renderAll({skipComposerTransition:true});
                     const center = document.querySelector('.center');
                     const capsule = center.querySelector(':scope > .input-wrap > .input');
                     const initial = {empty:center.classList.contains('chat-empty'),
@@ -134,28 +134,33 @@ async function interrupted(page, desktop) {
                         width:capsule.getBoundingClientRect().width,
                         inlineWidth:capsule.style.getPropertyValue('width'),
                         inlineTranslate:capsule.style.getPropertyValue('translate')};
-                    // Simulate the later /auth/me + initial cloud-sync reconciliation:
-                    // it returns the temporary guest workspace to the home composer.
-                    sessions = sessions.filter(session => session.id !== id);
-                    currentId = null;
-                    renderAll({skipComposerTransition:true});
+                    // Exercise the same snapshot-application path used by initial cloud restore.
+                    const restored = applyCloudSnapshot({
+                        sessions:{sessions:[],currentId:null,deletedSessionIds:{}}
+                    }, {selectionId:null,skipComposerTransition:true});
                     const home = {empty:center.classList.contains('chat-empty'),
                         moving:center.hasAttribute('data-composer-motion'),
                         width:capsule.getBoundingClientRect().width,
                         inlineWidth:capsule.style.getPropertyValue('width'),
                         inlineTranslate:capsule.style.getPropertyValue('translate')};
-                    return {initial,home};
+                    const deferredStyles = [...document.querySelectorAll('link[rel="stylesheet"]')]
+                        .filter(link => link.getAttribute('media') === 'print'
+                            || /this\\.media\\s*=\\s*['"]all/.test(link.getAttribute('onload') || ''))
+                        .map(link => link.getAttribute('href'));
+                    return {initial,home,restored,deferredStyles};
                 });
                 assert.equal(startup.initial.empty,false,'startup fixture must restore an active conversation');
                 assert.equal(startup.initial.moving,false,'initial conversation restore must not animate');
                 assert.ok(startup.initial.width > 0,'startup composer must have its final measurable width');
                 assert.equal(startup.initial.inlineWidth,'','startup must not leave temporary width styles');
                 assert.equal(startup.initial.inlineTranslate,'','startup must not leave temporary translation');
+                assert.equal(startup.restored,true,'initial cloud snapshot must apply successfully');
                 assert.equal(startup.home.empty,true,'initial account reconciliation must return to the home composer');
                 assert.equal(startup.home.moving,false,'initial account reconciliation must not animate or flash the composer');
                 assert.ok(startup.home.width > 0,'home composer must have its final measurable width');
                 assert.equal(startup.home.inlineWidth,'','home composer must not retain temporary width styles');
                 assert.equal(startup.home.inlineTranslate,'','home composer must not retain temporary translation');
+                assert.deepEqual(startup.deferredStyles,[],'interactive workspace styles must be ready at startup, not deferred');
                 await page.waitForFunction(() => !document.querySelector('.center').hasAttribute('data-composer-motion'));
                 await page.evaluate(({language,homeDraft}) => {
                     window.DMateI18n.setLanguage(language,false);
