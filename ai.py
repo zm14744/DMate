@@ -28,7 +28,7 @@ DEEPSEEK_CHAT_MODEL = (
     or "deepseek-flash"
 ).strip()
 
-# Text tutoring stays on DeepSeek / Luxin; graph-image Vision uses Qwen3-VL-Plus.
+# Text tutoring stays on DeepSeek / Luxin; graph-image Vision uses Qwen3.8 Flash.
 # Accept both the vision-specific key and the standard DashScope key name.
 API_KEY = (
     os.environ.get("DASHSCOPE_API_KEY")
@@ -42,7 +42,7 @@ def _normalize_vision_api_url(value):
     url = str(value or "").strip().rstrip("/")
     if not url:
         # Default to the exact Beijing MaaS endpoint shown in the user's
-        # Qwen3-VL-Plus console example. This keeps DASHSCOPE_API_KEY as the
+        # DashScope workspace console example. This keeps DASHSCOPE_API_KEY as the
         # only required environment variable.
         url = "https://ws-vh8am794i98a2gxt.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
     if url.endswith("/chat/completions"):
@@ -143,9 +143,8 @@ SYSTEM_PROMPT = r"""你是离散数学智能辅学系统中的教学助手。
 
 
 
-# 图像理解模型：与百炼模型广场中选择的 Qwen3-VL-Plus 保持一致。
-# 模型广场 OpenAI 兼容示例使用的模型 ID 是 qwen3-vl-plus。
-VISION_MODEL = "qwen3-vl-plus"
+# 图像理解模型：与当前网页自动识图使用同一个千问模型。
+VISION_MODEL = "qwen3.8-flash"
 VISION_ENABLE_THINKING = (
     os.environ.get("QWEN_VISION_ENABLE_THINKING", "false")
     .strip()
@@ -2614,7 +2613,7 @@ def analyze_image_structure(image_bytes, ocr_text="", retries=1, review_regions=
                 "content": content_parts
             }
         ],
-        # Match the Qwen3-VL-Plus API example: thinking is off by default.
+        # Preserve the compatibility route's explicit non-thinking default.
         "enable_thinking": VISION_ENABLE_THINKING,
         "temperature": 0.1,
         "max_tokens": VISION_MAX_OUTPUT_TOKENS,

@@ -185,7 +185,7 @@ flowchart LR
 
 单框及批量结果统一传递 `review_count`、`review_reasons`、`recognition_status` 和 `warning`。正文为空是 `empty`；有正文且存在未确认内容是 `partial`；不能仅凭识别到文字就改写为 `complete`。这些质量信息贯穿 worker、API 和现有来源状态处理，不改变工作区布局。此处 `complete` 仍不代表原图准确率认证；Small 文字 OCR 对复杂二维公式的能力边界没有因此消失。
 
-未显式选择网页工作流的默认 `agent-tools` 通过 `graph_fast_pipeline.py` 使用 `qwen3-vl-plus`，有具体争议时可调用 `glm-5v-turbo` 复核，并有该路径自身的受限重试与降级条件。旧 OCR/公式路径仍保留 `PP-FormulaNet_plus-S` 等实现。它们与当前 `auto_graph` 的模型调用、时间预算和完成含义应分别判断。
+未显式选择网页工作流的默认 `agent-tools` 通过 `graph_fast_pipeline.py` 使用 `qwen3.8-flash`（沿用该兼容流程原有非思考模式），有具体争议时可调用 `glm-5v-turbo` 复核，并有该路径自身的受限重试与降级条件。旧 OCR/公式路径仍保留 `PP-FormulaNet_plus-S` 等实现。它们与当前 `auto_graph` 的模型调用、时间预算和完成含义应分别判断。
 
 诊断字段记录实际模型调用、工具执行、复核范围、程序校验和性能。检查问题时应先核对请求的 `workflow` 与响应的 `workflow_profile`、`diagnostics.workflow_version`，再定位具体阶段。不要以某个工具成功、历史识别记录或健康接口返回成功推断整张图片已经识别正确。
 
