@@ -370,15 +370,15 @@
         const mode = center.querySelector(':scope > .input-wrap > .manual-question-mode');
         const input = capsule?.querySelector('textarea');
         const targets = [capsule, mode].filter(node => node?.getClientRects().length);
-        // Read the visible, possibly interrupted frame before releasing any
-        // temporary styles. The textarea and its selection never move in DOM.
+        // Capture the visible frame before cancelling an interrupted transition.
         const first = targets.map(node => node.getBoundingClientRect());
         conversationMotions.get(center)?.();
         center.classList.toggle('chat-empty', empty);
         const reduced = win.matchMedia?.('(prefers-reduced-motion:reduce)');
-        if (!capsule || !targets.length || reduced?.matches) return;
+        if (!capsule || !targets.length) return;
         instances.get(input)?.refresh();
-        const last = targets.map(node => node.getBoundingClientRect());
+        if (reduced?.matches) return;
+        let last = targets.map(node => node.getBoundingClientRect());
         if (last.some(rect => !rect.width || !rect.height)) return;
         if (first.every((rect, i) => Math.abs(rect.x-last[i].x) < .5
             && Math.abs(rect.y-last[i].y) < .5 && Math.abs(rect.width-last[i].width) < .5)) return;
@@ -393,22 +393,39 @@
                 else node.style.removeProperty(property);
             }
         };
-        let frame = 0, stopped = false;
+        let frame = 0, stopped = false, resizeObserver = null;
         const stop = () => {
             if (stopped) return;
             stopped = true;
             win.cancelAnimationFrame(frame);
+            resizeObserver?.disconnect();
             targets.forEach((node, i) => restore(node, saved[i]));
             reduced?.removeEventListener?.('change', stop);
             conversationMotions.delete(center);
             delete center.dataset.composerMotion;
-            instances.get(input)?.refresh();
+            const instance = instances.get(input);
+            instance?.refresh();
+            // The symbol panel follows the composer once, after the layout settles.
+            instance?.refreshPosition();
         };
         conversationMotions.set(center, stop);
         center.dataset.composerMotion = 'moving';
         reduced?.addEventListener?.('change', stop);
-        // Match the sidebar's .22s cubic-bezier(.2,.8,.2,1). Solve its
-        // x-coordinate instead of applying the bezier parameter as time.
+
+        // A sidebar/window resize can change the final destination during the
+        // motion. Re-measure only when the center actually changes size, never
+        // on every animation frame.
+        if (typeof win.ResizeObserver === 'function') {
+            resizeObserver = new win.ResizeObserver(() => {
+                if (stopped) return;
+                const next = targets.map(node => node.getBoundingClientRect());
+                if (next.every(rect => rect.width > 0 && rect.height > 0)) last = next;
+            });
+            resizeObserver.observe(center);
+        }
+
+        // Match the sidebar's .22s cubic-bezier(.2,.8,.2,1) without forcing
+        // layout reads during animation.
         const ease = progress => {
             let low = 0, high = 1;
             for (let i = 0; i < 16; i++) {
@@ -419,8 +436,8 @@
             const t = (low+high)/2, inverse = 1-t;
             return 2.4*inverse*inverse*t + 3*inverse*t*t + t*t*t;
         };
-        // Start the clock on the first painted frame. Rendering a large
-        // conversation synchronously must not consume the movement unseen.
+        // Start the clock on the first painted frame. Synchronous conversation
+        // rendering must not consume the movement unseen.
         let started = null;
         const tick = now => {
             if (stopped) return;
@@ -428,29 +445,17 @@
             if (now !== null && started === null) started = now;
             const progress = now === null ? 0 : Math.min(1, Math.max(0, (now-started)/220));
             if (progress >= 1) { stop(); return; }
-            const remaining = progress ? 1-ease(progress) : 1;
-            // Measure the live destination, so the existing sidebar grid
-            // transition can continue underneath this vertical motion.
-            targets.forEach((node, i) => restore(node, saved[i]));
-            const natural = targets.map(node => node.getBoundingClientRect());
+            const remaining = 1-ease(progress);
             targets.forEach((node, i) => {
+                const from = first[i], to = last[i];
                 if (node === capsule) {
-                    const width = natural[i].width + (first[i].width-last[i].width)*remaining;
+                    const width = to.width + (from.width-to.width)*remaining;
                     node.style.setProperty('width', Math.max(1, width)+'px', 'important');
                 }
+                const dx = from.x+from.width/2-to.x-to.width/2;
+                const dy = from.y+from.height/2-to.y-to.height/2;
+                node.style.setProperty('translate', dx*remaining+'px '+dy*remaining+'px', 'important');
             });
-            targets.forEach((node, i) => {
-                const rect = node.getBoundingClientRect();
-                const x = natural[i].x+natural[i].width/2
-                    + (first[i].x+first[i].width/2-last[i].x-last[i].width/2)*remaining;
-                const y = natural[i].y+natural[i].height/2
-                    + (first[i].y+first[i].height/2-last[i].y-last[i].height/2)*remaining;
-                // Translation plus real width interpolation keeps font size,
-                // caret geometry and mobile keyboard zoom unchanged.
-                node.style.setProperty('translate', (x-rect.x-rect.width/2)+'px '
-                    + (y-rect.y-rect.height/2)+'px', 'important');
-            });
-            instances.get(input)?.refreshPosition();
             frame = win.requestAnimationFrame(tick);
         };
         tick(null);
