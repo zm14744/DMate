@@ -3309,7 +3309,9 @@ async function resolveInitialCloudSync(isNewAccount = false) {
                 clearLegacyPersistentBackup();
             }
         }
-        renderAll();
+        // Initial account verification may replace the temporary guest workspace.
+        // This is still page startup, not user navigation: do not animate the composer.
+        renderAll({skipComposerTransition:true});
 
         // 自定义背景图片仍按设备保存；登录成功后再读取，游客不会继承它。
         await loadAppearanceBackground();
@@ -23575,7 +23577,7 @@ function renderAll(options = {}) {
     syncConversationComposer();
     renderOcrTasks();
     renderSessions();
-    renderChat(null, {skipComposerTransition:startupPrimary});
+    renderChat(null, {skipComposerTransition:startupPrimary || options.skipComposerTransition === true});
     if (startupPrimary) {
         refreshInputAvailability();
         refreshConversationTitle();
