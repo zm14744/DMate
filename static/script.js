@@ -23559,30 +23559,11 @@ function installMobileVisualViewportFix() {
 // -----------------------------
 // 全刷新
 // -----------------------------
-let startupSecondaryRenderPending = false;
-
 function renderAll(options = {}) {
-    if (options.startupPhase === "secondary") {
-        if (!startupSecondaryRenderPending) return;
-        startupSecondaryRenderPending = false;
-        renderInfo();
-        renderLearningSummary();
-        renderKnowledgeGraph();
-        return;
-    }
-
-    const startupPrimary = options.startupPhase === "primary";
-    if (!startupPrimary) startupSecondaryRenderPending = false;
-
     syncConversationComposer();
     renderOcrTasks();
     renderSessions();
-    renderChat(null, {skipComposerTransition:startupPrimary || options.skipComposerTransition === true});
-    if (startupPrimary) {
-        refreshInputAvailability();
-        refreshConversationTitle();
-        return;
-    }
+    renderChat(null, {skipComposerTransition:options.skipComposerTransition === true});
     renderInfo();
     renderLearningSummary();
     renderKnowledgeGraph();
@@ -23590,19 +23571,6 @@ function renderAll(options = {}) {
     refreshConversationTitle();
 }
 
-function scheduleInitialSecondaryRender() {
-    const finish = () => renderAll({startupPhase:"secondary"});
-    if (document.visibilityState === "hidden") {
-        window.setTimeout(finish, 0);
-        return;
-    }
-    if (typeof window.requestAnimationFrame === "function") {
-        // Let the core chat frame paint before filling the secondary panel.
-        window.requestAnimationFrame(() => window.requestAnimationFrame(finish));
-    } else {
-        window.setTimeout(finish, 0);
-    }
-}
 
 window.addEventListener("dmate:languagechange", () => {
     refreshSessionNameDisplays();
@@ -24294,9 +24262,9 @@ document.addEventListener(
         standaloneDrawingSessionState = window.DMateGuestSession?.drawingState("drawings") || {};
         window.DMateChatEditDraft?.restore?.(window.DMateGuestSession?.read("edit"));
 
-        startupSecondaryRenderPending = true;
-        renderAll({startupPhase:"primary"});
-        scheduleInitialSecondaryRender();
+        // Build the complete workspace before the user can interact with it.
+        // Startup is not conversation navigation, so the composer must not animate.
+        renderAll({skipComposerTransition:true});
         refreshInputAvailability();
         initAccountSystem();
         window.dmateConceptNotebook?.restoreViewState?.(window.DMateGuestSession?.read("notebook-view"));
