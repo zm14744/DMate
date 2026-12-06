@@ -144,7 +144,7 @@ const model = require('../static/graph-editor-model.js');
     assert.ok(edge.path.length >= 2 && edge.path.length <= 128);
     assert.ok(edge.path.every(point => point.every(value => Number.isFinite(value) && value >= 0 && value <= 1)));
   }
-  const model = require('../static/graph-editor-model.js');
+
   const logicTreeInput = {body_text:'', graphs:[{id:'G1', name:'¬p∧(q∨r)', directed:true, weighted:false,
     vertices:['∧','¬','p','∨','q','r'].map((label,index) => ({id:'t'+index,label})),
     edges:[[0,1,'1'],[0,3,'2'],[1,2,'1'],[3,4,'1'],[3,5,'2']].map(([from,to,label],index) =>
