@@ -82,10 +82,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   function conversationHistory(messages){
    const result=[];let total=0;
-   for(const message of (Array.isArray(messages)?messages:[]).slice(-24).reverse()){
+   for(const message of (Array.isArray(messages)?messages:[]).slice(-40).reverse()){
     if(!message||!['user','assistant'].includes(message.role)||typeof message.content!=='string'||!message.content.trim()||message.status==='pending')continue;
     const content=message.content.slice(0,6000);
-    if(total+content.length>30000)break;
+    if(total+content.length>50000)break;
     result.push({role:message.role,content});total+=content.length;
    }
    return result.reverse();
@@ -490,10 +490,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const text=String(value||'').trim();
    if(!text)return false;
    const directPrefix=/^(?:(?:请|帮我|给我|直接|现在|麻烦)\s*){0,3}(?:画|绘制|生成|构造|创建|补全|重画|生图)/.test(text);
-   const directPhrase=/(?:帮我(?:画|绘制|生成|构造|创建)|画一个|画个|生成一个|生成一幅|绘制一个|构造一个|把.{0,32}(?:改成|改为|补全)|(?:^|[，,。\s])(?:添加|增加|新增|删除|移除|补充|插入|连接|断开).{0,32}(?:顶点|节点|边|子图|图形|图)|(?:在当前画板|在当前图|在图上|给这个图|给当前图).{0,24}(?:添加|增加|新增|删除|移除|补充|插入|连接|断开))/.test(text);
+   const directPhrase=/(?:帮我(?:画|绘制|生成|构造|创建)|画一个|画个|生成一个|生成一幅|绘制一个|构造一个|把.{0,32}(?:改成|改为|补全|改名|重命名|调整|移动)|(?:^|[，,。\s])(?:添加|增加|新增|删除|删掉|移除|补充|插入|连接|断开|加上|加个|加一条|加一个).{0,32}(?:顶点|节点|边|子图|图形|图)|(?:在当前画板|在当前图|在图上|给这个图|给当前图|给它).{0,24}(?:添加|增加|新增|删除|删掉|移除|补充|插入|连接|断开|加上|加个|加一条|加一个))/.test(text);
    const structured=/(?:Cayley图|凯莱图|哈斯图|子群格|零因子图)/i.test(text);
    const asksForGuidance=/(?:怎么|如何|为什么|解释|分析|检查|建议|指导|是否|有问题吗|正确吗|什么是|是什么|能否|可以吗|能不能)/.test(text);
-   if(asksForGuidance&&!directPrefix&&!/(?:帮我(?:画|绘制|生成|构造|创建)|把.{0,32}(?:改成|改为|补全)|(?:添加|增加|新增|删除|移除|补充|插入|连接).{0,32}(?:顶点|节点|边|子图|图形|图))/.test(text))return false;
+   if(asksForGuidance&&!directPrefix&&!/(?:帮我(?:画|绘制|生成|构造|创建)|把.{0,32}(?:改成|改为|补全|改名|重命名|调整|移动)|(?:添加|增加|新增|删除|删掉|移除|补充|插入|连接|加上|加个|加一条|加一个).{0,32}(?:顶点|节点|边|子图|图形|图))/.test(text))return false;
    return directPrefix||directPhrase||structured;
   }
   function applyGeneratedDocument(documentValue,pageName,requestText=''){
