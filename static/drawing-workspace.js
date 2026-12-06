@@ -350,17 +350,6 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    if(pages.length>=50){setStatus('最多保留 50 张绘图，请先导出并删除不再需要的历史绘图。');return;}
    cancelDelete();collect();persist();abortAiRequest();const pageName=uiText('绘图 '+(pages.length+1),'Drawing '+(pages.length+1)),p={id:id(),name:pageName,document:blank(pageName),requirement:'',aiConversations:[],activeAiConversationId:'',createdAt:Date.now(),updatedAt:Date.now()};pages.push(p);activeId=p.id;persist();mountPage();setStatus('');
   }
-  function createPageFromDocument(documentValue,pageName,requestText=''){
-   if(pages.length>=50)throw new Error('最多保留 50 张绘图，请先导出并删除不再需要的历史绘图。');
-   if(!goodDocument(documentValue)||documentValue.graphs.length!==1||!documentValue.graphs[0].vertices.length)throw new Error('生成的数学图结构无效，未创建画板。');
-   const normalized=root.DMateGraphEditor.importDocument(documentValue);
-   const issues=root.DMateGraphEditor.validateDocument(normalized);
-   if(issues.length)throw new Error(issues[0]);
-   collect();persist();const title=caption(pageName||normalized.graphs[0].name||uiText('数学图','Math diagram'));
-   const page={id:id(),name:title,document:clone(normalized),requirement:String(requestText||'').slice(0,2000),aiConversations:[],activeAiConversationId:'',createdAt:Date.now(),updatedAt:Date.now()};
-   pages.push(page);activeId=page.id;panelMode='';persist();mountPage();
-   return page.id;
-  }
   function togglePanel(mode){
    if(mode==='ai'&&!features.ai)return;
    closeTools();editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();closeEditorPanels();
@@ -641,10 +630,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   // failed mount cannot leave a drawing action in the shared image dialog.
   exportHeader.classList.add('has-drawing-header-export');exportHeader.insertBefore(exportButton,exportHeader.querySelector(':scope > .graph-editor-close-dot'));
   const pageHide=()=>{collect();persist(false);};win.addEventListener('pagehide',pageHide);
-  return{getDocument:()=>clone(currentDocument()),getPages:()=>clone(pages),isBusy:()=>uploadBusy,createPageFromDocument,flush,
+  return{getDocument:()=>clone(currentDocument()),getPages:()=>clone(pages),isBusy:()=>uploadBusy,flush,
    hasUnsavedChanges:()=>Boolean(sessionState.galleryDirty||pendingSaves),
    fitView:()=>editor?.fitView?.(),
-   destroy(){if(destroyed)return;abortAiRequest();collect();persist(false);destroyed=true;noticeQueue=[];if(noticeFrame)win.cancelAnimationFrame(noticeFrame);root.DMateDeleteConfirm?.cancel(noticeOwner);cancelDelete();closeExportPreview();clearTimeout(timer);if(chromeFrame)win.cancelAnimationFrame(chromeFrame);chromeObserver.disconnect();resizeObserver?.disconnect();abortAiRequest();doc.removeEventListener('pointerdown',outsidePointer,true);doc.removeEventListener('keydown',escapeKey,true);doc.removeEventListener('scroll',documentScrolled,true);win.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('scroll',queueChrome);win.removeEventListener('pagehide',pageHide);editor?.destroy();exportButton.remove();if(!exportHeader.querySelector(':scope > .ddw-header-export'))exportHeader.classList.remove('has-drawing-header-export');host.replaceChildren();host.classList.remove('has-drawing-workspace');}};
+   destroy(){if(destroyed)return;abortAiRequest();collect();persist(false);destroyed=true;noticeQueue=[];if(noticeFrame)win.cancelAnimationFrame(noticeFrame);root.DMateDeleteConfirm?.cancel(noticeOwner);cancelDelete();closeExportPreview();clearTimeout(timer);if(chromeFrame)win.cancelAnimationFrame(chromeFrame);chromeObserver.disconnect();resizeObserver?.disconnect();doc.removeEventListener('pointerdown',outsidePointer,true);doc.removeEventListener('keydown',escapeKey,true);doc.removeEventListener('scroll',documentScrolled,true);win.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('scroll',queueChrome);win.removeEventListener('pagehide',pageHide);editor?.destroy();exportButton.remove();if(!exportHeader.querySelector(':scope > .ddw-header-export'))exportHeader.classList.remove('has-drawing-header-export');host.replaceChildren();host.classList.remove('has-drawing-workspace');}};
  }
  root.DMateDrawingWorkspace={mount,blankDocument:blank};
 })(typeof window!=='undefined'?window:globalThis);
