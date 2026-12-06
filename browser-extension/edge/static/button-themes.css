@@ -72,6 +72,10 @@ body[data-appearance-theme="dark"] {
         border-radius:10px!important;
         box-shadow:none!important;
     }
+    /* The New Chat entry keeps its filled surface without an outline. */
+    body[data-appearance-theme] #conversationSidebar > #newChatBtn {
+        border:0!important;
+    }
     body[data-appearance-theme] .learning-actions button {
         border-width:1px!important;
         border-style:solid!important;
