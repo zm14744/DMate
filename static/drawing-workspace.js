@@ -496,15 +496,19 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const page=active();if(!page)throw new Error('当前画板已关闭，未应用生成结果。');
    collect();
    const title=caption(pageName||normalized.graphs[0].name||uiText('数学图','Math diagram'));
-   page.document=clone(normalized);page.requirement=String(requestText||'').slice(0,2000);page.updatedAt=Date.now();
-   if(!page.name||/^绘图\s*\d+$/.test(page.name)||page.name==='我的图形')page.name=title;
-   name.value=page.name;nameFollowsGraph=false;requirement=page.requirement;
-   if(editor?.model?.replaceDocument){
+   if(editor?.replaceDocument){
     applyingAiDocument=true;
     try{editor.replaceDocument(normalized);}
     finally{applyingAiDocument=false;}
-   }else mountPage();
-   page.document=clone(currentDocument());persist();syncChrome();
+   }else{
+    page.document=clone(normalized);
+    mountPage();
+   }
+   page.document=clone(currentDocument());
+   page.requirement=String(requestText||'').slice(0,2000);page.updatedAt=Date.now();
+   if(!page.name||/^绘图\s*\d+$/.test(page.name)||page.name==='我的图形')page.name=title;
+   name.value=page.name;nameFollowsGraph=false;requirement=page.requirement;
+   persist();syncChrome();
    return page.id;
   }
   async function sendAiMessage(value){
