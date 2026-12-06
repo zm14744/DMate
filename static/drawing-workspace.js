@@ -446,11 +446,28 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    field.append(input);inputBox.append(field,send);composer.append(inputBox);panel.append(header,transcript,composer);
    transcript.scrollTop=transcript.scrollHeight;
   }
-  function syncDeleteButtons(){for(const control of panel.querySelectorAll('.ddw-history-delete'))control.disabled=Boolean(deletePending);}
-  function cancelDelete(){deletePending=null;root.DMateDeleteConfirm?.cancel(shell);syncDeleteButtons();}
+  function syncDeleteButtons(){for(const control of panel.querySelectorAll('.ddw-history-delete,.ddw-ai-conversation-delete'))control.disabled=Boolean(deletePending||aiDeletePending);}
+  function cancelDelete(){deletePending=null;aiDeletePending=null;root.DMateDeleteConfirm?.cancel(shell);syncDeleteButtons();}
+  async function requestRemoveConversation(conversationId,trigger){
+   const page=active(),conversation=page?.aiConversations?.find(row=>row.id===conversationId);
+   if(!page||!conversation||deletePending||aiDeletePending||destroyed)return;
+   if(aiRequest?.conversationId===conversationId)abortAiRequest();
+   const op={pageId:activeId,page,conversation,snapshot:fingerprint(conversation),trigger};aiDeletePending=op;
+   const settings={title:'删除这个对话？',body:'删除后，这段对话记录将不可恢复。',confirmText:'删除对话',confirmTone:'danger'};
+   try{
+    if(typeof root.DMateDeleteConfirm?.request!=='function')throw new Error(uiText('删除确认界面未加载，请刷新后重试。'));
+    const confirmed=await root.DMateDeleteConfirm.request(shell,settings);
+    const currentPage=pages.find(row=>row.id===op.pageId),current=currentPage?.aiConversations?.find(row=>row.id===conversationId);
+    if(!confirmed||destroyed||aiDeletePending!==op||currentPage!==op.page||current!==op.conversation||fingerprint(current)!==op.snapshot)return;
+    page.aiConversations=page.aiConversations.filter(row=>row.id!==conversationId);
+    if(page.activeAiConversationId===conversationId)page.activeAiConversationId=page.aiConversations.at(-1)?.id||'';
+    page.updatedAt=Date.now();persist();renderPanel();
+   }catch(error){if(!destroyed&&aiDeletePending===op)setStatus(error?.message||'无法删除对话，请重试。');}
+   finally{if(aiDeletePending===op){aiDeletePending=null;if(!destroyed){syncDeleteButtons();(trigger?.isConnected?trigger:aiButton)?.focus({preventScroll:true});}}}
+  }
   function deletionSnapshot(page){return fingerprint({...page,document:page.id===activeId?currentDocument():page.document});}
   async function requestRemovePage(pageId,trigger){
-   const page=pages.find(item=>item.id===pageId);if(!page||deletePending||destroyed)return;
+   const page=pages.find(item=>item.id===pageId);if(!page||deletePending||aiDeletePending||destroyed)return;
    const op={id:pageId,page,activeId,snapshot:deletionSnapshot(page),trigger};deletePending=op;
    const settings={title:'删除这个绘图？',body:options.deleteConfirmationBody??'删除后，绘画内容将不可恢复',confirmText:'删除绘图',confirmTone:'danger'};
    try{
@@ -465,7 +482,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   function removePage(pageId){
    const index=pages.findIndex(p=>p.id===pageId);if(index<0)return;
-   if(pageId===activeId){abortAnswer();editor?.destroy();editor=null;pages.splice(index,1);activeId=pages[Math.min(index,pages.length-1)]?.id||'';persist();mountPage();}
+   if(pageId===activeId){abortAiRequest();editor?.destroy();editor=null;pages.splice(index,1);activeId=pages[Math.min(index,pages.length-1)]?.id||'';persist();mountPage();}
    else{collect();pages.splice(index,1);persist();renderPanel();}
    setStatus('');
   }
