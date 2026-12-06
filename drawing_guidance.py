@@ -1,8 +1,8 @@
-"""One-shot guidance about the user's current, editable drawing snapshot.
+"""Conversation-aware guidance about the user's current editable drawing.
 
-This is a learning aid, not a confirmed problem-solving request. No image
-recognition, history lookup, graph modification, or arbitrary tool execution
-takes place here.
+This is a learning aid, not a confirmed problem-solving request. It uses only
+the supplied canvas snapshot and bounded messages from the same conversation;
+it does not read other chats, recognize new images, or modify the graph.
 """
 from __future__ import annotations
 
