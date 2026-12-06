@@ -62,7 +62,7 @@ async function send(page, text) {
 }
 
 async function lastAnswer(page, text) {
-  const answer = page.locator('.ddw-ai-transcript .msg.ai').last();
+  const answer = page.locator('.ddw-ai-transcript > .ddw-ai-message.msg.ai').last();
   await answer.getByText(text, {exact:true}).waitFor();
   return answer;
 }
@@ -186,11 +186,11 @@ async function run(width) {
     await rail.click();
     await page.waitForTimeout(350);
     await rail.click();
-    assert.equal(await page.locator('.ddw-ai-transcript .msg.ai').count(),4,
+    assert.equal(await page.locator('.ddw-ai-transcript > .ddw-ai-message.msg.ai').count(),4,
       'Closing and reopening the panel does not clear unviewed conversation messages');
 
     await page.locator('.ddw-ai-new-chat').click();
-    assert.equal(await page.locator('.ddw-ai-transcript .msg.ai').count(),0);
+    assert.equal(await page.locator('.ddw-ai-transcript > .ddw-ai-message.msg.ai').count(),0);
     const independent='请解释一下图的顶点是什么。';
     guide.enqueue({ok:true,answer:'顶点是图中的基本对象。'});
     await send(page,independent);
@@ -205,12 +205,12 @@ async function run(width) {
     await deleteConversation(page,1);
     assert.equal(await page.locator('.ddw-ai-conversation-item').count(),1,
       'One conversation can be deleted without deleting the active conversation');
-    assert.equal(await page.locator('.ddw-ai-transcript .msg.ai').count(),1);
+    assert.equal(await page.locator('.ddw-ai-transcript > .ddw-ai-message.msg.ai').count(),1);
 
     await rail.click();
     await page.waitForTimeout(250);
     await rail.click();
-    assert.equal(await page.locator('.ddw-ai-transcript .msg.ai').count(),1,
+    assert.equal(await page.locator('.ddw-ai-transcript > .ddw-ai-message.msg.ai').count(),1,
       'The remaining conversation is still present after the panel was not viewed');
 
     await page.locator('#graphEditorClose').click();
@@ -230,7 +230,7 @@ async function run(width) {
     assert.equal(await page.locator('.ddw-ai-conversation-item').count(),1);
     assert.match(await page.locator('.ddw-ai-conversation-open').first().innerText(),/请解释一下图的顶点/,
       'The deleted conversation does not return after refresh');
-    assert.equal(await page.locator('.ddw-ai-transcript .msg.ai').count(),1,
+    assert.equal(await page.locator('.ddw-ai-transcript > .ddw-ai-message.msg.ai').count(),1,
       'The saved assistant reply remains after refresh');
 
     assert.deepEqual(guide.unexpected,[]);
