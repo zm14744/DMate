@@ -130,7 +130,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     if(conversation){conversation.updatedAt=Date.now();if(!destroyed)persist();}
    }
   }
-  function invalidateAnswer(){if(aiAbort)abortAiRequest();syncChrome();}
+  function invalidateAnswer(){if(aiAbort){abortAiRequest();if(panelMode==='ai'&&!destroyed)renderPanel();}syncChrome();}
   function editorPanel(key){return editorHost.querySelector('.dge-float-panel[data-panel-key="'+key+'"]');}
   function closeEditorPanels(){for(const item of editorHost.querySelectorAll('.dge-floating-actions > details[open]'))item.querySelector(':scope > summary')?.click();}
   function closeTools(){toolsExpanded=false;const palette=editorHost.querySelector('.dge-tool-palette');if(palette)palette.open=false;}
@@ -448,7 +448,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   async function requestRemoveConversation(conversationId,trigger){
    const page=active(),conversation=page?.aiConversations?.find(row=>row.id===conversationId);
    if(!page||!conversation||deletePending||aiDeletePending||destroyed)return;
-   if(aiRequest?.conversationId===conversationId)abortAiRequest();
+   if(aiRequest?.conversationId===conversationId){abortAiRequest();renderPanel();}
    const op={pageId:activeId,page,conversation,snapshot:fingerprint(conversation),trigger};aiDeletePending=op;
    const settings={title:'删除这个对话？',body:'删除后，这段对话记录将不可恢复。',confirmText:'删除对话',confirmTone:'danger'};
    try{
