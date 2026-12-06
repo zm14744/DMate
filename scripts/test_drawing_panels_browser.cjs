@@ -385,6 +385,7 @@ async function viewportAndPopoverChecks(page, mobile, label, online = true) {
         label + ': ' + name + ' desktop panel width and padding');
       if (name === 'settings') {
         assert.equal(await page.locator(panel + ' .dge-toolbar').evaluate(node => getComputedStyle(node).rowGap), '8px');
+      }
     }
     if(name==='settings'&&mobile){
       const position=await page.locator(panel).evaluate(node=>{
