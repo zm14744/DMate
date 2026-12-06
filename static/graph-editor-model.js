@@ -269,6 +269,18 @@
         const api = {
             getDocument: () => copy(state),
             validate: () => validateDocument(state),
+            replaceDocument: value => {
+                const next = prepare(value);
+                const issues = validateDocument(next);
+                if (issues.length) throw new Error(issues[0]);
+                if (JSON.stringify(next) === JSON.stringify(state)) return copy(state);
+                history.push(state);
+                if (history.length > 40) history.shift();
+                future.length = 0;
+                state = next;
+                publish();
+                return copy(state);
+            },
             canUndo: () => history.length > 0,
             canRedo: () => future.length > 0,
             subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); },
