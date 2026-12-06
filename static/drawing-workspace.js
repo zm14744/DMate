@@ -361,13 +361,19 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    pages.push(page);activeId=page.id;panelMode='';persist();mountPage();
    return page.id;
   }
-  function togglePanel(mode){if((mode==='ai'||mode==='generate')&&!features.ai)return;if(mode==='ai'&&panelMode!=='ai')answer='';closeTools();editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();closeEditorPanels();panelMode=panelMode===mode?'':mode;renderPanel();syncChrome();}
+  function togglePanel(mode){
+   if(mode==='ai'&&!features.ai)return;
+   closeTools();editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();closeEditorPanels();
+   const next=panelMode===mode?'':mode;if(panelMode==='ai'&&next!=='ai')abortAiRequest();
+   panelMode=next;renderPanel();syncChrome();
+  }
   function renderPanel(){
-   if((panelMode==='ai'||panelMode==='generate')&&!features.ai)panelMode='';
-   if((aiTask==='generate'&&panelMode!=='generate')||(aiTask==='guide'&&panelMode!=='ai'))abortAnswer();
-   panel.style.visibility='hidden';panel.hidden=!panelMode;panel.replaceChildren();historyButton.setAttribute('aria-expanded',String(panelMode==='history'));aiButton?.setAttribute('aria-expanded',String(panelMode==='ai'));generateButton?.setAttribute('aria-expanded',String(panelMode==='generate'));
+   if(panelMode==='ai'&&!features.ai)panelMode='';
+   panel.style.visibility='hidden';panel.hidden=!panelMode;panel.replaceChildren();
+   panel.classList.toggle('ddw-ai-chat-panel',panelMode==='ai');
+   historyButton.setAttribute('aria-expanded',String(panelMode==='history'));aiButton?.setAttribute('aria-expanded',String(panelMode==='ai'));
    if(!panelMode){syncChrome();return;}
-   panel.setAttribute('aria-label',panelMode==='history'?uiText('历史绘图','Drawing history'):panelMode==='generate'?uiText('AI生成','AI generation'):uiText('AI指导','AI guidance'));
+   panel.setAttribute('aria-label',panelMode==='history'?uiText('历史绘图','Drawing history'):uiText('AI指导/生图','AI guidance / diagram'));
    if(panelMode==='history'){
     const list=el('div','ddw-history-list');
     // The persisted array is the creation order; visiting or editing a page
@@ -376,32 +382,69 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      const row=el('div','ddw-history-item'+(p.id===activeId?' is-current':'')),open=button(p.name,()=>switchPage(p.id),'ddw-history-open');
      open.setAttribute('data-i18n-content','');
      open.setAttribute('aria-current',String(p.id===activeId));
-     const remove=button('',()=>requestRemovePage(p.id,remove),'ddw-history-delete');remove.setAttribute('aria-label',uiText('删除绘图：'+p.name+'（'+p.id+'）','Delete drawing: '+p.name+'（'+p.id+'）'));remove.title=uiText('删除绘图','Delete drawing');remove.disabled=Boolean(deletePending);
+     const remove=button('',()=>requestRemovePage(p.id,remove),'ddw-history-delete');remove.setAttribute('aria-label',uiText('删除绘图：'+p.name+'（'+p.id+'）','Delete drawing: '+p.name+'（'+p.id+'）'));remove.title=uiText('删除绘图','Delete drawing');remove.disabled=Boolean(deletePending||aiDeletePending);
      row.append(open,remove);list.append(row);
-    });if(!pages.length)list.append(el('p','ddw-history-empty','无'));panel.append(list);syncChrome();return;
-   }
-   const generating=panelMode==='generate',requestLabel=generating?uiText('绘图要求','Diagram request'):uiText('指导要求','Guidance request');
-   const label=el('label','ddw-ai-label',requestLabel),input=el('textarea','ddw-ai-requirement');input.rows=3;input.maxLength=2000;input.value=requirement;input.required=true;input.setAttribute('aria-label',requestLabel);
-   input.addEventListener('input',()=>{requirement=input.value;const p=active();if(p){p.requirement=requirement;p.updatedAt=Date.now();schedule();}invalidateAnswer();});label.append(input);
-   const actionRow=el('div','ddw-ai-actions');
-   const ask=button('',()=>generating?requestGenerate():requestGuide(),'ddw-guide-button');ask.append(sendIcon());
-   if(generating){ask.dataset.mathDiagramGenerate='true';ask.setAttribute('aria-label',uiText('请求 AI 生成','Request AI generation'));ask.title=uiText('生成数学图','Generate diagram');}
-   else{ask.dataset.drawingGuide='true';ask.setAttribute('aria-label',uiText('请求 AI 指导','Request AI guidance'));ask.title=uiText('获取指导','Get guidance');}
-   const cancel=button('',()=>{invalidateAnswer();renderPanel();panel.querySelector('[data-drawing-guide],[data-math-diagram-generate]')?.focus({preventScroll:true});},'ddw-ai-cancel modal-close-dot');
-   cancel.dataset.drawingAiCancel=generating?'generate':'guide';cancel.title=generating?uiText('取消生成','Cancel generation'):uiText('取消指导','Cancel guidance');cancel.setAttribute('aria-label',cancel.title);
-   const result=el('div','ddw-ai-answer');result.setAttribute('data-i18n-content','');result.setAttribute('aria-live','polite');
-   actionRow.append(ask,cancel);panel.append(label,actionRow,result);
-   if(!generating&&answer){
-    const renderedAnswer=answer,renderedPage=activeId,renderedRequirement=requirement;
-    syncChrome();
-    const isCurrent=()=>!destroyed&&host.isConnected&&result.isConnected&&panel.contains(result)&&panelMode==='ai'&&activeId===renderedPage&&answer===renderedAnswer&&requirement===renderedRequirement;
-    const retryEmptyResult=()=>{if(isCurrent()&&!result.textContent.trim()&&!result.querySelector('img,svg,math')){answer='';result.replaceChildren();syncChrome();}};
-    if(root.DMateAIAnswer?.render){try{Promise.resolve(root.DMateAIAnswer.render(result,answer,{isCurrent})).then(retryEmptyResult,retryEmptyResult);}catch(_){retryEmptyResult();}}
-    else result.textContent=answer;
-   } else if(generating&&aiTask==='generate') {
-    result.textContent=uiText('正在生成中','Generating');
-   }
+    });if(!pages.length)list.append(el('p','ddw-history-empty','无'));panel.append(list);
+   }else renderAiChatPanel();
    syncChrome();
+  }
+  function renderAiChatPanel(){
+   const page=active();if(!page){panel.append(el('p','ddw-ai-empty','请先新建一张画板。'));return;}
+   normalizeConversationPage(page);
+   const conversation=activeConversation(page);
+   const header=el('div','ddw-ai-chat-header'),heading=el('div','ddw-ai-chat-heading');
+   heading.append(el('strong','ddw-ai-chat-title',uiText('AI指导/生图','AI guidance / diagram')));
+   heading.append(el('p','ddw-ai-chat-hint',uiText('直接提问，或描述需要生成的离散数学图；生成结果会写入当前画板。','Ask a question or describe a discrete-math diagram; generated results are applied to this canvas.')));
+   const headerActions=el('div','ddw-ai-chat-header-actions');
+   const cancel=button(uiText('停止','Stop'),()=>{abortAiRequest();renderPanel();},'ddw-ai-cancel');
+   cancel.dataset.drawingAiCancel='true';cancel.hidden=!aiAbort;cancel.setAttribute('aria-label',uiText('停止当前请求','Stop current request'));
+   const create=button(uiText('新对话','New chat'),()=>{if(aiAbort)abortAiRequest();createConversation(page);renderPanel();panel.querySelector('.ddw-ai-input')?.focus({preventScroll:true});},'ddw-ai-new-chat');
+   const menu=el('details','ddw-ai-conversation-menu'),summary=el('summary','',uiText('对话记录','Conversations')+' · '+page.aiConversations.length);
+   const list=el('div','ddw-ai-conversation-list');
+   page.aiConversations.slice().reverse().forEach(item=>{
+    const row=el('div','ddw-ai-conversation-item'+(item.id===conversation?.id?' is-current':''));
+    const open=button(item.name||uiText('新对话','New conversation'),()=>{
+     if(aiRequest&&aiRequest.conversationId!==item.id)abortAiRequest();
+     page.activeAiConversationId=item.id;persist();renderPanel();
+    },'ddw-ai-conversation-open');
+    open.setAttribute('aria-current',String(item.id===conversation?.id));open.title=item.name||'';
+    const remove=button('×',()=>requestRemoveConversation(item.id,remove),'ddw-ai-conversation-delete');
+    remove.setAttribute('aria-label',uiText('删除对话：'+(item.name||'新对话'),'Delete conversation: '+(item.name||'New conversation')));
+    remove.title=uiText('删除对话','Delete conversation');remove.disabled=Boolean(deletePending||aiDeletePending);
+    row.append(open,remove);list.append(row);
+   });
+   if(!page.aiConversations.length)list.append(el('p','ddw-ai-history-empty',uiText('暂无历史对话','No saved conversations')));
+   menu.append(summary,list);headerActions.append(cancel,create,menu);header.append(heading,headerActions);
+   const transcript=el('div','ddw-ai-transcript');transcript.setAttribute('role','log');transcript.setAttribute('aria-live','polite');
+   if(!conversation||!conversation.messages.length){
+    transcript.append(el('p','ddw-ai-empty',uiText('可以直接提问当前画板，也可以描述需要生成的离散数学图。','Ask about the current canvas or describe a discrete-math diagram to generate.')));
+   }else{
+    conversation.messages.forEach(message=>{
+     if(message.role==='user'){
+      const row=el('div','msg user'),bubble=el('div','msg-bubble'),content=el('div','msg-content',message.content);
+      content.style.whiteSpace='pre-wrap';bubble.append(content);row.append(bubble);transcript.append(row);
+     }else{
+      const row=el('div','ddw-ai-message'+(message.status==='error'?' is-error':'')+(message.status==='pending'?' is-pending':''));
+      const target=el('div','ddw-ai-message-body');row.append(target);transcript.append(row);
+      const isCurrent=()=>!destroyed&&row.isConnected&&panelMode==='ai'&&activeId===page.id&&activeConversation(page)?.id===conversation.id;
+      if(root.DMateAIAnswer?.render){
+       try{Promise.resolve(root.DMateAIAnswer.render(target,message.content,{typography:'chat',isCurrent})).catch(()=>{if(isCurrent())target.textContent=message.content;});}
+       catch(_){target.textContent=message.content;}
+      }else{target.classList.add('msg','ai');target.textContent=message.content;}
+     }
+    });
+   }
+   const composer=el('div','ddw-ai-composer input-wrap'),inputBox=el('div','input ddw-ai-input-box'),field=el('div','manual-question-composer');
+   const input=el('textarea','ddw-ai-input');input.rows=1;input.maxLength=2000;input.placeholder=uiText('输入问题，或描述要生成的图形…','Ask a question or describe a diagram…');
+   input.setAttribute('aria-label',uiText('AI指导/生图输入框','AI guidance and diagram input'));input.setAttribute('enterkeyhint','send');
+   input.addEventListener('input',()=>{input.style.height='38px';input.style.height=Math.min(162,Math.max(38,input.scrollHeight))+'px';syncChrome();});
+   const send=button('',()=>{const value=input.value;input.value='';input.style.height='38px';return sendAiMessage(value);},'ddw-guide-button ddw-ai-send');
+   send.dataset.drawingAiSend='true';send.setAttribute('aria-label',uiText('发送','Send'));send.title=uiText('发送','Send');send.append(sendIcon());
+   input.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!send.disabled){const value=input.value;input.value='';input.style.height='38px';void sendAiMessage(value);}}
+   });
+   field.append(input);inputBox.append(field,send);composer.append(inputBox);panel.append(header,transcript,composer);
+   transcript.scrollTop=transcript.scrollHeight;
   }
   function syncDeleteButtons(){for(const control of panel.querySelectorAll('.ddw-history-delete'))control.disabled=Boolean(deletePending);}
   function cancelDelete(){deletePending=null;root.DMateDeleteConfirm?.cancel(shell);syncDeleteButtons();}
