@@ -6,7 +6,7 @@
 <script src="/extension/api-bridge.js"></script>
 <script src="/static/control-focus.js"></script>
 <link rel="preload" as="style" href="/static/chat-composer.css?v=edge-1.0.12">
-<link rel="preload" as="script" href="/static/script.js?v=edge-module-32">
+<link rel="preload" as="script" href="/static/script.js?v=edge-module-33">
 <link rel="preload" as="script" href="/static/vendor/mathjax-3.2.2/es5/tex-svg.js">
 
 <meta name="color-scheme" content="dark">
@@ -7727,6 +7727,14 @@ body[data-appearance-theme] .input .image-picker-wrap > #imageInput,
     background:var(--surface-3);
 }
 
+
+/* Prevent mobile Safari from zooming and shifting the wrong-note editor on focus. */
+@media (max-width:760px) {
+    #wrongEditModal #wrongEditNote {
+        font-size:16px;
+    }
+}
+
 </style>
 
 <script src="/extension/mathjax-config.js"></script>
@@ -8692,7 +8700,7 @@ button:focus-visible, summary:focus-visible, [role="button"]:focus-visible { fil
 <script defer src="/static/learning-review-guidance.js?v=edge-1.0.4"></script>
 <script defer src="/static/learning-report.js?v=edge-1.0.4"></script>
 <script defer src="/static/chat-stream.js?v=edge-1.0.4"></script>
-<script defer src="/static/script.js?v=edge-module-32"></script>
+<script defer src="/static/script.js?v=edge-module-33"></script>
 <script defer src="/extension/events.js"></script>
 <script defer src="/static/mobile-select.js?v=26"></script>
 <script defer src="/static/search-controls.js?v=27"></script>

@@ -24107,6 +24107,15 @@ document.addEventListener(
             );
         }
 
+        // Focus the note field before the browser's default focus scroll.
+        // The pointer's normal click action still places the caret at its position.
+        const wrongEditNoteField = document.getElementById("wrongEditNote");
+        wrongEditNoteField?.addEventListener("pointerdown", () => {
+            if (document.activeElement !== wrongEditNoteField) {
+                wrongEditNoteField.focus({ preventScroll:true });
+            }
+        }, { passive:true });
+
         if (wrongEditQuestion) {
             wrongEditQuestion.addEventListener("input", () => updateWrongEditQuestionPreview(120));
         }

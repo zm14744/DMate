@@ -7865,3 +7865,10 @@ body[data-appearance-theme] .input .image-picker-wrap > #imageInput,
     border:0!important;
     background:var(--surface-3);
 }
+
+/* Prevent mobile Safari from zooming and shifting the wrong-note editor on focus. */
+@media (max-width:760px) {
+    #wrongEditModal #wrongEditNote {
+        font-size:16px;
+    }
+}
