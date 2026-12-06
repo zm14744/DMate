@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const api = require('../static/math-diagram.js');
+const model = require('../static/graph-editor-model.js');
 
 (async () => {
   const vendorPath = path.join(__dirname, '..', 'static', 'vendor', 'viz-js-3.31.0', 'viz-global.js');
@@ -24,6 +25,24 @@ const api = require('../static/math-diagram.js');
       edges: [{id: 'e1', from: 'v1', to: 'v2', direction: 'undirected'}]
     }]
   };
+  const liveModel = model.createModel(graphDocument, graphDocument, {drawingOnly:true});
+  const replacementDocument = {
+    body_text: '',
+    graphs: [{
+      id: 'G2', name: 'Replacement', directed: false, weighted: false,
+      vertices: [{id:'a',label:'A'},{id:'b',label:'B'},{id:'c',label:'C'}],
+      edges: [{id:'ab',from:'a',to:'b',direction:'undirected'},{id:'bc',from:'b',to:'c',direction:'undirected'}]
+    }]
+  };
+  liveModel.replaceDocument(replacementDocument);
+  assert.equal(liveModel.getDocument().graphs[0].name, 'Replacement',
+    'AI generation replaces the current model without creating a second drawing page');
+  assert.equal(liveModel.canUndo(), true, 'In-place generated changes remain undoable');
+  liveModel.undo();
+  assert.equal(liveModel.getDocument().graphs[0].name, '测试图');
+  liveModel.redo();
+  assert.equal(liveModel.getDocument().graphs[0].name, 'Replacement');
+
   const dot = api.buildDot(graphDocument, 'graph');
   assert.match(dot, /graph DMate/);
   assert.match(dot, /甲/);
@@ -148,8 +167,18 @@ const api = require('../static/math-diagram.js');
   assert.deepEqual(imported.graphs[0].edges.map(edge => edge.path), routedGraph.edges.map(edge => edge.path),
     'Importing a generated diagram must preserve all editable edge routes');
 
-  const originalFetch = global.fetch;
+  const originalFetch = global.fetch, originalLayout = api.layoutDocument;
   try {
+    const contextHistory = [{role:'user',content:'请先检查当前图。'},{role:'assistant',content:'它有两个顶点。'}];
+    let sentPayload = null;
+    api.layoutDocument = async document => ({document, engine:'test-layout'});
+    global.fetch = async (url, options) => {
+      sentPayload = JSON.parse(options.body);
+      return {ok:true, json:async () => ({ok:true, kind:'graph', title:'Generated', document:graphDocument})};
+    };
+    await api.generate('继续修改当前图', 'zh-CN', undefined, {history:contextHistory, currentDocument:graphDocument});
+    assert.deepEqual(sentPayload.history, contextHistory, 'Generation forwards the same conversation history');
+    assert.deepEqual(sentPayload.current_document, graphDocument, 'Generation receives the active canvas snapshot');
     global.fetch = async () => ({ok:true, json:async () => null});
     await assert.rejects(api.generate('Draw a graph', 'en'), /invalid response/i);
     await assert.rejects(api.generate('画图', 'zh-CN'), /返回内容无效/);
@@ -157,7 +186,7 @@ const api = require('../static/math-diagram.js');
     await assert.rejects(api.generate('Draw a graph', 'en'), /invalid response/i);
     const controller = new AbortController(); controller.abort();
     await assert.rejects(api.generate('Draw a graph', 'en', controller.signal), {name:'AbortError'});
-  } finally { global.fetch = originalFetch; }
+  } finally { global.fetch = originalFetch; api.layoutDocument = originalLayout; }
 
   console.log('PASS real Graphviz WASM layout, pinned bundle integrity, Hasse/Cayley and ordered rooted-tree layouts');
 })().catch(error => {
