@@ -91,7 +91,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   function conversationHistory(messages){
    const result=[];let total=0;
    for(const message of (Array.isArray(messages)?messages:[]).slice(-40).reverse()){
-    if(!message||!['user','assistant'].includes(message.role)||typeof message.content!=='string'||!message.content.trim()||message.status==='pending')continue;
+    if(!message||!['user','assistant'].includes(message.role)||typeof message.content!=='string'||!message.content.trim()||message.status==='pending'||message.status==='cancelled')continue;
     const content=message.content.slice(0,6000);
     if(total+content.length>50000)break;
     result.push({role:message.role,content});total+=content.length;
