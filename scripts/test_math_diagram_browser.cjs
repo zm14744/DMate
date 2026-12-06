@@ -215,11 +215,12 @@ async function run(width) {
     assert.equal(restored.document.graphs[0].vertices.length,6);
     await page.locator('[data-drawing-ai-assistant]').click();
     await page.locator('.ddw-ai-transcript').waitFor();
-    assert.equal(await page.locator('.ddw-ai-conversation-item').count(),0,
-      'The deleted conversation stays deleted after refresh');
-    await page.locator('.ddw-ai-conversation-menu > summary').click();
     assert.equal(await page.locator('.ddw-ai-conversation-item').count(),1,
-      'The surviving conversation is restored from persistent drawing data');
+      'Only the surviving conversation is restored from persistent drawing data');
+    await page.locator('.ddw-ai-conversation-menu > summary').click();
+    assert.equal(await page.locator('.ddw-ai-conversation-item').count(),1);
+    assert.match(await page.locator('.ddw-ai-conversation-open').first().innerText(),/请解释一下图的顶点/,
+      'The deleted conversation does not return after refresh');
     assert.equal(await page.locator('.ddw-ai-transcript .msg.ai').count(),1,
       'The saved assistant reply remains after refresh');
 
