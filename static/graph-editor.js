@@ -778,7 +778,21 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
         unsubscribe = model.subscribe(document => { refreshReview(document); options.onChange?.(document); });
         render();
         return { getDocument: model.getDocument, getIsQuestion: () => isQuestion,
-            validate: model.validate, replaceDocument: model.replaceDocument, model, refresh: refreshDraftViews, getDrawingSvg: () => overlay?.getDrawingSvg?.() || null,
+            validate: model.validate,
+            replaceDocument: value => {
+                const normalized = importDocument(value);
+                const issues = validateDocument(normalized);
+                if (issues.length) throw new Error(issues[0]);
+                const result = model.replaceDocument(normalized);
+                currentGraph = result.graphs[0]?.id;
+                selectedNodes.clear();
+                selectedEdge = null;
+                selectedGraph = false;
+                closeFloatingPanels();
+                refreshDraftViews();
+                return result;
+            },
+            model, refresh: refreshDraftViews, getDrawingSvg: () => overlay?.getDrawingSvg?.() || null,
             fitView: () => overlay?.fitView?.(),
             destroy() { destroyed = true; clearTimeout(textTimer); unsubscribe(); overlay?.destroy(); textOverlay?.destroy(); container.replaceChildren(); container.classList.remove('dmate-graph-editor'); } };
     }
