@@ -1038,7 +1038,7 @@ def generate_diagram(payload, *, completion=None):
     try:
         requirement, language, history, current_document = _normalize_request(payload)
         scope_requirement = requirement
-        if history and re.search(r"它|这个|当前|刚才|上面|继续|再|改成|改为|增加|添加|补全|调整|删除|移除|保留|修改|之前|类似|沿用|\\b(?:it|this|that|current|previous|continue|again|add|remove|delete|modify|change|keep|preserve)\\b", requirement, flags=re.I):
+        if history and re.search(r"它|这个|当前|刚才|上面|继续|再|改成|改为|增加|添加|补全|调整|删除|移除|保留|修改|之前|类似|沿用|\b(?:it|this|that|current|previous|continue|again|add|remove|delete|modify|change|keep|preserve)\b", requirement, flags=re.I):
             previous = "\n".join(row["content"] for row in history if row["role"] == "user")[-8000:]
             if previous:
                 scope_requirement = previous + "\n" + requirement
