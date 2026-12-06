@@ -98,6 +98,36 @@ class DrawingConversationContextTests(unittest.TestCase):
         self.assertIn('"name":"Triangle"', current_request)
         self.assertIn("【本轮绘图要求】", current_request)
 
+    def test_follow_up_generation_uses_prior_scope_without_reapplying_old_counts(self):
+        spec = {
+            "kind": "graph", "graph_family": "general", "title": "C5 plus F",
+            "directed": False, "weighted": False,
+            "vertices": [{"id": f"v{i}", "label": label}
+                         for i, label in enumerate(["0", "1", "2", "3", "4", "F"])],
+            "edges": [{"from": f"v{i}", "to": f"v{i + 1}"} for i in range(5)],
+        }
+        previous = [
+            {"role": "user", "content": "生成五阶环图 C5。"},
+            {"role": "assistant", "content": "已生成五阶环图。"},
+        ]
+        observed = {}
+
+        def completion(messages, **kwargs):
+            observed["messages"] = messages
+            return {"ok": True, "content": json.dumps(spec),
+                    "choice": {"finish_reason": "stop"}}
+
+        result = generate_diagram({
+            "requirement": "再添加一个顶点F",
+            "language": "zh-CN",
+            "history": previous,
+            "current_document": DOCUMENT,
+        }, completion=completion)
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(result["document"]["graphs"][0]["vertices"]), 6)
+        self.assertEqual(observed["messages"][1:3], previous)
+
     def test_generation_rejects_invalid_history_before_model_call(self):
         with self.assertRaises(MathDiagramError):
             generate_diagram({
