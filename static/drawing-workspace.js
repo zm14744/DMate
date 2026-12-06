@@ -38,19 +38,58 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const actions=el('div','ddw-page-actions'),body=el('div','ddw-body'),editorHost=el('div','ddw-editor'),canvasControls=el('div','ddw-canvas-controls'),rail=el('div','ddw-side-actions'),panel=el('aside','ddw-side-panel'),noticeOwner=el('div','ddw-notice-owner');
   noticeOwner.hidden=true;
   const settingsButton=button('绘图设置',()=>toggleEditorPanel('graphs')),informationButton=button('图形信息',()=>toggleEditorPanel('results'));
-  const historyButton=button('历史绘图',()=>togglePanel('history')),aiButton=features.ai?button('AI指导',()=>togglePanel('ai')):null;
-  const generateButton=features.ai?button(uiText('AI生成','AI generation'),()=>togglePanel('generate')):null;
-  if(aiButton)aiButton.dataset.drawingAiGuidance='true';
-  if(generateButton){generateButton.dataset.drawingAiGeneration='true';generateButton.setAttribute('aria-expanded','false');generateButton.setAttribute('aria-busy','false');}
+  const historyButton=button('历史绘图',()=>togglePanel('history')),aiButton=features.ai?button(uiText('AI指导/生图','AI guidance / diagram'),()=>togglePanel('ai')):null;
+  if(aiButton){aiButton.dataset.drawingAiAssistant='true';aiButton.setAttribute('aria-expanded','false');aiButton.setAttribute('aria-busy','false');}
   rail.setAttribute('role','toolbar');rail.setAttribute('aria-label','绘图面板');
   settingsButton.setAttribute('aria-expanded','false');informationButton.setAttribute('aria-expanded','false');
-  historyButton.setAttribute('aria-expanded','false');aiButton?.setAttribute('aria-expanded','false');
+  historyButton.setAttribute('aria-expanded','false');
   const newButton=button('新建空白页',()=>newPage()),exportButton=button('',()=>exportImage(),'ddw-header-export'),uploadButton=features.upload?button('上传',()=>uploadImage(),'ddw-primary ddw-upload-button'):null;
   exportButton.dataset.drawingExport='true';exportButton.title=uiText('以图片形式导出','Export as image');exportButton.setAttribute('aria-label',exportButton.title);exportButton.append(imageIcon());
-  actions.append(newButton,historyButton);if(uploadButton)actions.append(uploadButton);top.append(name,actions);rail.append(settingsButton,informationButton);if(aiButton)rail.append(aiButton,generateButton);body.append(editorHost);shell.append(top,body,panel,noticeOwner);host.replaceChildren(shell);host.classList.add('has-drawing-workspace');
+  actions.append(newButton,historyButton);if(uploadButton)actions.append(uploadButton);top.append(name,actions);rail.append(settingsButton,informationButton);if(aiButton)rail.append(aiButton);body.append(editorHost);shell.append(top,body,panel,noticeOwner);host.replaceChildren(shell);host.classList.add('has-drawing-workspace');
   const exportHeader=host.closest('.graph-editor-dialog')?.querySelector(':scope > .graph-editor-dialog-head')||top;
-  let requirement='',answer='',nameFollowsGraph=false,aiTask='';
+  let requirement='',nameFollowsGraph=false,aiTask='',aiRequest=null,aiDeletePending=null,applyingAiDocument=false;
   const active=()=>pages.find(p=>p.id===activeId);
+  function normalizeConversationPage(page){
+   if(!page||typeof page!=='object')return page;
+   const rows=Array.isArray(page.aiConversations)?page.aiConversations:[];
+   const seen=new Set();
+   page.aiConversations=rows.filter(row=>row&&typeof row.id==='string'&&row.id&&!seen.has(row.id)&&Array.isArray(row.messages)&&(seen.add(row.id),true)).map(row=>({
+    id:row.id,name:String(row.name||'新对话').slice(0,48),createdAt:Number(row.createdAt)||Date.now(),updatedAt:Number(row.updatedAt)||Number(row.createdAt)||Date.now(),
+    messages:row.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').map(message=>{
+     const item={id:typeof message.id==='string'&&message.id?message.id:id(),role:message.role,content:message.content,
+      createdAt:Number(message.createdAt)||Date.now(),kind:typeof message.kind==='string'?message.kind:'text',
+      status:typeof message.status==='string'?message.status:'complete'};
+     if(item.status==='pending'){item.status='cancelled';item.kind='cancelled';item.content=uiText('上次对话未完成，此前的消息已保留。','The previous turn did not finish. Earlier messages have been retained.');}
+     return item;
+    })
+   }));
+   if(!page.aiConversations.some(row=>row.id===page.activeAiConversationId))page.activeAiConversationId=page.aiConversations.at(-1)?.id||'';
+   return page;
+  }
+  function activeConversation(page=active()){
+   if(!page)return null;normalizeConversationPage(page);
+   return page.aiConversations.find(row=>row.id===page.activeAiConversationId)||null;
+  }
+  function createConversation(page=active()){
+   if(!page)return null;normalizeConversationPage(page);
+   const now=Date.now(),conversation={id:id(),name:uiText('新对话','New conversation'),createdAt:now,updatedAt:now,messages:[]};
+   page.aiConversations.push(conversation);page.activeAiConversationId=conversation.id;page.updatedAt=now;persist();
+   return conversation;
+  }
+  function findConversation(pageId,conversationId){
+   const page=pages.find(row=>row.id===pageId);if(!page)return null;
+   normalizeConversationPage(page);return page.aiConversations.find(row=>row.id===conversationId)||null;
+  }
+  function conversationHistory(messages){
+   const result=[];let total=0;
+   for(const message of (Array.isArray(messages)?messages:[]).slice(-24).reverse()){
+    if(!message||!['user','assistant'].includes(message.role)||typeof message.content!=='string'||!message.content.trim()||message.status==='pending')continue;
+    const content=message.content.slice(0,6000);
+    if(total+content.length>30000)break;
+    result.push({role:message.role,content});total+=content.length;
+   }
+   return result.reverse();
+  }
   function showNextNotice(){
    if(destroyed||noticeFrame||noticeCurrent||!noticeQueue.length)return;
    // Mount runs before the outer drawing dialog opens. Defer its first notice
