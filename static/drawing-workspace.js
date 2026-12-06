@@ -497,7 +497,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    name.value=page.name;nameFollowsGraph=false;requirement=page.requirement;
    if(editor?.model?.replaceDocument){
     applyingAiDocument=true;
-    try{editor.replaceDocument(normalized);editor.refresh?.();}
+    try{editor.replaceDocument(normalized);}
     finally{applyingAiDocument=false;}
    }else mountPage();
    page.document=clone(currentDocument());persist();syncChrome();
