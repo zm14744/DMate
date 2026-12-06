@@ -488,7 +488,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   function applyGeneratedDocument(documentValue,pageName,requestText=''){
    if(!goodDocument(documentValue)||documentValue.graphs.length!==1||!documentValue.graphs[0].vertices.length)throw new Error('生成的数学图结构无效，未修改当前画板。');
-   const normalized=root.DMateGraphEditor.importDocument(documentValue),issues=root.DMateGraphEditor.validateDocument(normalized);
+   const normalized=root.DMateGraphEditor.importDocument(documentValue);
+   const existingGraphId=currentDocument().graphs[0]?.id;
+   if(existingGraphId)normalized.graphs[0].id=existingGraphId;
+   const issues=root.DMateGraphEditor.validateDocument(normalized);
    if(issues.length)throw new Error(issues[0]);
    const page=active();if(!page)throw new Error('当前画板已关闭，未应用生成结果。');
    collect();
