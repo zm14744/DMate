@@ -268,8 +268,8 @@ async function viewportAndPopoverChecks(page, mobile, label, online = true) {
     await page.evaluate(language => DMateI18n.setLanguage(language, false), language);
     await settle(page);
     const expectedLabels = language === 'en'
-      ? ['Drawing settings', 'Graph information', 'AI guidance', 'AI generation']
-      : ['绘图设置', '图形信息', 'AI指导', 'AI生成'];
+      ? ['Drawing settings', 'Graph information', 'AI guidance / diagram']
+      : ['绘图设置', '图形信息', 'AI指导/生图'];
     const labels = await page.locator('.ddw-side-actions>button').evaluateAll(buttons => {
       const frame = document.querySelector('.ddw-canvas-frame').getBoundingClientRect();
       return buttons.map(button => {
@@ -284,12 +284,10 @@ async function viewportAndPopoverChecks(page, mobile, label, online = true) {
     assert.deepEqual(labels.map(item => item.text), online ? expectedLabels : expectedLabels.slice(0, 2),
       label + '/' + language + ': online generation follows guidance; offline keeps its two local controls');
     if (online) {
-      assert.deepEqual(labels[3].style, labels[2].style,
-        label + '/' + language + ': AI generation uses the same rail button styling as AI guidance');
-      assert.equal(await page.locator('.ddw-side-actions>[data-drawing-ai-generation]').count(), 1,
-        'The AI generation panel entry belongs to the shared canvas control rail');
-      assert.equal(await page.locator('.ddw-side-actions>[data-math-diagram-generate]').count(), 0,
-        'The canvas rail does not send a generation request directly');
+      assert.equal(await page.locator('.ddw-side-actions>[data-drawing-ai-assistant]').count(), 1,
+        'One unified AI guidance/generation entry belongs to the shared canvas control rail');
+      assert.equal(await page.locator('.ddw-side-actions>[data-drawing-ai-guidance],.ddw-side-actions>[data-drawing-ai-generation]').count(), 0,
+        'The separate guidance and generation entries are removed');
     }
     for (const item of labels) {
       assert.ok(item.overflow <= 1, label + '/' + language + ': button label must remain complete: ' + JSON.stringify(item));
@@ -349,8 +347,7 @@ async function viewportAndPopoverChecks(page, mobile, label, online = true) {
     ['history', '.ddw-page-actions>button:nth-child(2)', '.ddw-side-panel:not([hidden])'],
   ];
   if (online) popovers.push(
-    ['ai-guidance', '.ddw-side-actions>[data-drawing-ai-guidance]', '.ddw-side-panel:not([hidden])'],
-    ['ai-generation', '.ddw-side-actions>[data-drawing-ai-generation]', '.ddw-side-panel:not([hidden])']
+    ['ai-assistant', '.ddw-side-actions>[data-drawing-ai-assistant]', '.ddw-side-panel:not([hidden])']
   );
   const metrics = {};
   for (const [name, trigger, panel] of popovers) {
@@ -365,18 +362,13 @@ async function viewportAndPopoverChecks(page, mobile, label, online = true) {
         assert.equal(await popup.getByRole('heading', { name: triggerName, exact: true }).count(), 0);
       }
     }
-    if (name === 'ai-guidance' || name === 'ai-generation') {
-      const generating = name === 'ai-generation';
-      assert.equal(await page.locator(panel + ' [data-math-diagram-generate]').count(), generating ? 1 : 0,
-        'Only the generation panel contains its explicit generation send button');
-      assert.equal(await page.locator(panel + ' [data-drawing-guide]').count(), generating ? 0 : 1,
-        'Only the guidance panel contains its explicit guidance send button');
-      const requirementLabel = await page.locator(panel + ' .ddw-ai-label').innerText();
-      assert.equal(requirementLabel, generating ? '绘图要求' : '指导要求');
-      assert.equal(await page.locator(panel + ' .ddw-ai-requirement').getAttribute('required'), '');
-      const requirement = await page.locator(panel + ' .ddw-ai-requirement').inputValue();
-      const send = page.locator(panel + (generating ? ' [data-math-diagram-generate]' : ' [data-drawing-guide]'));
-      assert.equal(await send.isEnabled(), Boolean(requirement.trim()));
+    if (name === 'ai-assistant') {
+      assert.equal(await page.locator(panel + ' .ddw-ai-chat-header').count(), 1);
+      assert.equal(await page.locator(panel + ' .ddw-ai-transcript').count(), 1);
+      assert.equal(await page.locator(panel + ' .ddw-ai-composer').count(), 1);
+      assert.equal(await page.locator(panel + ' [data-drawing-ai-send]').count(), 1);
+      assert.equal(await page.locator(panel + ' [data-math-diagram-generate],[data-drawing-guide]').count(), 0,
+        'Guidance and generation share one chat send control');
     }
     try { metrics[name] = await compactPanel(page, panel, mobile); }
     catch (error) {
@@ -393,11 +385,7 @@ async function viewportAndPopoverChecks(page, mobile, label, online = true) {
         label + ': ' + name + ' desktop panel width and padding');
       if (name === 'settings') {
         assert.equal(await page.locator(panel + ' .dge-toolbar').evaluate(node => getComputedStyle(node).rowGap), '8px');
-      } else if (name === 'ai-guidance' || name === 'ai-generation') {
-        const field = page.locator(panel + ' .ddw-ai-requirement');
-        assert.deepEqual(await field.evaluate(node => [getComputedStyle(node).minHeight, getComputedStyle(node).maxHeight]),
-          ['64px', '200px'], 'The compact AI input retains room to grow');
-      }
+desktop input test
     }
     if(name==='settings'&&mobile){
       const position=await page.locator(panel).evaluate(node=>{
