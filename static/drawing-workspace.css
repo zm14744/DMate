@@ -138,9 +138,9 @@
    primitives while keeping the transcript and input inside the drawing panel. */
 .ddw-side-panel.ddw-ai-chat-panel:not([hidden]){
  display:flex;flex-direction:column;gap:10px;
- width:min(440px,calc(100vw - 16px));
+ width:min(320px,calc(100vw - 16px));
  height:min(520px,56dvh);min-height:0;max-height:56dvh;
- overflow:hidden;padding:12px;
+ overflow:hidden;padding:10px;
 }
 .ddw-ai-chat-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex:0 0 auto;min-width:0}
 .ddw-ai-chat-heading{min-width:0;flex:1 1 auto}
@@ -196,7 +196,7 @@
 .ddw-ai-composer .ddw-ai-send:disabled{background:var(--border-strong,#737373);color:var(--text-subtle,#9ca3af);opacity:1;cursor:not-allowed}
 .ddw-ai-composer .ddw-ai-send:focus-visible,.ddw-ai-chat-header-actions button:focus-visible,.ddw-ai-conversation-open:focus-visible,.ddw-ai-conversation-delete:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
 @media(max-width:680px){
- .ddw-side-panel.ddw-ai-chat-panel:not([hidden]){width:min(380px,calc(100vw - 16px));height:min(500px,58dvh);max-height:58dvh;padding:10px;gap:8px}
+ .ddw-side-panel.ddw-ai-chat-panel:not([hidden]){width:min(300px,calc(100vw - 24px));height:min(500px,58dvh);max-height:58dvh;padding:10px;gap:8px}
  .ddw-ai-chat-header{gap:6px}
  .ddw-ai-chat-header-actions{gap:4px}
  .ddw-ai-chat-header-actions>button,.ddw-ai-conversation-menu>summary{min-height:29px;padding:5px 7px;font-size:11px}
