@@ -434,11 +434,11 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const composer=el('div','ddw-ai-composer input-wrap'),inputBox=el('div','input ddw-ai-input-box'),field=el('div','manual-question-composer');
    const input=el('textarea','ddw-ai-input');input.rows=1;input.maxLength=2000;input.placeholder=uiText('输入问题，或描述要生成的图形…','Ask a question or describe a diagram…');
    input.setAttribute('aria-label',uiText('AI指导/生图输入框','AI guidance and diagram input'));input.setAttribute('enterkeyhint','send');
-   input.addEventListener('input',()=>{input.style.height='38px';input.style.height=Math.min(162,Math.max(38,input.scrollHeight))+'px';syncChrome();});
-   const send=button('',()=>{const value=input.value;input.value='';input.style.height='38px';return sendAiMessage(value);},'ddw-guide-button ddw-ai-send');
+   input.addEventListener('input',()=>{input.style.height='38px';input.style.height=Math.min(162,Math.max(38,input.scrollHeight))+'px';inputBox.classList.toggle('composer-expanded',input.scrollHeight>38);syncChrome();});
+   const send=button('',()=>{const value=input.value;input.value='';input.style.height='38px';inputBox.classList.remove('composer-expanded');return sendAiMessage(value);},'ddw-guide-button ddw-ai-send');
    send.dataset.drawingAiSend='true';send.setAttribute('aria-label',uiText('发送','Send'));send.title=uiText('发送','Send');send.append(sendIcon());
    input.addEventListener('keydown',event=>{
-    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!send.disabled){const value=input.value;input.value='';input.style.height='38px';void sendAiMessage(value);}}
+    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!send.disabled){const value=input.value;input.value='';input.style.height='38px';inputBox.classList.remove('composer-expanded');void sendAiMessage(value);}}
    });
    field.append(input);inputBox.append(field,send);composer.append(inputBox);panel.append(header,transcript,composer);
    transcript.scrollTop=transcript.scrollHeight;
