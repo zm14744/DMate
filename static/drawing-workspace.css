@@ -166,8 +166,8 @@
 .ddw-ai-transcript>.msg.user{align-self:flex-end;width:fit-content;margin-left:auto;margin-right:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--text-primary)}
 .ddw-ai-transcript>.msg.user>.msg-bubble{box-sizing:border-box;width:fit-content;max-width:100%;margin-left:auto;padding:12px 18px;border:1px solid var(--dmate-composer-border,var(--border-strong,#cbd5e1));border-radius:var(--dmate-composer-radius,20px);background:transparent;box-shadow:var(--dmate-composer-shadow,none);color:var(--text-primary)}
 .ddw-ai-transcript .msg-content{min-width:0;overflow-wrap:anywhere}
-.ddw-ai-message{display:flex;align-items:flex-start;width:100%;min-width:0}
-.ddw-ai-message-body.msg.ai{box-sizing:border-box;max-width:75%;overflow-wrap:anywhere}
+.ddw-ai-message{min-width:0;overflow-wrap:anywhere}
+.ddw-ai-message-body{min-width:0}
 .ddw-ai-message-body .msg-content{min-width:0}
 .ddw-ai-message-body .ai-content{min-width:0;overflow-wrap:anywhere}
 .ddw-ai-message.is-error .ddw-ai-message-body{color:var(--dm-danger-text,#dc2626)}
