@@ -30,6 +30,11 @@ function mockEndpoint(page, action) {
   return {install,requests,unexpected,enqueue(body,status=200){plans.push({body,status});}};
 }
 
+async function setChinese(page) {
+  await page.evaluate(() => window.DMateI18n?.setLanguage('zh-CN',false));
+  await settle(page);
+}
+
 async function openDrawing(page) {
   const toggle = page.locator(page.viewportSize().width <= 1100 ? '#mobileToolsBtn' : '#desktopToolsBtn');
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
@@ -86,6 +91,7 @@ async function run(width) {
   await Promise.all([guide.install,generate.install]);
   try {
     await page.goto(baseURL+'/',{waitUntil:'networkidle'});
+    await setChinese(page);
     await openDrawing(page);
     const initial=await drawingState(page);
     assert.equal(initial.pages.length,1);
@@ -210,6 +216,7 @@ async function run(width) {
     await page.locator('#graphEditorClose').click();
     await page.locator('#graphEditorDialog').waitFor({state:'hidden'});
     await page.reload({waitUntil:'networkidle'});
+    await setChinese(page);
     await openDrawing(page);
     const restored=await drawingState(page);
     assert.equal(restored.pages.length,1);
