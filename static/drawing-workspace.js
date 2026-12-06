@@ -421,13 +421,13 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
       const row=el('div','msg user'),bubble=el('div','msg-bubble'),content=el('div','msg-content',message.content);
       content.style.whiteSpace='pre-wrap';bubble.append(content);row.append(bubble);transcript.append(row);
      }else{
-      const row=el('div','ddw-ai-message'+(message.status==='error'?' is-error':'')+(message.status==='pending'?' is-pending':''));
+      const row=el('div','msg ai ddw-ai-message'+(message.status==='error'?' is-error':'')+(message.status==='pending'?' is-pending':''));
       const target=el('div','ddw-ai-message-body');row.append(target);transcript.append(row);
       const isCurrent=()=>!destroyed&&row.isConnected&&panelMode==='ai'&&activeId===page.id&&activeConversation(page)?.id===conversation.id;
       if(root.DMateAIAnswer?.render){
        try{Promise.resolve(root.DMateAIAnswer.render(target,message.content,{typography:'chat',isCurrent})).catch(()=>{if(isCurrent())target.textContent=message.content;});}
        catch(_){target.textContent=message.content;}
-      }else{target.classList.add('msg','ai');target.textContent=message.content;}
+      }else target.textContent=message.content;
      }
     });
    }
