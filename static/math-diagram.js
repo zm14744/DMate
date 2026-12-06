@@ -221,13 +221,19 @@
         return {document: copy, engine};
     }
 
-    async function generate(requirement, language, signal) {
+    async function generate(requirement, language, signal, context = {}) {
         try {
             if (signal?.aborted) throw abortError();
             const response = await root.fetch('/drawing/generate', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({requirement, language}),
+                body: JSON.stringify({
+                    requirement,
+                    language,
+                    history: Array.isArray(context.history) ? context.history : [],
+                    current_document: context.currentDocument && typeof context.currentDocument === 'object'
+                        ? context.currentDocument : null
+                }),
                 signal
             });
             let result;
