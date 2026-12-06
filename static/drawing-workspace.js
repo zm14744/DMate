@@ -486,35 +486,79 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    else{collect();pages.splice(index,1);persist();renderPanel();}
    setStatus('');
   }
-  async function requestGuide(){
-   if(!features.ai||aiAbort||destroyed||!host.isConnected||panelMode!=='ai'||!active()||!requirement.trim())return;collect();persist();
-   const snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot),request=requirement,selected=activeId,epoch=++aiEpoch;
-   const isCurrent=()=>!destroyed&&host.isConnected&&epoch===aiEpoch&&panelMode==='ai'&&activeId===selected&&fingerprint(currentDocument())===snapshotKey&&requirement===request;
-   const controller=new win.AbortController();aiAbort=controller;aiTask='guide';answer='';renderPanel();setStatus('');
-   try{
-    const response=await win.fetch('/drawing/guide',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({document:snapshot,requirement:request,language:root.DMateI18n?.getLanguage?.()||doc.documentElement.lang||'zh-CN'}),signal:controller.signal});
-    let result;try{result=await response.json();}catch(_){throw new Error(uiText('AI 返回内容无效，请重试。'));}
-    if(!isCurrent())return;
-    if(!response.ok||result.ok!==true||typeof result.answer!=='string'||!result.answer.trim())throw new Error(result.error||'AI 指导暂时失败，请重试。');
-    answer=result.answer;setStatus('');
-   }catch(error){if(isCurrent()&&error?.name!=='AbortError')setStatus(error?.message||'AI 指导失败，请重试。',isCurrent);}
-   finally{if(epoch===aiEpoch){aiAbort=null;aiTask='';if(!destroyed)renderPanel();}}
+  function isDiagramGenerationRequest(value){
+   const text=String(value||'').trim();
+   if(!text)return false;
+   const directPrefix=/^(?:(?:请|帮我|给我|直接|现在)\s*){0,3}(?:画|绘制|生成|构造|创建|补全|重画|生图)/.test(text);
+   const directPhrase=/(?:帮我(?:画|绘制|生成|构造|创建)|画一个|画个|生成一个|生成一幅|绘制一个|构造一个|把.{0,32}(?:改成|改为|补全)|^(?:请|直接|现在).{0,32}(?:添加|增加|新增|删除|移除|补充).{0,24}(?:顶点|节点|边|子图|图形)|(?:在当前画板|在当前图|在图上).{0,24}(?:添加|增加|新增|删除|移除|补充).{0,24}(?:顶点|节点|边|子图|图形))/.test(text);
+   const structured=/(?:Cayley图|凯莱图|哈斯图|子群格|零因子图)/i.test(text);
+   const asksForGuidance=/(?:怎么|如何|为什么|解释|分析|检查|建议|指导|是否|有问题吗|正确吗|什么是|是什么|能否|可以吗|能不能)/.test(text);
+   if(asksForGuidance&&!directPrefix&&!/(?:帮我(?:画|绘制|生成|构造|创建)|把.{0,32}(?:改成|改为|补全)|^(?:请|直接|现在).{0,32}(?:添加|增加|新增|删除|移除|补充))/.test(text))return false;
+   return directPrefix||directPhrase||structured;
   }
-  async function requestGenerate(){
-   if(!features.ai||aiAbort||destroyed||!host.isConnected||panelMode!=='generate')return;
-   const requestedRequirement=requirement.trim();if(!requestedRequirement)return;
-   const request=requestedRequirement;
-   if(pages.length>=50){setStatus('最多保留 50 张绘图，请先导出并删除不再需要的历史绘图。');return;}
-   if(!root.DMateMathDiagram?.generate){setStatus(uiText('数学图生成模块未加载，请刷新后重试。','The diagram generator is not loaded. Refresh and try again.'));return;}
-   const selected=activeId,epoch=++aiEpoch,controller=new win.AbortController();aiAbort=controller;aiTask='generate';answer='';renderPanel();setStatus('');
-   const isCurrent=()=>!destroyed&&host.isConnected&&epoch===aiEpoch&&panelMode==='generate'&&activeId===selected&&requirement.trim()===requestedRequirement;
+  function applyGeneratedDocument(documentValue,pageName,requestText=''){
+   if(!goodDocument(documentValue)||documentValue.graphs.length!==1||!documentValue.graphs[0].vertices.length)throw new Error('生成的数学图结构无效，未修改当前画板。');
+   const normalized=root.DMateGraphEditor.importDocument(documentValue),issues=root.DMateGraphEditor.validateDocument(normalized);
+   if(issues.length)throw new Error(issues[0]);
+   const page=active();if(!page)throw new Error('当前画板已关闭，未应用生成结果。');
+   collect();
+   const title=caption(pageName||normalized.graphs[0].name||uiText('数学图','Math diagram'));
+   page.document=clone(normalized);page.requirement=String(requestText||'').slice(0,2000);page.updatedAt=Date.now();
+   if(!page.name||/^绘图\s*\d+$/.test(page.name)||page.name==='我的图形')page.name=title;
+   name.value=page.name;nameFollowsGraph=false;requirement=page.requirement;
+   if(editor?.model?.replaceDocument){
+    applyingAiDocument=true;
+    try{editor.model.replaceDocument(normalized);editor.refresh?.();}
+    finally{applyingAiDocument=false;}
+   }else mountPage();
+   page.document=clone(currentDocument());persist();syncChrome();
+   return page.id;
+  }
+  async function sendAiMessage(value){
+   const text=String(value||'').trim();
+   if(!features.ai||aiAbort||destroyed||!host.isConnected||panelMode!=='ai'||!active()||!text)return;
+   collect();const page=active();normalizeConversationPage(page);
+   const conversation=activeConversation(page)||createConversation(page);if(!conversation)return;
+   const selectedPage=activeId,selectedConversation=conversation.id,kind=isDiagramGenerationRequest(text)?'generate':'guide';
+   const now=Date.now(),userMessage={id:id(),role:'user',content:text,createdAt:now,kind:'text',status:'complete'};
+   if(!conversation.messages.length||conversation.name===uiText('新对话','New conversation'))conversation.name=Array.from(text.replace(/\s+/g,' ').trim()).slice(0,28).join('')||uiText('新对话','New conversation');
+   conversation.messages.push(userMessage);
+   const pendingMessage={id:id(),role:'assistant',content:kind==='generate'?uiText('正在生成中','Generating'):uiText('正在思考中','Thinking'),
+    createdAt:Date.now(),kind:'pending',status:'pending'};
+   conversation.messages.push(pendingMessage);conversation.updatedAt=Date.now();
+   page.requirement=text.slice(0,2000);page.updatedAt=Date.now();requirement=page.requirement;
+   const history=conversationHistory(conversation.messages.slice(0,-2)),snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
+   const epoch=++aiEpoch,controller=new win.AbortController();aiAbort=controller;aiTask=kind;
+   aiRequest={pageId:selectedPage,conversationId:selectedConversation,pendingMessageId:pendingMessage.id};
+   persist();renderPanel();queueMicrotask(()=>panel.querySelector('.ddw-ai-input')?.focus({preventScroll:true}));
+   const isCurrent=()=>!destroyed&&host.isConnected&&epoch===aiEpoch&&panelMode==='ai'&&activeId===selectedPage
+    &&activeConversation()?.id===selectedConversation&&fingerprint(currentDocument())===snapshotKey;
    try{
-    const result=await root.DMateMathDiagram.generate(request,root.DMateI18n?.getLanguage?.()||doc.documentElement.lang||'zh-CN',controller.signal);
-    if(!isCurrent())return;
-    createPageFromDocument(result.document,result.title,requestedRequirement);
+    const language=root.DMateI18n?.getLanguage?.()||doc.documentElement.lang||'zh-CN';
+    if(kind==='generate'){
+     if(!root.DMateMathDiagram?.generate)throw new Error(uiText('数学图生成模块未加载，请刷新后重试。','The diagram generator is not loaded. Refresh and try again.'));
+     const result=await root.DMateMathDiagram.generate(text,language,controller.signal,{history,currentDocument:snapshot});
+     if(!isCurrent())return;
+     applyGeneratedDocument(result.document,result.title,text);
+     pendingMessage.content=uiText('已在当前画板生成「'+result.title+'」。你可以继续告诉我需要调整的内容。','Generated “'+result.title+'” on the current canvas. Tell me what you would like to adjust.');
+     pendingMessage.kind='generated';
+    }else{
+     const response=await win.fetch('/drawing/guide',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({document:snapshot,requirement:text,history,language}),signal:controller.signal});
+     let result;try{result=await response.json();}catch(_){throw new Error(uiText('AI 返回内容无效，请重试。'));}
+     if(!isCurrent())return;
+     if(!response.ok||result.ok!==true||typeof result.answer!=='string'||!result.answer.trim())throw new Error(result.error||uiText('AI 指导暂时失败，请重试。'));
+     pendingMessage.content=result.answer;pendingMessage.kind='answer';
+    }
+    pendingMessage.status='complete';conversation.updatedAt=Date.now();page.updatedAt=Date.now();persist();
    }catch(error){
-    if(isCurrent()&&error?.name!=='AbortError')setStatus(error?.message||uiText('数学图生成失败，请重试。','Diagram generation failed. Please try again.'),isCurrent);
-   }finally{if(epoch===aiEpoch){aiAbort=null;aiTask='';if(!destroyed)renderPanel();}}
+    if(isCurrent()&&error?.name!=='AbortError'){
+     pendingMessage.content=error?.message||uiText('AI 请求失败，请重试。');pendingMessage.kind='error';pendingMessage.status='error';
+     conversation.updatedAt=Date.now();persist();
+    }
+   }finally{
+    if(epoch===aiEpoch){aiAbort=null;aiTask='';aiRequest=null;if(!destroyed){persist();renderPanel();}}
+   }
   }
   async function makeImage(){
    if(!active())throw new Error(uiText('请先新建空白页。'));
