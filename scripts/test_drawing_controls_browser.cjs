@@ -109,7 +109,7 @@ async function drawingPaint(page, fieldBackground, theme, offline) {
       .evaluateAll(buttons=>buttons.filter(button=>button.scrollWidth>button.clientWidth+1
         ||button.scrollHeight>button.clientHeight+1).map(button=>button.textContent));
     const layout=await readLayout();
-    assert.equal(layout.actions.length,offline?2:4,'All available drawing panel actions remain present');
+    assert.equal(layout.actions.length,offline?2:3,'All available drawing panel actions remain present with one unified AI entry');
     assert.ok(layout.pages.every(button=>Math.abs(button.top-layout.pages[0].top)<1
       && Math.abs(button.width-layout.pages[0].width)<1),'Page actions occupy one row of equal-width buttons');
     canvasButtonRow(layout,'Chinese');
