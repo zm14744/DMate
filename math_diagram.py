@@ -1080,7 +1080,7 @@ def generate_diagram(payload, *, completion=None):
                 raise MathDiagramError("math_diagram_connection_failed", "数学图生成暂时不可用，请稍后重试。", status=502) from exc
             spec = _normalize_model_vertex_ids(_parse_model_result(response))
             document, kind = build_document(spec, language=language)
-            _validate_requirement_constraints(scope_requirement, spec, document)
+            _validate_requirement_constraints(requirement, spec, document)
             return {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
         finally:
             _ACTIVE.release()
