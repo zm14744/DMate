@@ -167,11 +167,11 @@ const model = require('../static/graph-editor-model.js');
   assert.deepEqual(imported.graphs[0].edges.map(edge => edge.path), routedGraph.edges.map(edge => edge.path),
     'Importing a generated diagram must preserve all editable edge routes');
 
-  const originalFetch = global.fetch, originalLayout = api.layoutDocument;
+  const originalFetch = global.fetch, originalViz = global.Viz;
   try {
+    global.Viz = Viz;
     const contextHistory = [{role:'user',content:'请先检查当前图。'},{role:'assistant',content:'它有两个顶点。'}];
     let sentPayload = null;
-    api.layoutDocument = async document => ({document, engine:'test-layout'});
     global.fetch = async (url, options) => {
       sentPayload = JSON.parse(options.body);
       return {ok:true, json:async () => ({ok:true, kind:'graph', title:'Generated', document:graphDocument})};
@@ -186,7 +186,10 @@ const model = require('../static/graph-editor-model.js');
     await assert.rejects(api.generate('Draw a graph', 'en'), /invalid response/i);
     const controller = new AbortController(); controller.abort();
     await assert.rejects(api.generate('Draw a graph', 'en', controller.signal), {name:'AbortError'});
-  } finally { global.fetch = originalFetch; api.layoutDocument = originalLayout; }
+  } finally {
+    global.fetch = originalFetch;
+    if (originalViz === undefined) delete global.Viz; else global.Viz = originalViz;
+  }
 
   console.log('PASS real Graphviz WASM layout, pinned bundle integrity, Hasse/Cayley and ordered rooted-tree layouts');
 })().catch(error => {
