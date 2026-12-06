@@ -207,7 +207,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    settingsButton.disabled=empty||disabled;informationButton.disabled=empty||disabled;
    if(aiButton){aiButton.disabled=disabled;aiButton.setAttribute('aria-busy',String(Boolean(aiAbort)));}
    const send=panel.querySelector('[data-drawing-ai-send]'),input=panel.querySelector('.ddw-ai-input');
-   if(send){send.disabled=disabled||Boolean(aiAbort)||!input?.value.trim()||empty;send.setAttribute('aria-busy',String(Boolean(aiAbort)));}
+   if(send){send.disabled=disabled||Boolean(aiAbort)||!input?.value.trim()||!active();send.setAttribute('aria-busy',String(Boolean(aiAbort)));}
    const cancel=panel.querySelector('[data-drawing-ai-cancel]');
    if(cancel){cancel.hidden=!aiAbort;cancel.disabled=disabled;}
    shell.classList.toggle('is-empty',empty);
@@ -489,11 +489,11 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   function isDiagramGenerationRequest(value){
    const text=String(value||'').trim();
    if(!text)return false;
-   const directPrefix=/^(?:(?:请|帮我|给我|直接|现在)\s*){0,3}(?:画|绘制|生成|构造|创建|补全|重画|生图)/.test(text);
-   const directPhrase=/(?:帮我(?:画|绘制|生成|构造|创建)|画一个|画个|生成一个|生成一幅|绘制一个|构造一个|把.{0,32}(?:改成|改为|补全)|^(?:请|直接|现在).{0,32}(?:添加|增加|新增|删除|移除|补充).{0,24}(?:顶点|节点|边|子图|图形)|(?:在当前画板|在当前图|在图上).{0,24}(?:添加|增加|新增|删除|移除|补充).{0,24}(?:顶点|节点|边|子图|图形))/.test(text);
+   const directPrefix=/^(?:(?:请|帮我|给我|直接|现在|麻烦)\s*){0,3}(?:画|绘制|生成|构造|创建|补全|重画|生图)/.test(text);
+   const directPhrase=/(?:帮我(?:画|绘制|生成|构造|创建)|画一个|画个|生成一个|生成一幅|绘制一个|构造一个|把.{0,32}(?:改成|改为|补全)|(?:^|[，,。\s])(?:添加|增加|新增|删除|移除|补充|插入|连接|断开).{0,32}(?:顶点|节点|边|子图|图形|图)|(?:在当前画板|在当前图|在图上|给这个图|给当前图).{0,24}(?:添加|增加|新增|删除|移除|补充|插入|连接|断开))/.test(text);
    const structured=/(?:Cayley图|凯莱图|哈斯图|子群格|零因子图)/i.test(text);
    const asksForGuidance=/(?:怎么|如何|为什么|解释|分析|检查|建议|指导|是否|有问题吗|正确吗|什么是|是什么|能否|可以吗|能不能)/.test(text);
-   if(asksForGuidance&&!directPrefix&&!/(?:帮我(?:画|绘制|生成|构造|创建)|把.{0,32}(?:改成|改为|补全)|^(?:请|直接|现在).{0,32}(?:添加|增加|新增|删除|移除|补充))/.test(text))return false;
+   if(asksForGuidance&&!directPrefix&&!/(?:帮我(?:画|绘制|生成|构造|创建)|把.{0,32}(?:改成|改为|补全)|(?:添加|增加|新增|删除|移除|补充|插入|连接).{0,32}(?:顶点|节点|边|子图|图形|图))/.test(text))return false;
    return directPrefix||directPhrase||structured;
   }
   function applyGeneratedDocument(documentValue,pageName,requestText=''){
@@ -508,7 +508,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    name.value=page.name;nameFollowsGraph=false;requirement=page.requirement;
    if(editor?.model?.replaceDocument){
     applyingAiDocument=true;
-    try{editor.model.replaceDocument(normalized);editor.refresh?.();}
+    try{editor.replaceDocument(normalized);editor.refresh?.();}
     finally{applyingAiDocument=false;}
    }else mountPage();
    page.document=clone(currentDocument());persist();syncChrome();
@@ -644,7 +644,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   return{getDocument:()=>clone(currentDocument()),getPages:()=>clone(pages),isBusy:()=>uploadBusy,createPageFromDocument,flush,
    hasUnsavedChanges:()=>Boolean(sessionState.galleryDirty||pendingSaves),
    fitView:()=>editor?.fitView?.(),
-   destroy(){if(destroyed)return;collect();persist(false);destroyed=true;noticeQueue=[];if(noticeFrame)win.cancelAnimationFrame(noticeFrame);root.DMateDeleteConfirm?.cancel(noticeOwner);cancelDelete();closeExportPreview();clearTimeout(timer);if(chromeFrame)win.cancelAnimationFrame(chromeFrame);chromeObserver.disconnect();resizeObserver?.disconnect();abortAnswer();doc.removeEventListener('pointerdown',outsidePointer,true);doc.removeEventListener('keydown',escapeKey,true);doc.removeEventListener('scroll',documentScrolled,true);win.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('scroll',queueChrome);win.removeEventListener('pagehide',pageHide);editor?.destroy();exportButton.remove();if(!exportHeader.querySelector(':scope > .ddw-header-export'))exportHeader.classList.remove('has-drawing-header-export');host.replaceChildren();host.classList.remove('has-drawing-workspace');}};
+   destroy(){if(destroyed)return;abortAiRequest();collect();persist(false);destroyed=true;noticeQueue=[];if(noticeFrame)win.cancelAnimationFrame(noticeFrame);root.DMateDeleteConfirm?.cancel(noticeOwner);cancelDelete();closeExportPreview();clearTimeout(timer);if(chromeFrame)win.cancelAnimationFrame(chromeFrame);chromeObserver.disconnect();resizeObserver?.disconnect();abortAiRequest();doc.removeEventListener('pointerdown',outsidePointer,true);doc.removeEventListener('keydown',escapeKey,true);doc.removeEventListener('scroll',documentScrolled,true);win.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('scroll',queueChrome);win.removeEventListener('pagehide',pageHide);editor?.destroy();exportButton.remove();if(!exportHeader.querySelector(':scope > .ddw-header-export'))exportHeader.classList.remove('has-drawing-header-export');host.replaceChildren();host.classList.remove('has-drawing-workspace');}};
  }
  root.DMateDrawingWorkspace={mount,blankDocument:blank};
 })(typeof window!=='undefined'?window:globalThis);
