@@ -165,11 +165,11 @@ def _normalize_request(payload, language):
     source_document = {'body_text': document['body_text'], 'graphs': graphs}
     for graph in source_document['graphs']:
         prepare_graph_presentation(graph)
-    source = {'document': source_document, 'requirement': requirement}
+    source = {'document': source_document, 'requirement': requirement, 'history': history}
+    # Conversation history changes the meaning of follow-up requests, so it
+    # must participate in the cache key. Language controls wording only.
     digest = hashlib.sha256(_json(source).encode()).hexdigest()
-    # Language controls generated guidance, not the identity of the drawing.
     source['language'] = language
-    source['history'] = history
     return source, digest
 
 
