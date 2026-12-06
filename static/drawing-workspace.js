@@ -319,14 +319,15 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   function mountPage(){
    const version=++editorVersion,current=()=>!destroyed&&version===editorVersion;
    editor?.destroy();editor=null;const p=active(),documentValue=p?.document||emptyDocument();
-   name.value=p?.name||'';nameFollowsGraph=false;requirement=p?.requirement||'';answer='';
+   if(p)normalizeConversationPage(p);
+   name.value=p?.name||'';nameFollowsGraph=false;requirement=p?.requirement||'';
    const initial=p?blank(p.name):emptyDocument();
    if(p&&(!p.viewState||typeof p.viewState!=='object'||Array.isArray(p.viewState)))p.viewState={};
    editor=root.DMateGraphEditor.mount(editorHost,{document:clone(documentValue),initialDocument:initial,blankCanvas:true,drawingOnly:true,viewState:p?.viewState,
     onViewChange:()=>{if(current())schedule();},
     onChange:value=>{if(!current()||!p)return;p.document=clone(value);p.updatedAt=Date.now();
      if(nameFollowsGraph&&doc.activeElement!==name&&value.graphs[0]){p.name=caption(value.graphs[0].name);name.value=p.name;}
-     options.onChange?.(clone(value));invalidateAnswer();schedule();},
+     options.onChange?.(clone(value));if(!applyingAiDocument)invalidateAnswer();schedule();},
     onConfirm:async value=>{if(!current()||!p)return;p.document=clone(value);p.name=caption(name.value);p.updatedAt=Date.now();const saved=persistence?await flush():persist();if(!saved)throw new Error(persistError);if(current()&&panelMode==='history')renderPanel();}
    });
    const mountedDocument=currentDocument();if(p)p.document=clone(mountedDocument);
@@ -336,7 +337,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const index=pages.findIndex(p=>p.id===pageId);
    if(index<0||pageId===activeId)return;
    const offset=index>pages.findIndex(p=>p.id===activeId)?14:-14;
-   cancelDelete();collect();abortAnswer();activeId=pageId;mountPage();persist();setStatus('');
+   cancelDelete();collect();abortAiRequest();activeId=pageId;mountPage();persist();setStatus('');
    if(!win.matchMedia('(prefers-reduced-motion: reduce)').matches){
     const viewport=editorHost.querySelector('.dge-overlay[data-geometry-ready="true"] .dge-overlay-viewport');
     viewport?.animate?.([
@@ -347,7 +348,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   function newPage(){
    if(pages.length>=50){setStatus('最多保留 50 张绘图，请先导出并删除不再需要的历史绘图。');return;}
-   cancelDelete();collect();persist();abortAnswer();const pageName=uiText('绘图 '+(pages.length+1),'Drawing '+(pages.length+1)),p={id:id(),name:pageName,document:blank(pageName),requirement:'',createdAt:Date.now(),updatedAt:Date.now()};pages.push(p);activeId=p.id;persist();mountPage();setStatus('');
+   cancelDelete();collect();persist();abortAiRequest();const pageName=uiText('绘图 '+(pages.length+1),'Drawing '+(pages.length+1)),p={id:id(),name:pageName,document:blank(pageName),requirement:'',aiConversations:[],activeAiConversationId:'',createdAt:Date.now(),updatedAt:Date.now()};pages.push(p);activeId=p.id;persist();mountPage();setStatus('');
   }
   function createPageFromDocument(documentValue,pageName,requestText=''){
    if(pages.length>=50)throw new Error('最多保留 50 张绘图，请先导出并删除不再需要的历史绘图。');
@@ -356,7 +357,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const issues=root.DMateGraphEditor.validateDocument(normalized);
    if(issues.length)throw new Error(issues[0]);
    collect();persist();const title=caption(pageName||normalized.graphs[0].name||uiText('数学图','Math diagram'));
-   const page={id:id(),name:title,document:clone(normalized),requirement:String(requestText||'').slice(0,2000),createdAt:Date.now(),updatedAt:Date.now()};
+   const page={id:id(),name:title,document:clone(normalized),requirement:String(requestText||'').slice(0,2000),aiConversations:[],activeAiConversationId:'',createdAt:Date.now(),updatedAt:Date.now()};
    pages.push(page);activeId=page.id;panelMode='';persist();mountPage();
    return page.id;
   }
