@@ -49,21 +49,29 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const exportHeader=host.closest('.graph-editor-dialog')?.querySelector(':scope > .graph-editor-dialog-head')||top;
   let requirement='',nameFollowsGraph=false,aiTask='',aiRequest=null,aiDeletePending=null,applyingAiDocument=false;
   const active=()=>pages.find(p=>p.id===activeId);
-  function normalizeConversationPage(page){
+  const normalizedConversationPages=new WeakSet(),recoveredPendingPages=new WeakSet();
+  function normalizeConversationPage(page,recoverPending=false){
    if(!page||typeof page!=='object')return page;
-   const rows=Array.isArray(page.aiConversations)?page.aiConversations:[];
-   const seen=new Set();
-   page.aiConversations=rows.filter(row=>row&&typeof row.id==='string'&&row.id&&!seen.has(row.id)&&Array.isArray(row.messages)&&(seen.add(row.id),true)).map(row=>({
-    id:row.id,name:String(row.name||'新对话').slice(0,48),createdAt:Number(row.createdAt)||Date.now(),updatedAt:Number(row.updatedAt)||Number(row.createdAt)||Date.now(),
-    messages:row.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').map(message=>{
-     const item={id:typeof message.id==='string'&&message.id?message.id:id(),role:message.role,content:message.content,
+   if(!normalizedConversationPages.has(page)){
+    const rows=Array.isArray(page.aiConversations)?page.aiConversations:[];
+    const seen=new Set();
+    page.aiConversations=rows.filter(row=>row&&typeof row.id==='string'&&row.id&&!seen.has(row.id)&&Array.isArray(row.messages)&&(seen.add(row.id),true)).map(row=>({
+     id:row.id,name:String(row.name||'新对话').slice(0,48),createdAt:Number(row.createdAt)||Date.now(),updatedAt:Number(row.updatedAt)||Number(row.createdAt)||Date.now(),
+     messages:row.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').map(message=>({
+      id:typeof message.id==='string'&&message.id?message.id:id(),role:message.role,content:message.content,
       createdAt:Number(message.createdAt)||Date.now(),kind:typeof message.kind==='string'?message.kind:'text',
-      status:typeof message.status==='string'?message.status:'complete'};
-     if(item.status==='pending'){item.status='cancelled';item.kind='cancelled';item.content=uiText('上次对话未完成，此前的消息已保留。','The previous turn did not finish. Earlier messages have been retained.');}
-     return item;
-    })
-   }));
-   if(!page.aiConversations.some(row=>row.id===page.activeAiConversationId))page.activeAiConversationId=page.aiConversations.at(-1)?.id||'';
+      status:typeof message.status==='string'?message.status:'complete'
+     }))
+    }));
+    if(!page.aiConversations.some(row=>row.id===page.activeAiConversationId))page.activeAiConversationId=page.aiConversations.at(-1)?.id||'';
+    normalizedConversationPages.add(page);
+   }
+   if(recoverPending&&!recoveredPendingPages.has(page)){
+    for(const conversation of page.aiConversations)for(const message of conversation.messages){
+     if(message.status==='pending'){message.status='cancelled';message.kind='cancelled';message.content=uiText('上次对话未完成，此前的消息已保留。','The previous turn did not finish. Earlier messages have been retained.');}
+    }
+    recoveredPendingPages.add(page);
+   }
    return page;
   }
   function activeConversation(page=active()){
@@ -319,7 +327,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   function mountPage(){
    const version=++editorVersion,current=()=>!destroyed&&version===editorVersion;
    editor?.destroy();editor=null;const p=active(),documentValue=p?.document||emptyDocument();
-   if(p)normalizeConversationPage(p);
+   if(p)normalizeConversationPage(p,true);
    name.value=p?.name||'';nameFollowsGraph=false;requirement=p?.requirement||'';
    const initial=p?blank(p.name):emptyDocument();
    if(p&&(!p.viewState||typeof p.viewState!=='object'||Array.isArray(p.viewState)))p.viewState={};
