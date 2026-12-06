@@ -113,21 +113,24 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    if((persistent&&persistNoticeShown===value)||noticeCurrent===value||noticeQueue.some(item=>item.message===value&&(!item.isCurrent||item.isCurrent())))return;
    noticeQueue.push({message:value,persistent,isCurrent});showNextNotice();
   }
-  function abortAnswer(){aiEpoch++;aiAbort?.abort();aiAbort=null;aiTask='';}
-  function invalidateAnswer(){
-   abortAnswer();answer='';
-   const ask=panel.querySelector('[data-drawing-guide],[data-math-diagram-generate]');if(ask)ask.setAttribute('aria-busy','false');
-   const result=panel.querySelector('.ddw-ai-answer');if(result)result.replaceChildren();
-   syncChrome();
+  function abortAiRequest(){
+   const request=aiRequest;aiEpoch++;aiAbort?.abort();aiAbort=null;aiTask='';aiRequest=null;
+   if(request){
+    const conversation=findConversation(request.pageId,request.conversationId);
+    const message=conversation?.messages.find(row=>row.id===request.pendingMessageId);
+    if(message?.status==='pending'){message.status='cancelled';message.kind='cancelled';message.content=uiText('已取消。','Cancelled.');}
+    if(conversation){conversation.updatedAt=Date.now();if(!destroyed)persist();}
+   }
   }
+  function invalidateAnswer(){if(aiAbort)abortAiRequest();syncChrome();}
   function editorPanel(key){return editorHost.querySelector('.dge-float-panel[data-panel-key="'+key+'"]');}
   function closeEditorPanels(){for(const item of editorHost.querySelectorAll('.dge-floating-actions > details[open]'))item.querySelector(':scope > summary')?.click();}
   function closeTools(){toolsExpanded=false;const palette=editorHost.querySelector('.dge-tool-palette');if(palette)palette.open=false;}
-  function dismissPanels(){closeTools();closeEditorPanels();panelMode='';renderPanel();syncChrome();}
-  function toggleTools(){if(!active()){newPage();if(!active())return;}const next=!toolsExpanded;editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();closeEditorPanels();panelMode='';renderPanel();toolsExpanded=next;syncChrome();}
+  function dismissPanels(){if(panelMode==='ai')abortAiRequest();closeTools();closeEditorPanels();panelMode='';renderPanel();syncChrome();}
+  function toggleTools(){if(!active()){newPage();if(!active())return;}const next=!toolsExpanded;editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();closeEditorPanels();if(panelMode==='ai')abortAiRequest();panelMode='';renderPanel();toolsExpanded=next;syncChrome();}
   function toggleEditorPanel(key){
    if(!active())return;
-   closeTools();editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();panelMode='';renderPanel();
+   closeTools();editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();if(panelMode==='ai')abortAiRequest();panelMode='';renderPanel();
    editorPanel(key)?.querySelector(':scope > summary')?.click();syncChrome();
   }
   function positionPopover(content,trigger,alignLeft=false){
@@ -201,14 +204,12 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const empty=!active(),disabled=exportBusy||Boolean(exportPreview);name.disabled=empty||disabled;editorHost.inert=disabled;rail.inert=disabled;
    exportButton.disabled=empty||disabled||!currentDocument().graphs.some(graph=>graph.vertices.length);exportButton.setAttribute('aria-busy',String(exportBusy));
    if(viewport)viewport.inert=empty;
-   settingsButton.disabled=empty||disabled;informationButton.disabled=empty||disabled;if(aiButton)aiButton.disabled=disabled;
-   if(generateButton){generateButton.disabled=disabled;generateButton.setAttribute('aria-busy',String(aiTask==='generate'));}
-   const send=panel.querySelector('[data-drawing-guide],[data-math-diagram-generate]');
-   if(send){send.disabled=disabled||Boolean(aiAbort)||!requirement.trim()||(panelMode==='ai'&&empty);send.setAttribute('aria-busy',String(aiTask===(panelMode==='generate'?'generate':'guide')));}
+   settingsButton.disabled=empty||disabled;informationButton.disabled=empty||disabled;
+   if(aiButton){aiButton.disabled=disabled;aiButton.setAttribute('aria-busy',String(Boolean(aiAbort)));}
+   const send=panel.querySelector('[data-drawing-ai-send]'),input=panel.querySelector('.ddw-ai-input');
+   if(send){send.disabled=disabled||Boolean(aiAbort)||!input?.value.trim()||empty;send.setAttribute('aria-busy',String(Boolean(aiAbort)));}
    const cancel=panel.querySelector('[data-drawing-ai-cancel]');
    if(cancel){cancel.hidden=!aiAbort;cancel.disabled=disabled;}
-   const completed=panelMode==='ai'&&Boolean(answer);
-   for(const form of panel.querySelectorAll('.ddw-ai-label,.ddw-ai-actions'))form.hidden=completed;
    shell.classList.toggle('is-empty',empty);
    if(palette){palette.open=toolsExpanded&&!empty;const trigger=palette.querySelector(':scope > summary');trigger?.setAttribute('aria-expanded',String(palette.open));trigger?.setAttribute('aria-disabled',String(disabled));}
    const editorOpen=Boolean(editorHost.querySelector('.dge-floating-actions > details[open]'));
@@ -236,7 +237,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const visibleBottom=(win.visualViewport?.offsetTop||0)+(win.visualViewport?.height||win.innerHeight);
    body.style.setProperty('--ddw-property-bottom',Math.max(12,propertyOrigin.bottom-visibleBottom+8)+'px');
    body.style.setProperty('--ddw-panel-space',Math.max(90,origin.height-top-10)+'px');
-   if(panelMode)positionPopover(panel,panelMode==='history'?historyButton:panelMode==='generate'?generateButton:aiButton);
+   if(panelMode)positionPopover(panel,panelMode==='history'?historyButton:aiButton);
    for(const [key,trigger] of [['graphs',settingsButton],['results',informationButton]]){const item=editorPanel(key);if(item?.open)positionPopover(item.querySelector(':scope > .dge-float-content'),trigger,key==='graphs'&&win.innerWidth<=900);}
    if(palette?.open)positionPopover(palette.querySelector(':scope > .dge-overlay-tools'),palette.querySelector(':scope > summary'),true);
   }
@@ -244,16 +245,16 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const chromeObserver=new win.MutationObserver(queueChrome);chromeObserver.observe(editorHost,{childList:true,subtree:true});
   const resizeObserver=typeof win.ResizeObserver==='function'?new win.ResizeObserver(queueChrome):null;resizeObserver?.observe(body);
   editorHost.addEventListener('toggle',queueChrome,true);
-  editorHost.addEventListener('pointerdown',event=>{if(panelMode&&event.target.closest('.dge-overlay-node,.dge-overlay-edge,.dge-overlay-handle')){panelMode='';renderPanel();}},true);
+  editorHost.addEventListener('pointerdown',event=>{if(panelMode&&event.target.closest('.dge-overlay-node,.dge-overlay-edge,.dge-overlay-handle'))dismissPanels();},true);
   const outsidePointer=event=>{
-   if(destroyed||exportPreview||deletePending||noticeCurrent||!event.target?.closest)return;
+   if(destroyed||exportPreview||deletePending||aiDeletePending||noticeCurrent||!event.target?.closest)return;
    if(!panelMode&&!toolsExpanded&&!editorHost.querySelector('.dge-floating-actions > details[open]'))return;
    if(event.target.closest('.ddw-side-actions,.ddw-side-panel,.dge-float-content,.dge-tool-palette')||historyButton.contains(event.target))return;
    dismissPanels();
   };
   const escapeKey=event=>{
-   if(event.key!=='Escape'||exportPreview||deletePending||noticeCurrent||(!panelMode&&!toolsExpanded&&!editorHost.querySelector('.dge-floating-actions > details[open]')))return;
-   event.preventDefault();event.stopPropagation();const focus=panelMode==='history'?historyButton:panelMode==='ai'?aiButton:panelMode==='generate'?generateButton:editorPanel('graphs')?.open?settingsButton:editorPanel('results')?.open?informationButton:editorHost.querySelector('.dge-tool-palette > summary');
+   if(event.key!=='Escape'||exportPreview||deletePending||aiDeletePending||noticeCurrent||(!panelMode&&!toolsExpanded&&!editorHost.querySelector('.dge-floating-actions > details[open]')))return;
+   event.preventDefault();event.stopPropagation();const focus=panelMode==='history'?historyButton:panelMode==='ai'?aiButton:editorPanel('graphs')?.open?settingsButton:editorPanel('results')?.open?informationButton:editorHost.querySelector('.dge-tool-palette > summary');
    dismissPanels();focus?.focus({preventScroll:true});
   };
   doc.addEventListener('pointerdown',outsidePointer,true);doc.addEventListener('keydown',escapeKey,true);
