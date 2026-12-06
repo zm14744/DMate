@@ -7,6 +7,9 @@ on:
     paths:
       - "app.py"
       - "math_diagram.py"
+      - "drawing_guidance.py"
+      - "static/graph-editor.js"
+      - "static/graph-editor-model.js"
       - "finite_algebra_diagrams.py"
       - "discrete_structure_diagrams.py"
       - "logic_structure_diagrams.py"
@@ -17,6 +20,7 @@ on:
       - "static/vendor/viz-js-3.31.0/**"
       - "THIRD_PARTY_LICENSES.md"
       - "scripts/test_math_diagram.py"
+      - "scripts/test_drawing_guidance.py"
       - "scripts/test_discrete_structure_diagrams.py"
       - "scripts/test_logic_structure_diagrams.py"
       - "scripts/test_math_diagram.cjs"
@@ -25,6 +29,9 @@ on:
     paths:
       - "app.py"
       - "math_diagram.py"
+      - "drawing_guidance.py"
+      - "static/graph-editor.js"
+      - "static/graph-editor-model.js"
       - "finite_algebra_diagrams.py"
       - "discrete_structure_diagrams.py"
       - "logic_structure_diagrams.py"
@@ -35,6 +42,7 @@ on:
       - "static/vendor/viz-js-3.31.0/**"
       - "THIRD_PARTY_LICENSES.md"
       - "scripts/test_math_diagram.py"
+      - "scripts/test_drawing_guidance.py"
       - "scripts/test_discrete_structure_diagrams.py"
       - "scripts/test_logic_structure_diagrams.py"
       - "scripts/test_math_diagram.cjs"
@@ -52,16 +60,19 @@ jobs:
           node-version: "22"
       - name: Install focused test dependencies
         run: |
-          python -m pip install networkx jsonschema requests
+          python -m pip install networkx jsonschema requests pillow
       - name: Compile and test diagram structure generation
         run: |
-          python -m py_compile app.py math_diagram.py finite_algebra_diagrams.py discrete_structure_diagrams.py logic_structure_diagrams.py
+          python -m py_compile app.py math_diagram.py drawing_guidance.py finite_algebra_diagrams.py discrete_structure_diagrams.py logic_structure_diagrams.py
           PYTHONPATH=. python scripts/test_math_diagram.py
+          PYTHONPATH=. python scripts/test_drawing_guidance.py
           PYTHONPATH=. python scripts/test_discrete_structure_diagrams.py
           PYTHONPATH=. python scripts/test_logic_structure_diagrams.py
       - name: Validate drawing workspace integration syntax
         run: |
           node --check static/math-diagram.js
+          node --check static/graph-editor-model.js
+          node --check static/graph-editor.js
           node --check static/drawing-workspace.js
       - name: Test real Graphviz WASM layout and editor coordinates
         run: node scripts/test_math_diagram.cjs
