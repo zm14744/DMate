@@ -155,6 +155,8 @@ async function run(width) {
     assert.equal(generated.pages.length,beforeGeneration.pages.length,
       'Generation does not create another drawing page');
     assert.equal(generated.pages[0].id,pageId,'The existing page identity is preserved');
+    assert.equal(generated.document.graphs[0].id,beforeGeneration.document.graphs[0].id,
+      'The existing graph identity is preserved so undo and redo remain attached to the same graph');
     assert.equal(generated.name,'C5');
     assert.equal(generated.document.graphs[0].vertices.length,5);
     assert.equal(await page.evaluate(()=>window.__drawingCanvasBefore===document.querySelector('.dge-overlay-viewport')),true,
