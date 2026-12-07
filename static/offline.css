@@ -437,3 +437,8 @@ body.offline-workspace[data-appearance-theme] :is(#questionDetail,#mistakeList) 
 body.offline-workspace[data-appearance-theme] :is(#questionDetail,#mistakeList) :is(.wrong-answer-details[open] > .wrong-answer-summary,.wrong-analysis-details[open] > .wrong-analysis-summary) {
     border-bottom:0!important;
 }
+
+/* Persistent, in-flow feedback only for storage startup failures. */
+.offline-storage-status{flex:0 0 auto;box-sizing:border-box;max-width:1160px;width:calc(100% - 48px);margin:12px auto 0;padding:8px 0;color:var(--text-primary);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.offline-storage-status[data-state="error"]{margin:auto;padding:20px 0}
+@media(max-width:1100px){.offline-storage-status{width:calc(100% - 32px);margin-top:6px}}
