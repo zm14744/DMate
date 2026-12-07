@@ -637,7 +637,7 @@ async function checkNodeGestures(browser, width) {
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
     const selectedName = () => page.locator('.kg-mobile-node.selected').getAttribute('aria-label');
-    const nodePoint = () => page.evaluate(() => {
+    const visibleNodePoint = () => page.evaluate(() => {
       const view = document.querySelector('.kg-mobile-viewport').getBoundingClientRect();
       const node = [...document.querySelectorAll('.kg-mobile-node:not(.selected)')].find(candidate => {
         const rect = candidate.getBoundingClientRect();
@@ -645,10 +645,33 @@ async function checkNodeGestures(browser, width) {
         return x > view.left + 8 && x < view.right - 8 && y > view.top + 8 && y < view.bottom - 8
           && candidate.contains(document.elementFromPoint(x, y));
       });
-      if (!node) throw new Error('No visible unselected knowledge node');
+      if (!node) return null;
       const rect = node.getBoundingClientRect();
       return { name: node.getAttribute('aria-label'), x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     });
+    const nodePoint = async () => {
+      await collapseGraphDetails(page);
+      await settleGraph(page);
+      let point = await visibleNodePoint();
+      if (point) return point;
+      // The fitted camera can center the selected node while the remaining
+      // nodes are outside the viewport. Pan the real scrollable canvas to a
+      // different node before testing a genuine mouse/touch hit.
+      const candidates = page.locator('.kg-mobile-node:not(.selected)');
+      assert.ok(await candidates.count() > 0, 'The selected module has other knowledge nodes');
+      for (let i = 0; i < await candidates.count(); i++) {
+        await candidates.nth(i).evaluate(node => {
+          const view=node.closest('.kg-mobile-viewport');
+          const r=node.getBoundingClientRect(),v=view.getBoundingClientRect();
+          view.scrollLeft += r.left+r.width/2-v.left-view.clientWidth/2;
+          view.scrollTop += r.top+r.height/2-v.top-view.clientHeight/2;
+        });
+        await settleGraph(page);
+        point=await visibleNodePoint();
+        if(point)return point;
+      }
+      throw new Error('No reachable unselected knowledge node after panning the graph');
+    };
     const nativeTap = async (point, dx = 0, dy = 0) => {
       const count = await page.evaluate(() => window.graphSelectionCount);
       await touch('touchStart', [{ id: 1, x: point.x, y: point.y }]);

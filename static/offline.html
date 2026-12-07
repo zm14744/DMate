@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="/static/button-themes.css?v=72">
 <link rel="stylesheet" href="/static/offline-knowledge-graph.css?v=56">
 <link rel="stylesheet" href="/static/knowledge-graph-sheet.css?v=8">
-<link rel="stylesheet" href="/static/offline.css?v=82">
+<link rel="stylesheet" href="/static/offline.css?v=83">
 <link rel="stylesheet" href="/static/select-controls.css?v=47">
 <link rel="stylesheet" href="/static/scrollbars.css?v=27">
 <script defer src="/static/control-focus.js?v=1"></script>
@@ -70,7 +70,7 @@ window.MathJax={loader:{paths:{mathjax:'/static/vendor/mathjax-3.2.2/es5'}},tex:
 <script defer src="/static/backup-download.js?v=1"></script>
 <script defer src="/static/offline-entry.js?v=51"></script>
 <script defer src="/static/notebook-sheet.js?v=6"></script>
-<script defer src="/static/offline.js?v=87"></script>
+<script defer src="/static/offline.js?v=88"></script>
 </head>
 <body class="offline-workspace offline-content-hidden">
 <script>document.body.dataset.appearanceTheme=document.documentElement.dataset.appearanceTheme||"dark";</script>
@@ -147,6 +147,8 @@ window.MathJax={loader:{paths:{mathjax:'/static/vendor/mathjax-3.2.2/es5'}},tex:
   <main id="offlineMain" class="center offline-main">
     <button id="offlineDesktopSidebarOpen" class="offline-icon-button" type="button" aria-label="展开学习工具" title="展开学习工具" aria-controls="offlineSidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
     <button id="offlineDesktopPrivacyToggle" class="offline-icon-button offline-privacy-toggle" type="button" data-offline-privacy aria-label="隐藏界面" title="隐藏界面"></button>
+
+    <p id="offlineStorageStatus" class="offline-storage-status" role="status" aria-live="polite" data-i18n-content hidden></p>
 
     <section class="offline-panel" id="mistakesPanel" hidden>
       <div class="offline-toolbar">
