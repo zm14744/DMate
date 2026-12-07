@@ -116,6 +116,12 @@
         "整除／集合关系符号": "Divides / set relation symbol",
         "不等于": "Not equal",
         "恒等／同余": "Identical / congruent",
+
+        "向下取整左括号": "Left floor bracket",
+        "向下取整右括号": "Right floor bracket",
+        "向上取整左括号": "Left ceiling bracket",
+        "向上取整右括号": "Right ceiling bracket",
+        "根号": "Square root sign",
         "不恒等": "Not identical",
         "约等于": "Approximately equal",
         "不约等于": "Not approximately equal",
