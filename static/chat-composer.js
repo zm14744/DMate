@@ -17,22 +17,19 @@
             ["⊆","子集或等于"], ["⊊","真子集"], ["⊂","子集（依教材约定）"], ["⊇","超集或等于"],
             ["⊋","真超集"], ["⊃","超集（依教材约定）"], ["∪","并集"], ["∩","交集"],
             ["∅","空集"], ["∖","集合差"], ["℘","幂集"], ["×","笛卡尔积"],
-            ["∁","补集"], ["⊄","非子集"], ["⊈","非子集或等于"], ["∣","整除／集合关系符号"]
+            ["∁","补集"], ["⊄","非子集"], ["⊈","非子集或等于"]
         ]},
         { id:'relations', label:'关系', items:[
             ["≠","不等于"], ["≡","恒等／同余"], ["≢","不恒等"], ["≈","约等于"],
             ["≉","不约等于"], ["∼","等价／相似关系"], ["≃","相似"], ["≤","小于等于"],
             ["≥","大于等于"], ["≪","远小于"], ["≫","远大于"], ["∝","正比于"],
             ["∥","平行"], ["⊥","垂直"], ["∘","关系复合"], ["≺","先于"],
-            ["≼","不严格先于"], ["∑","求和"], ["∏","连乘"]
+            ["≼","不严格先于"], ["∣","整除"], ["∑","求和"], ["∏","连乘"]
         ]},
         { id:'number', label:'数论', items:[
             ["ℕ","自然数集"], ["ℤ","整数集"], ["ℚ","有理数集"], ["ℝ","实数集"],
             ["ℂ","复数集"], ["∣","整除"], ["∤","不整除"], ["≡","同余"],
             ["∞","无穷大"], ["⌊x⌋","向下取整"], ["⌈x⌉","向上取整"], ["√n","平方根"]
-        ]},
-        { id:'custom', label:'自定义', items:[
-            ["□ⁿ","自定义上标"], ["□ₙ","自定义下标"], ["□̅","上横线"]
         ]},
         { id:'greek', label:'希腊', items:[
             ["α","小写阿尔法"], ["β","小写贝塔"], ["γ","小写伽马"], ["δ","小写德尔塔"],
@@ -43,6 +40,9 @@
             ["χ","小写希"], ["ψ","小写普西"], ["ω","小写欧米伽"], ["Γ","大写伽马"],
             ["Δ","大写德尔塔"], ["Θ","大写西塔"], ["Λ","大写拉姆达"], ["Π","大写派"],
             ["Σ","大写西格马"], ["Φ","大写斐"], ["Ψ","大写普西"], ["Ω","大写欧米伽"]
+        ]},
+        { id:'custom', label:'自定义', items:[
+            ["□ⁿ","自定义上标","上标"], ["□ₙ","自定义下标","下标"], ["□̅","上横线","上横线"]
         ]},
     ];
 
@@ -108,12 +108,14 @@
             if (Array.isArray(item)) {
                 return {
                     value:String(item[0] || ''),
-                    label:String(item[1] || item[0] || '')
+                    label:String(item[1] || item[0] || ''),
+                    display:String(item[2] || item[0] || '')
                 };
             }
             return {
                 value:String(item?.value || ''),
-                label:String(item?.label || item?.value || '')
+                label:String(item?.label || item?.value || ''),
+                display:String(item?.display || item?.value || '')
             };
         }
 
@@ -162,11 +164,19 @@
 
         function translateSymbolKey(key) {
             const label = uiText(key.dataset.symbolLabel);
+            const display = key.dataset.symbolDisplay || key.dataset.symbolValue;
+            const visible = display === key.dataset.symbolValue ? display : uiText(display);
+            const glyph = key.querySelector('span');
+            if (glyph) {
+                glyph.textContent = visible;
+                if (display === key.dataset.symbolValue) glyph.setAttribute('translate', 'no');
+                else glyph.removeAttribute('translate');
+            }
             // Write the canonical label again even while a tooltip owns an
             // empty native title; its observer updates the held hover label.
             key.setAttribute('title', label);
             const separator = root.DMateI18n?.isEnglish?.() ? ': ' : '：';
-            key.setAttribute('aria-label', label + separator + key.dataset.symbolValue);
+            key.setAttribute('aria-label', label + separator + visible);
         }
 
         function refreshLanguage() {
@@ -232,13 +242,14 @@
                 const key = doc.createElement('button');
                 key.type = 'button';
                 key.className = 'dmate-symbol-key';
-                if (item.value.length > 3 || /[A-Za-z]/.test(item.value)) key.classList.add('is-text');
+                if (item.display !== item.value || item.value.length > 3 || /[A-Za-z]/.test(item.value)) key.classList.add('is-text');
                 const glyph = doc.createElement('span');
-                glyph.setAttribute('translate', 'no');
-                glyph.textContent = item.value;
+                glyph.textContent = item.display === item.value ? item.value : uiText(item.display);
+                if (item.display === item.value) glyph.setAttribute('translate', 'no');
                 key.append(glyph);
                 key.dataset.symbolValue = item.value;
                 key.dataset.symbolLabel = item.label;
+                key.dataset.symbolDisplay = item.display;
                 translateSymbolKey(key);
                 grid.appendChild(key);
             }

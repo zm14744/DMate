@@ -15,22 +15,19 @@
             ["⊆","子集或等于"], ["⊊","真子集"], ["⊂","子集（依教材约定）"], ["⊇","超集或等于"],
             ["⊋","真超集"], ["⊃","超集（依教材约定）"], ["∪","并集"], ["∩","交集"],
             ["∅","空集"], ["∖","集合差"], ["℘","幂集"], ["×","笛卡尔积"],
-            ["∁","补集"], ["⊄","非子集"], ["⊈","非子集或等于"], ["∣","整除／集合关系符号"]
+            ["∁","补集"], ["⊄","非子集"], ["⊈","非子集或等于"]
         ]},
         { id:'relations', label:'关系', items:[
             ["≠","不等于"], ["≡","恒等／同余"], ["≢","不恒等"], ["≈","约等于"],
             ["≉","不约等于"], ["∼","等价／相似关系"], ["≃","相似"], ["≤","小于等于"],
             ["≥","大于等于"], ["≪","远小于"], ["≫","远大于"], ["∝","正比于"],
             ["∥","平行"], ["⊥","垂直"], ["∘","关系复合"], ["≺","先于"],
-            ["≼","不严格先于"], ["∑","求和"], ["∏","连乘"]
+            ["≼","不严格先于"], ["∣","整除"], ["∑","求和"], ["∏","连乘"]
         ]},
         { id:'number', label:'数论', items:[
             ["ℕ","自然数集"], ["ℤ","整数集"], ["ℚ","有理数集"], ["ℝ","实数集"],
             ["ℂ","复数集"], ["∣","整除"], ["∤","不整除"], ["≡","同余"],
             ["∞","无穷大"], ["⌊x⌋","向下取整"], ["⌈x⌉","向上取整"], ["√n","平方根"]
-        ]},
-        { id:'custom', label:'自定义', items:[
-            ["□ⁿ","自定义上标"], ["□ₙ","自定义下标"], ["□̅","上横线"]
         ]},
         { id:'greek', label:'希腊', items:[
             ["α","alpha"], ["β","beta"], ["γ","gamma"], ["δ","delta"],
@@ -41,6 +38,9 @@
             ["χ","chi"], ["ψ","psi"], ["ω","omega"], ["Γ","Gamma"],
             ["Δ","Delta"], ["Θ","Theta"], ["Λ","Lambda"], ["Π","Pi"],
             ["Σ","Sigma"], ["Φ","Phi"], ["Ψ","Psi"], ["Ω","Omega"]
+        ]},
+        { id:'custom', label:'自定义', items:[
+            ["□ⁿ","自定义上标","上标"], ["□ₙ","自定义下标","下标"], ["□̅","上横线","上横线"]
         ]},
     ];
 
@@ -106,12 +106,14 @@
             if (Array.isArray(item)) {
                 return {
                     value:String(item[0] || ''),
-                    label:String(item[1] || item[0] || '')
+                    label:String(item[1] || item[0] || ''),
+                    display:String(item[2] || item[0] || '')
                 };
             }
             return {
                 value:String(item?.value || ''),
-                label:String(item?.label || item?.value || '')
+                label:String(item?.label || item?.value || ''),
+                display:String(item?.display || item?.value || '')
             };
         }
 
@@ -199,11 +201,13 @@
                 const key = doc.createElement('button');
                 key.type = 'button';
                 key.className = 'dmate-symbol-key';
-                if (item.value.length > 3 || /[A-Za-z]/.test(item.value)) key.classList.add('is-text');
-                key.textContent = item.value;
+                if (item.display !== item.value || item.value.length > 3 || /[A-Za-z]/.test(item.value)) key.classList.add('is-text');
+                key.textContent = item.display;
                 key.dataset.symbolValue = item.value;
+                key.dataset.symbolLabel = item.label;
+                key.dataset.symbolDisplay = item.display;
                 key.title = item.label;
-                key.setAttribute('aria-label', item.label + '：' + item.value);
+                key.setAttribute('aria-label', item.label + '：' + item.display);
                 grid.appendChild(key);
             }
         }

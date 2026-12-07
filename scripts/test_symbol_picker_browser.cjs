@@ -33,7 +33,7 @@ const symbols=[
  ['∪','并集','Union'],['∩','交集','Intersection'],['∅','空集','Empty set'],
  ['∖','集合差','Set difference'],['℘','幂集','Power Set'],['×','笛卡尔积','Cartesian Product'],
  ['∁','补集','Complement'],['⊄','非子集','Not a subset'],
- ['⊈','非子集或等于','Not a subset or equal'],['∣','整除／集合关系符号','Divides / set relation symbol']
+ ['⊈','非子集或等于','Not a subset or equal']
  ]},
  {id:'relations',zh:'关系',en:'Relations',items:[
  ['≠','不等于','Not equal'],['≡','恒等／同余','Identical / congruent'],
@@ -42,16 +42,13 @@ const symbols=[
  ['≃','相似','Similar'],['≤','小于等于','Less than or equal'],['≥','大于等于','Greater than or equal'],
  ['≪','远小于','Much less than'],['≫','远大于','Much greater than'],
  ['∝','正比于','Proportional to'],['∥','平行','Parallel'],['⊥','垂直','Perpendicular'],
- ['∘','关系复合','Relation composition'],['≺','先于','Precedes'],['≼','不严格先于','Precedes or equals'],['∑','求和','Summation'],['∏','连乘','Product']
+ ['∘','关系复合','Relation composition'],['≺','先于','Precedes'],['≼','不严格先于','Precedes or equals'],['∣','整除','Divides'],['∑','求和','Summation'],['∏','连乘','Product']
  ]},
  {id:'number',zh:'数论',en:'Number Theory',items:[
  ['ℕ','自然数集','Natural numbers'],['ℤ','整数集','Integers'],['ℚ','有理数集','Rational numbers'],
  ['ℝ','实数集','Real numbers'],['ℂ','复数集','Complex numbers'],['∣','整除','Divides'],
  ['∤','不整除','Does not divide'],['≡','同余','Congruent'],['∞','无穷大','Infinity'],
  ['⌊x⌋','向下取整','Floor'],['⌈x⌉','向上取整','Ceiling'],['√n','平方根','Square root']
- ]},
- {id:'custom',zh:'自定义',en:'Custom',items:[
- ['□ⁿ','自定义上标','Custom superscript'],['□ₙ','自定义下标','Custom subscript'],['□̅','上横线','Overline']
  ]},
  {id:'greek',zh:'希腊',en:'Greek',items:[
  ['α','小写阿尔法','Lowercase alpha'],['β','小写贝塔','Lowercase beta'],
@@ -71,6 +68,9 @@ const symbols=[
  ['Σ','大写西格马','Uppercase Sigma'],['Φ','大写斐','Uppercase Phi'],
  ['Ψ','大写普西','Uppercase Psi'],['Ω','大写欧米伽','Uppercase Omega']
  ]}
+ {id:'custom',zh:'自定义',en:'Custom',items:[
+ ['□ⁿ','自定义上标','Custom superscript','上标','Superscript'],['□ₙ','自定义下标','Custom subscript','下标','Subscript'],['□̅','上横线','Overline','上横线','Overline']
+ ]},
 ];
 assert.equal(symbols.reduce((n,group)=>n+group.items.length,0),104);
 const base=[
@@ -288,13 +288,16 @@ async function verifyTranslations(browser,engine,size){
      text:key.textContent,value:key.dataset.symbolValue,title:key.getAttribute('title'),
      aria:key.getAttribute('aria-label'),protectedGlyph:key.querySelector('span')?.getAttribute('translate')
     })));
-    const expected=group.items.map(([value,zh,en])=>({
-     text:value,value,title:english?en:zh,aria:(english?en+': ':zh+'：')+value,protectedGlyph:'no'
-    }));
+    const expected=group.items.map(([value,zh,en,displayZh,displayEn])=>{
+     const display=english?(displayEn||value):(displayZh||value);
+     return {text:display,value,title:english?en:zh,aria:(english?en+': ':zh+'：')+display,
+      protectedGlyph:display===value?'no':null};
+    });
     assert.deepEqual(actual,expected,label+'/'+language+'/'+group.id+': incomplete/incorrect symbol names or values');
     for(let index=0;index<group.items.length;index++){
-     const [value,zh,en]=group.items[index],key=keyAt(index),name=english?en:zh;
-     assert.equal(await page.locator('.dmate-symbol-grid').getByRole('button',{name:(english?name+': ':name+'：')+value,exact:true}).count(),1);
+     const [value,zh,en,displayZh,displayEn]=group.items[index],key=keyAt(index),name=english?en:zh;
+     const display=english?(displayEn||value):(displayZh||value);
+     assert.equal(await page.locator('.dmate-symbol-grid').getByRole('button',{name:(english?name+': ':name+'：')+display,exact:true}).count(),1);
      await showTooltip(key,name);
      await page.evaluate(()=>{
       const input=document.getElementById('text');input.value='Before αΓ_² after';
