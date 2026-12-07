@@ -36,7 +36,7 @@ const symbols=[
  ['⊅','非超集','Not a superset'],['⊉','既非超集也不等于','Neither a superset nor equal']
  ]},
  {id:'relations',zh:'关系',en:'Relations',items:[
- ['≠','不等于','Not equal'],['≡','恒等','Identical to'],
+ ['≠','不等于','Not equal'],['≡','恒等／同余','Identical / congruent'],
  ['≢','不恒等','Not identical'],['≈','约等于','Approximately equal'],
  ['≉','不约等于','Not approximately equal'],['∼','等价关系','Equivalence relation'],
  ['≃','渐近等于','Asymptotically equal to'],['≤','小于等于','Less than or equal'],
@@ -44,16 +44,17 @@ const symbols=[
  ['≫','远大于','Much greater than'],['∝','正比于','Proportional to'],
  ['∥','平行','Parallel'],['⟂','垂直','Perpendicular'],
  ['∘','关系复合','Relation composition'],['≺','先于','Precedes'],
- ['≼','先于或等于','Precedes or equal'],['∣','整除','Divides'],
+ ['≼','先于或等于','Precedes or equal'],
  ['∑','求和','Summation'],['∏','连乘','Product']
  ]},
  {id:'number',zh:'数论',en:'Number Theory',items:[
  ['ℕ','自然数集','Natural numbers'],['ℤ','整数集','Integers'],
  ['ℚ','有理数集','Rational numbers'],['ℝ','实数集','Real numbers'],
  ['ℂ','复数集','Complex numbers'],['∣','整除','Divides'],
- ['∤','不整除','Does not divide'],['≡','同余','Congruent'],
- ['∞','无穷大','Infinity'],['⌊x⌋','向下取整','Floor'],
- ['⌈x⌉','向上取整','Ceiling'],['√n','平方根','Square root']
+ ['∤','不整除','Does not divide'],
+ ['∞','无穷大','Infinity'],['⌊','向下取整左括号','Left floor bracket'],
+ ['⌋','向下取整右括号','Right floor bracket'],['⌈','向上取整左括号','Left ceiling bracket'],
+ ['⌉','向上取整右括号','Right ceiling bracket'],['√','根号','Square root sign']
  ]},
  {id:'greek',zh:'希腊',en:'Greek',items:[
  ['α','小写阿尔法','Lowercase alpha'],['β','小写贝塔','Lowercase beta'],
@@ -80,13 +81,11 @@ const symbols=[
  ['Τ','大写陶','Uppercase Tau'],['Υ','大写宇普西龙','Uppercase Upsilon'],
  ['Φ','大写斐','Uppercase Phi'],['Χ','大写希','Uppercase Chi'],
  ['Ψ','大写普西','Uppercase Psi'],['Ω','大写欧米伽','Uppercase Omega'],
- ['ϵ','变体艾普西龙','Variant epsilon'],['ϑ','变体西塔','Variant theta'],
- ['ϕ','变体斐','Variant phi'],['ϖ','变体派','Variant pi'],
- ['ϱ','变体柔','Variant rho'],['ϰ','变体卡帕','Variant kappa']
+
  ]},
  {id:'custom',zh:'自定义',en:'Custom',items:[]},
 ];
-assert.equal(symbols.reduce((n,group)=>n+group.items.length,0),124);
+assert.equal(symbols.reduce((n,group)=>n+group.items.length,0),118);
 const base=[
 'html,body{width:100%;height:100%;margin:0;overflow:hidden}',
 'body[data-appearance-theme="dark"]{--text-primary:#ececec;--text-secondary:#c7c7c7;--text-muted:#9a9a9a;--text-strong:#f4f4f4;--surface-1:#171717;--surface-2:#242424;--surface-3:#313131;--border-strong:#3a3a3a;--accent:#3b82f6;--accent-bg:#26394c;background:#101010;color:#ececec}',
@@ -338,7 +337,7 @@ async function verifyTranslations(browser,engine,size){
    }
    assert.equal(await page.locator('#protected-math').textContent(),'等价 集合 ∣ α Γ 上标 2',label+': language pass rewrote content');
   }
-  assert.equal(insertions,248);
+  assert.equal(insertions,236);
   await tab('custom').click();
   const customCards=page.locator('.dmate-symbol-custom-card');
   assert.equal(await customCards.count(),3,label+': custom editor must contain three independent controls');
@@ -391,7 +390,7 @@ async function verifyTranslations(browser,engine,size){
   await insertCustom('Before αΓ after',7,9,'superscript',{detail:'n+1'},'αΓⁿ⁺¹','Before αΓⁿ⁺¹ after');
   await insertCustom('',0,0,'overline',{content:'AB'},'A̅B̅','A̅B̅');
   assert.deepEqual(errors,[],label+': JavaScript page errors');
-  console.log('PASS '+label+' all 124 standardized symbols and three custom math editors in both languages, insertion, hover names and language switching');
+  console.log('PASS '+label+' all 118 standardized symbols and three custom math editors in both languages, insertion, hover names and language switching');
  } finally {await context.close();}
 }
 (async()=>{
