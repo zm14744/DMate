@@ -125,10 +125,10 @@ async function run(width) {
     const answer1='因为每个顶点都恰好连接另外两个顶点。';
     guide.enqueue({ok:true,answer:answer1});
     await send(page,question1);
+    await lastAnswer(page,answer1);
     const firstPayload=guide.requests.at(-1);
     assert.deepEqual(firstPayload.history,[],'A new conversation starts with no previous messages');
     assert.deepEqual(firstPayload.document,initial.document,'Guidance receives the active canvas snapshot');
-    await lastAnswer(page,answer1);
     assert.equal(await page.locator('.ddw-ai-transcript > .msg.user > .msg-bubble').count(),1,
       'User messages use the main chat bubble structure');
 
@@ -136,11 +136,11 @@ async function run(width) {
     const answer2='删掉一条边后，两个端点的度数各减少一。';
     guide.enqueue({ok:true,answer:answer2});
     await send(page,question2);
+    await lastAnswer(page,answer2);
     const secondPayload=guide.requests.at(-1);
     assert.deepEqual(secondPayload.history,[
       {role:'user',content:question1},{role:'assistant',content:answer1}
     ],'Follow-up guidance receives the preceding user and assistant turns');
-    await lastAnswer(page,answer2);
     assert.deepEqual((await drawingState(page)).document,initial.document,
       'Guidance answers do not alter the canvas');
 
@@ -149,6 +149,7 @@ async function run(width) {
     const c5=graph('C5',['0','1','2','3','4'],[[0,1],[1,2],[2,3],[3,4],[4,0]]);
     generate.enqueue(c5);
     await send(page,'生成五阶环图 C5');
+    await lastAnswer(page,'已在当前画板生成「C5」。你可以继续告诉我需要调整的内容。');
     const generationPayload=generate.requests.at(-1);
     assert.deepEqual(generationPayload.history,[
       {role:'user',content:question1},{role:'assistant',content:answer1},
@@ -156,7 +157,6 @@ async function run(width) {
     ],'Generation shares the same continuous conversation context');
     assert.deepEqual(generationPayload.current_document,beforeGeneration.document,
       'Generation receives the current canvas, not a new blank page');
-    await lastAnswer(page,'已在当前画板生成「C5」。你可以继续告诉我需要调整的内容。');
     const generated=await drawingState(page);
     assert.equal(generated.pages.length,beforeGeneration.pages.length,
       'Generation does not create another drawing page');
@@ -171,12 +171,12 @@ async function run(width) {
     const expanded=graph('C5 + F',['0','1','2','3','4','F'],[[0,1],[1,2],[2,3],[3,4],[4,5]]);
     generate.enqueue(expanded);
     await send(page,'再添加一个节点F');
+    await lastAnswer(page,'已在当前画板生成「C5 + F」。你可以继续告诉我需要调整的内容。');
     const followupPayload=generate.requests.at(-1);
     assert.deepEqual(followupPayload.current_document,generated.document,
       'A generation follow-up receives the latest in-place drawing');
     assert.equal(followupPayload.history.at(-1).content,
       '已在当前画板生成「C5」。你可以继续告诉我需要调整的内容。');
-    await lastAnswer(page,'已在当前画板生成「C5 + F」。你可以继续告诉我需要调整的内容。');
     const expandedState=await drawingState(page);
     assert.equal(expandedState.pages.length,1);
     assert.equal(expandedState.pages[0].id,pageId);
@@ -194,9 +194,9 @@ async function run(width) {
     const independent='请解释一下图的顶点是什么。';
     guide.enqueue({ok:true,answer:'顶点是图中的基本对象。'});
     await send(page,independent);
+    await lastAnswer(page,'顶点是图中的基本对象。');
     assert.deepEqual(guide.requests.at(-1).history,[],
       'A new conversation does not inherit another conversation history');
-    await lastAnswer(page,'顶点是图中的基本对象。');
 
     const menu=page.locator('.ddw-ai-conversation-menu');
     await menu.locator(':scope > summary').click();
