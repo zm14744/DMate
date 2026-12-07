@@ -622,6 +622,15 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key.is-text {
     word-break:normal !important;
     text-align:center !important;
 }
+/* Symbol glyphs use the exact computed typography of the message input. */
+body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:not(.is-text) {
+    font-family:var(--dm-symbol-font-family,inherit) !important;
+    font-size:var(--dm-symbol-font-size,16px) !important;
+    font-weight:var(--dm-symbol-font-weight,400) !important;
+    font-style:var(--dm-symbol-font-style,normal) !important;
+    line-height:var(--dm-symbol-line-height,24px) !important;
+    letter-spacing:var(--dm-symbol-letter-spacing,normal) !important;
+}
 /* Use the same neutral hover feedback as ordinary buttons. */
 body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:hover {
     border-color:var(--dm-control-hover-border,var(--border-strong)) !important;
