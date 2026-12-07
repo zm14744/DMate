@@ -144,6 +144,18 @@
         panel.append(header, tabs, grid);
         doc.body.append(panel);
 
+        function syncSymbolKeyTypography() {
+            const inputStyle = win.getComputedStyle(input);
+            panel.style.setProperty('--dm-symbol-font-family', inputStyle.fontFamily);
+            panel.style.setProperty('--dm-symbol-font-size', inputStyle.fontSize);
+            panel.style.setProperty('--dm-symbol-font-weight', inputStyle.fontWeight);
+            panel.style.setProperty('--dm-symbol-font-style', inputStyle.fontStyle);
+            panel.style.setProperty('--dm-symbol-line-height', inputStyle.lineHeight);
+            panel.style.setProperty('--dm-symbol-letter-spacing', inputStyle.letterSpacing);
+        }
+
+        syncSymbolKeyTypography();
+
         let activeGroup = 'logic';
         let opened = false;
         let customTarget = null;
@@ -372,6 +384,7 @@
 
 
         function renderGroup() {
+            syncSymbolKeyTypography();
             tabs.replaceChildren();
             grid.replaceChildren();
             // Use the actual active conversation fill, so selected symbol tabs
