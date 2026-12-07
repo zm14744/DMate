@@ -221,26 +221,25 @@ async function drawingReference(page) {
   const workspace = dialog.locator('.dmate-drawing-workspace');
   await workspace.waitFor();
   assert.equal(await workspace.getByRole('button', { name: '上传', exact: true }).count(), 1, 'Online upload remains available');
-  await workspace.getByRole('button', { name: 'AI指导', exact: true }).click();
-  await workspace.locator('.ddw-ai-requirement').waitFor();
-  assert.equal(await workspace.locator('[data-drawing-guide]').count(), 1,
-    'The online guidance panel contains its explicit send button');
-  assert.equal(await workspace.locator('.ddw-side-actions>[data-drawing-ai-generation]').count(), 1,
-    'Online mathematical generation has its own panel entry');
-  assert.equal(await workspace.locator('[data-math-diagram-generate]').count(), 0,
-    'Guidance does not expose the separate generation send button');
-  await workspace.getByRole('button', { name: 'AI指导', exact: true }).click();
-  await workspace.locator('.ddw-side-actions>[data-drawing-ai-generation]').click();
-  await workspace.locator('.ddw-side-panel:not([hidden]) [data-math-diagram-generate]').waitFor();
-  assert.equal(await workspace.locator('.ddw-side-panel:not([hidden])').getAttribute('aria-label'), 'AI生成');
-  assert.equal(await workspace.locator('[data-drawing-guide]').count(), 0,
-    'Generation uses its own explicit send button');
-  await workspace.locator('.ddw-side-actions>[data-drawing-ai-generation]').click();
+  await workspace.getByRole('button', { name: 'AI指导/生图', exact: true }).click();
+  const aiPanel=workspace.locator('.ddw-side-panel:not([hidden])');
+  await aiPanel.waitFor();
+  assert.equal(await aiPanel.getAttribute('aria-label'), 'AI指导/生图',
+    'Guidance and diagram generation share one AI panel');
+  assert.equal(await aiPanel.locator('.ddw-ai-transcript').count(), 1,
+    'The unified AI panel provides a continuous conversation transcript');
+  assert.equal(await aiPanel.locator('.ddw-ai-composer').count(), 1,
+    'The unified AI panel provides one shared message composer');
+  assert.equal(await aiPanel.locator('[data-drawing-ai-send]').count(), 1,
+    'Guidance and generation share one send action');
+  assert.equal(await aiPanel.locator('[data-drawing-guide],[data-math-diagram-generate]').count(), 0,
+    'The unified chat does not expose the retired separate send actions');
+  await workspace.getByRole('button', { name: 'AI指导/生图', exact: true }).click();
   // Remove the intentionally unavailable controls from this reference
-  // page, after proving the real online UI provides both capabilities.
+  // page, after proving the real online UI provides the unified chat.
   await workspace.evaluate(node => {
     node.querySelector('.ddw-upload-button').remove();
-    node.querySelectorAll('.ddw-side-actions>[data-drawing-ai-guidance],.ddw-side-actions>[data-drawing-ai-generation]')
+    node.querySelectorAll('.ddw-side-actions>[data-drawing-ai-assistant]')
       .forEach(button => button.remove());
   });
   await workspace.getByRole('button', { name: '新建空白页', exact: true }).click();
