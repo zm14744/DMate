@@ -135,15 +135,6 @@ async function verify(browser,engine,size){
   });
   await page.evaluate(()=>window.DMateChatComposer.mount({input:document.getElementById('text'),onSend:()=>{}}));
   const unfocused=await geometry();
-  const typography=await page.evaluate(()=>{
-    const input=getComputedStyle(document.querySelector('#text'));
-    const key=getComputedStyle(document.querySelector('.dmate-symbol-key:not(.is-text)'));
-    return {input:{family:input.fontFamily,size:input.fontSize,weight:input.fontWeight,
-      style:input.fontStyle,lineHeight:input.lineHeight,letterSpacing:input.letterSpacing},
-     key:{family:key.fontFamily,size:key.fontSize,weight:key.fontWeight,
-      style:key.fontStyle,lineHeight:key.lineHeight,letterSpacing:key.letterSpacing}};
-  });
-  assert.deepEqual(typography.key,typography.input,engine+'/'+size.name+': symbol glyph typography must match the input');
   await page.locator('#text').focus();
   const focused=await geometry();
   assert.deepEqual(focused.input,unfocused.input,engine+'/'+size.name+': focus moved or resized the capsule');
@@ -165,6 +156,16 @@ async function verify(browser,engine,size){
     input.value='AB';input.focus();input.setSelectionRange(1,1);
   });
   await page.locator('.dmate-symbol-keyboard').click();
+  const typography=await page.evaluate(()=>{
+    const input=getComputedStyle(document.querySelector('#text'));
+    const key=getComputedStyle(document.querySelector('.dmate-symbol-key:not(.is-text)'));
+    return {input:{family:input.fontFamily,size:input.fontSize,weight:input.fontWeight,
+      style:input.fontStyle,lineHeight:input.lineHeight,letterSpacing:input.letterSpacing},
+     key:{family:key.fontFamily,size:key.fontSize,weight:key.fontWeight,
+      style:key.fontStyle,lineHeight:key.lineHeight,letterSpacing:key.letterSpacing}};
+  });
+  assert.deepEqual(typography.key,typography.input,engine+'/'+size.name+': symbol glyph typography must match the input');
+
   const box=await page.evaluate(()=>{
     const p=document.querySelector('.dmate-symbol-panel');
     const i=document.querySelector('.input').getBoundingClientRect();
