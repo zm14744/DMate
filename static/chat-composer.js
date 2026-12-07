@@ -41,62 +41,34 @@
             ["Δ","大写德尔塔"], ["Θ","大写西塔"], ["Λ","大写拉姆达"], ["Π","大写派"],
             ["Σ","大写西格马"], ["Φ","大写斐"], ["Ψ","大写普西"], ["Ω","大写欧米伽"]
         ]},
-        { id:'custom', label:'自定义', items:[
-            ["□ⁿ","自定义上标","上标"], ["□ₙ","自定义下标","下标"], ["□̅","上横线","上横线"]
-        ]},
+        { id:'custom', label:'自定义', items:[] },
     ];
 
-    // Insert LaTeX templates into the existing plain-text composer.
-    function customSymbolEdit(source, start, end, key) {
-        if (!['□ⁿ', '□ₙ', '□̅'].includes(key)) return null;
-        const overline = key === '□̅';
-        const operator = key === '□ⁿ' ? '^' : '_';
-        const selected = source.slice(start, end);
-        let prefix = '', suffix = '', base = selected;
-        let open = null, lastClosed = null;
-        for (let i = 0; i < start;) {
-            if (source[i] === '\\') { i += 2; continue; }
-            if (source[i] !== '$') { i++; continue; }
-            const delimiter = source[i + 1] === '$' ? '$$' : '$';
-            if (!open) open = { index:i, delimiter };
-            else if (open.delimiter === delimiter) {
-                lastClosed = { ...open, end:i + delimiter.length };
-                open = null;
-            }
-            i += delimiter.length;
-        }
-        const whole = selected.match(/^(\$\$|\$)([\s\S]+)\1$/);
-        if (!open && whole) {
-            prefix = suffix = whole[1];
-            base = whole[2];
-        } else if (!open && !selected && lastClosed?.end === start) {
-            start = lastClosed.index;
-            prefix = suffix = lastClosed.delimiter;
-            base = source.slice(start + prefix.length, end - suffix.length);
-        } else if (open) {
-            if (!selected && !overline && start > open.index + open.delimiter.length
-                && /\S/.test(source[start - 1])) {
-                return { start, end, value:operator + '{}', caret:start + 2 };
-            }
-            if (!selected && overline) {
-                const tail = source.slice(open.index + open.delimiter.length, start);
-                const atom = tail.match(/(?:\\[A-Za-z]+|[A-Za-z0-9\u0370-\u03ff]+)$/u);
-                if (atom) { base = atom[0]; start -= base.length; }
-            }
-        } else {
-            prefix = suffix = '$';
-            if (!selected) {
-                const atom = source.slice(0, start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u);
-                if (atom) { base = atom[0]; start -= base.length; }
-            }
-        }
-        if (overline) {
-            const value = prefix + '\\overline{' + base + '}' + suffix;
-            return { start, end, value, caret:base ? start + value.length : start + prefix.length + '\\overline{'.length };
-        }
-        const atom = /^(?:[\p{L}\p{N}]|\\[A-Za-z]+)$/u.test(base) ? base : '{' + base + '}';
-        const value = prefix + atom + operator + '{}' + suffix;
-        return { start, end, value, caret:base ? start + prefix.length + atom.length + 2 : start + prefix.length + 1 };
+
+    const SUPERSCRIPT_MAP = Object.freeze({
+        '0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹',
+        '+':'⁺','-':'⁻','−':'⁻','=':'⁼','(':'⁽',')':'⁾',
+        'a':'ᵃ','b':'ᵇ','c':'ᶜ','d':'ᵈ','e':'ᵉ','f':'ᶠ','g':'ᵍ','h':'ʰ','i':'ⁱ','j':'ʲ',
+        'k':'ᵏ','l':'ˡ','m':'ᵐ','n':'ⁿ','o':'ᵒ','p':'ᵖ','r':'ʳ','s':'ˢ','t':'ᵗ','u':'ᵘ',
+        'v':'ᵛ','w':'ʷ','x':'ˣ','y':'ʸ','z':'ᶻ',
+        'A':'ᴬ','B':'ᴮ','D':'ᴰ','E':'ᴱ','G':'ᴳ','H':'ᴴ','I':'ᴵ','J':'ᴶ','K':'ᴷ','L':'ᴸ',
+        'M':'ᴹ','N':'ᴺ','O':'ᴼ','P':'ᴾ','R':'ᴿ','T':'ᵀ','U':'ᵁ','V':'ⱽ','W':'ᵂ',
+        'β':'ᵝ','γ':'ᵞ','δ':'ᵟ','θ':'ᶿ','φ':'ᵠ','χ':'ᵡ'
+    });
+    const SUBSCRIPT_MAP = Object.freeze({
+        '0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉',
+        '+':'₊','-':'₋','−':'₋','=':'₌','(':'₍',')':'₎',
+        'a':'ₐ','e':'ₑ','h':'ₕ','i':'ᵢ','j':'ⱼ','k':'ₖ','l':'ₗ','m':'ₘ','n':'ₙ','o':'ₒ',
+        'p':'ₚ','r':'ᵣ','s':'ₛ','t':'ₜ','u':'ᵤ','v':'ᵥ','x':'ₓ',
+        'β':'ᵦ','γ':'ᵧ','ρ':'ᵨ','φ':'ᵩ','χ':'ᵪ'
+    });
+    function toScriptText(value, map) {
+        return Array.from(String(value)).map(character => map[character] || character).join('');
+    }
+    function toOverlineText(value) {
+        return Array.from(String(value)).map(character =>
+            /\s/u.test(character) ? character : character + '\u0305'
+        ).join('');
     }
 
     function mountSymbolKeyboard(input, win) {
@@ -161,6 +133,8 @@
 
         let activeGroup = 'logic';
         let opened = false;
+        let customTarget = null;
+        let customValues = { superscript:{base:'',detail:''}, subscript:{base:'',detail:''}, overline:{content:''} };
 
         function translateSymbolKey(key) {
             const label = uiText(key.dataset.symbolLabel);
@@ -185,16 +159,17 @@
             panel.setAttribute('aria-label', uiText('数学符号键盘'));
             heading.textContent = uiText('数学符号');
             tabs.setAttribute('aria-label', uiText('符号分类'));
-            grid.setAttribute('aria-label', uiText('可插入的数学符号'));
+            grid.setAttribute('aria-label', uiText(activeGroup === 'custom' ? '自定义数学格式' : '可插入的数学符号'));
             for (const tab of tabs.children) {
                 const group = SYMBOL_GROUPS.find(item => item.id === tab.dataset.symbolCategory);
                 if (group) tab.textContent = uiText(group.label);
             }
             for (const key of grid.querySelectorAll('[data-symbol-value]')) translateSymbolKey(key);
+            for (const node of grid.querySelectorAll('[data-i18n-text]')) node.textContent = uiText(node.dataset.i18nText);
+            for (const field of grid.querySelectorAll('[data-i18n-placeholder]')) field.placeholder = uiText(field.dataset.i18nPlaceholder);
+            for (const field of grid.querySelectorAll('[data-i18n-aria]')) field.setAttribute('aria-label', uiText(field.dataset.i18nAria));
             const empty = grid.querySelector('.dmate-symbol-empty');
             if (empty) empty.textContent = uiText('该分类暂无符号。');
-            // Translate in place: category, focus, scrolling, draft and caret
-            // all stay owned by the existing controls.
             requestPanelPosition();
         }
 
@@ -202,6 +177,186 @@
             try { element?.focus({ preventScroll:true }); }
             catch (_error) { element?.focus?.(); }
         }
+
+        function captureCustomTarget() {
+            const source = input.value || '';
+            const start = Number.isInteger(input.selectionStart) ? input.selectionStart : source.length;
+            const end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
+            const selected = source.slice(start, end);
+            if (selected) return { source, start, end, base:selected };
+            const atom = source.slice(0, start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u);
+            const base = atom?.[0] || '';
+            return { source, start:start - base.length, end, base };
+        }
+
+        function prepareCustomTarget() {
+            const next = captureCustomTarget();
+            const changed = !customTarget || customTarget.source !== next.source
+                || customTarget.start !== next.start || customTarget.end !== next.end;
+            if (!changed) return;
+            customTarget = next;
+            customValues = {
+                superscript:{ base:next.base, detail:'' },
+                subscript:{ base:next.base, detail:'' },
+                overline:{ content:next.base }
+            };
+        }
+
+        function createCustomField(parent, fieldKey, labelKey, placeholderKey, value) {
+            const wrapper = doc.createElement('label');
+            wrapper.className = 'dmate-symbol-custom-field';
+            const caption = doc.createElement('span');
+            caption.dataset.i18nText = labelKey;
+            caption.textContent = uiText(labelKey);
+            const field = doc.createElement('input');
+            field.type = 'text';
+            field.autocomplete = 'off';
+            field.autocapitalize = 'off';
+            field.spellcheck = false;
+            field.value = value || '';
+            field.placeholder = uiText(placeholderKey);
+            field.dataset.customField = fieldKey;
+            field.dataset.i18nPlaceholder = placeholderKey;
+            field.dataset.i18nAria = labelKey;
+            field.setAttribute('aria-label', uiText(labelKey));
+            wrapper.append(caption, field);
+            parent.append(wrapper);
+        }
+
+        function updateCustomCard(card) {
+            if (!card) return;
+            const kind = card.dataset.customKind;
+            const base = card.querySelector('[data-custom-field="base"]')?.value || '';
+            const detail = kind === 'overline'
+                ? card.querySelector('[data-custom-field="content"]')?.value || ''
+                : card.querySelector('[data-custom-field="detail"]')?.value || '';
+            const button = card.querySelector('[data-custom-insert]');
+            if (button) button.disabled = kind === 'overline'
+                ? !detail.trim()
+                : !base.trim() || !detail.trim();
+        }
+
+        function createCustomCard(kind, titleKey, preview, fields) {
+            const card = doc.createElement('section');
+            card.className = 'dmate-symbol-custom-card';
+            card.dataset.customKind = kind;
+            const head = doc.createElement('div');
+            head.className = 'dmate-symbol-custom-head';
+            const title = doc.createElement('span');
+            title.className = 'dmate-symbol-custom-title';
+            title.dataset.i18nText = titleKey;
+            title.textContent = uiText(titleKey);
+            const sample = doc.createElement('span');
+            sample.className = 'dmate-symbol-custom-preview';
+            sample.textContent = preview;
+            head.append(title, sample);
+
+            const fieldRow = doc.createElement('div');
+            fieldRow.className = 'dmate-symbol-custom-fields';
+            if (fields.length === 1) fieldRow.classList.add('is-single');
+            for (const field of fields) {
+                createCustomField(fieldRow, field.key, field.label, field.placeholder,
+                    customValues[kind][field.key]);
+            }
+
+            const button = doc.createElement('button');
+            button.type = 'button';
+            button.className = 'dmate-symbol-custom-insert';
+            button.dataset.customInsert = kind;
+            button.dataset.i18nText = '插入';
+            button.dataset.i18nAria = '插入';
+            button.textContent = uiText('插入');
+            button.setAttribute('aria-label', uiText('插入'));
+            fieldRow.append(button);
+            card.append(head, fieldRow);
+            grid.append(card);
+            updateCustomCard(card);
+        }
+
+        function renderCustomGroup() {
+            prepareCustomTarget();
+            grid.setAttribute('aria-label', uiText('自定义数学格式'));
+            createCustomCard('superscript', '上标', 'xⁿ', [
+                { key:'base', label:'底数', placeholder:'输入底数' },
+                { key:'detail', label:'上标内容', placeholder:'输入上标内容' }
+            ]);
+            createCustomCard('subscript', '下标', 'xₙ', [
+                { key:'base', label:'底数', placeholder:'输入底数' },
+                { key:'detail', label:'下标内容', placeholder:'输入下标内容' }
+            ]);
+            createCustomCard('overline', '上横线', 'A̅', [
+                { key:'content', label:'横线内容', placeholder:'输入需要添加横线的内容' }
+            ]);
+        }
+
+        function onCustomInput(event) {
+            const field = event.target.closest?.('[data-custom-field]');
+            if (!field || !grid.contains(field)) return;
+            const card = field.closest('[data-custom-kind]');
+            if (!card) return;
+            const kind = card.dataset.customKind;
+            customValues[kind][field.dataset.customField] = field.value;
+            updateCustomCard(card);
+        }
+
+        function insertCustomFormat(kind) {
+            if (input.disabled || input.readOnly) return;
+            const card = grid.querySelector('[data-custom-kind="' + kind + '"]');
+            if (!card) return;
+            const base = kind === 'overline'
+                ? card.querySelector('[data-custom-field="content"]')?.value || ''
+                : card.querySelector('[data-custom-field="base"]')?.value || '';
+            const detail = card.querySelector('[data-custom-field="detail"]')?.value || '';
+            if (kind === 'overline' ? !base.trim() : (!base.trim() || !detail.trim())) return;
+
+            const inserted = kind === 'superscript'
+                ? base + toScriptText(detail, SUPERSCRIPT_MAP)
+                : kind === 'subscript'
+                    ? base + toScriptText(detail, SUBSCRIPT_MAP)
+                    : toOverlineText(base);
+            const target = customTarget && customTarget.source === input.value
+                ? customTarget : captureCustomTarget();
+            const start = target.start;
+            const end = target.end;
+
+            if (typeof input.setRangeText === 'function') {
+                input.setRangeText(inserted, start, end, 'end');
+            } else {
+                input.value = input.value.slice(0, start) + inserted + input.value.slice(end);
+            }
+            focusSafely(input);
+            const caret = start + inserted.length;
+            try { input.setSelectionRange(caret, caret); } catch (_error) {}
+
+            let inputEvent;
+            try {
+                inputEvent = new win.InputEvent('input', {
+                    bubbles:true,
+                    inputType:'insertText',
+                    data:inserted
+                });
+            } catch (_error) {
+                inputEvent = new win.Event('input', { bubbles:true });
+            }
+            input.dispatchEvent(inputEvent);
+
+            customTarget = { source:input.value, start, end:start + inserted.length, base:inserted };
+            customValues = {
+                superscript:{ base:inserted, detail:'' },
+                subscript:{ base:inserted, detail:'' },
+                overline:{ content:inserted }
+            };
+            for (const [cardKind, values] of Object.entries(customValues)) {
+                const currentCard = grid.querySelector('[data-custom-kind="' + cardKind + '"]');
+                if (!currentCard) continue;
+                for (const [fieldKey, value] of Object.entries(values)) {
+                    const field = currentCard.querySelector('[data-custom-field="' + fieldKey + '"]');
+                    if (field) field.value = value;
+                }
+                updateCustomCard(currentCard);
+            }
+        }
+
 
         function renderGroup() {
             tabs.replaceChildren();
@@ -229,6 +384,9 @@
             }
 
             const selected = SYMBOL_GROUPS.find(group => group.id === activeGroup) || SYMBOL_GROUPS[0];
+            grid.classList.toggle('is-custom', selected.id === 'custom');
+            if (selected.id === 'custom') { renderCustomGroup(); return; }
+            grid.setAttribute('aria-label', uiText('可插入的数学符号'));
             const items = selected.items.map(normalizeItem).filter(item => item.value);
             if (!items.length) {
                 const empty = doc.createElement('div');
@@ -318,6 +476,7 @@
             opened = Boolean(next);
             panel.hidden = !opened;
             toggle.setAttribute('aria-expanded', String(opened));
+            if (!opened) customTarget = null;
             if (opened) {
                 renderGroup();
                 positionSymbolPanel();
@@ -332,9 +491,6 @@
             if (input.disabled || input.readOnly || !value) return;
             let start = Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length;
             let end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
-            const edit = customSymbolEdit(input.value, start, end, value);
-            if (edit) ({ start, end, value } = edit);
-
             if (typeof input.setRangeText === 'function') {
                 input.setRangeText(value, start, end, 'end');
             } else {
@@ -342,7 +498,7 @@
             }
 
             focusSafely(input);
-            const caret = edit?.caret ?? start + value.length;
+            const caret = start + value.length;
             try { input.setSelectionRange(caret, caret); } catch (_error) {}
 
             let inputEvent;
@@ -367,6 +523,11 @@
                 focusSafely(tabs.querySelector('[data-symbol-category="' + activeGroup + '"]'));
                 return;
             }
+            const customAction = event.target.closest?.('[data-custom-insert]');
+            if (customAction && panel.contains(customAction)) {
+                insertCustomFormat(customAction.dataset.customInsert || '');
+                return;
+            }
             const key = event.target.closest?.('[data-symbol-value]');
             if (key && panel.contains(key)) {
                 insertSymbol(key.dataset.symbolValue || '');
@@ -386,12 +547,23 @@
             setOpen(false, true);
         }
 
+        function onPanelKeydown(event) {
+            if (event.key === 'Enter' && event.target.matches?.('.dmate-symbol-custom-field input')) {
+                event.preventDefault();
+                const button = event.target.closest('[data-custom-kind]')?.querySelector('[data-custom-insert]');
+                if (button && !button.disabled) button.click();
+                return;
+            }
+            onEscape(event);
+        }
+
         function onToggleClick() { setOpen(!opened, opened); }
 
         toggle.addEventListener('click', onToggleClick);
         toggle.addEventListener('keydown', onEscape);
         panel.addEventListener('click', onPanelClick);
-        panel.addEventListener('keydown', onEscape);
+        panel.addEventListener('input', onCustomInput);
+        panel.addEventListener('keydown', onPanelKeydown);
         input.addEventListener('keydown', onEscape);
         doc.addEventListener('pointerdown', onOutsidePointer);
         win.addEventListener('resize', requestPanelPosition);
@@ -410,7 +582,8 @@
                 toggle.removeEventListener('click', onToggleClick);
                 toggle.removeEventListener('keydown', onEscape);
                 panel.removeEventListener('click', onPanelClick);
-                panel.removeEventListener('keydown', onEscape);
+                panel.removeEventListener('input', onCustomInput);
+                panel.removeEventListener('keydown', onPanelKeydown);
                 input.removeEventListener('keydown', onEscape);
                 doc.removeEventListener('pointerdown', onOutsidePointer);
                 win.removeEventListener('resize', requestPanelPosition);
