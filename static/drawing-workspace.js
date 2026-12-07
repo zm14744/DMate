@@ -49,21 +49,29 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const exportHeader=host.closest('.graph-editor-dialog')?.querySelector(':scope > .graph-editor-dialog-head')||top;
   let requirement='',nameFollowsGraph=false,aiTask='',aiRequest=null,aiDeletePending=null,applyingAiDocument=false;
   const active=()=>pages.find(p=>p.id===activeId);
-  function normalizeConversationPage(page){
+  const normalizedConversationPages=new WeakSet(),recoveredPendingPages=new WeakSet();
+  function normalizeConversationPage(page,recoverPending=false){
    if(!page||typeof page!=='object')return page;
-   const rows=Array.isArray(page.aiConversations)?page.aiConversations:[];
-   const seen=new Set();
-   page.aiConversations=rows.filter(row=>row&&typeof row.id==='string'&&row.id&&!seen.has(row.id)&&Array.isArray(row.messages)&&(seen.add(row.id),true)).map(row=>({
-    id:row.id,name:String(row.name||'新对话').slice(0,48),createdAt:Number(row.createdAt)||Date.now(),updatedAt:Number(row.updatedAt)||Number(row.createdAt)||Date.now(),
-    messages:row.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').map(message=>{
-     const item={id:typeof message.id==='string'&&message.id?message.id:id(),role:message.role,content:message.content,
+   if(!normalizedConversationPages.has(page)){
+    const rows=Array.isArray(page.aiConversations)?page.aiConversations:[];
+    const seen=new Set();
+    page.aiConversations=rows.filter(row=>row&&typeof row.id==='string'&&row.id&&!seen.has(row.id)&&Array.isArray(row.messages)&&(seen.add(row.id),true)).map(row=>({
+     id:row.id,name:String(row.name||'新对话').slice(0,48),createdAt:Number(row.createdAt)||Date.now(),updatedAt:Number(row.updatedAt)||Number(row.createdAt)||Date.now(),
+     messages:row.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').map(message=>({
+      id:typeof message.id==='string'&&message.id?message.id:id(),role:message.role,content:message.content,
       createdAt:Number(message.createdAt)||Date.now(),kind:typeof message.kind==='string'?message.kind:'text',
-      status:typeof message.status==='string'?message.status:'complete'};
-     if(item.status==='pending'){item.status='cancelled';item.kind='cancelled';item.content=uiText('上次对话未完成，此前的消息已保留。','The previous turn did not finish. Earlier messages have been retained.');}
-     return item;
-    })
-   }));
-   if(!page.aiConversations.some(row=>row.id===page.activeAiConversationId))page.activeAiConversationId=page.aiConversations.at(-1)?.id||'';
+      status:typeof message.status==='string'?message.status:'complete'
+     }))
+    }));
+    if(!page.aiConversations.some(row=>row.id===page.activeAiConversationId))page.activeAiConversationId=page.aiConversations.at(-1)?.id||'';
+    normalizedConversationPages.add(page);
+   }
+   if(recoverPending&&!recoveredPendingPages.has(page)){
+    for(const conversation of page.aiConversations)for(const message of conversation.messages){
+     if(message.status==='pending'){message.status='cancelled';message.kind='cancelled';message.content=uiText('上次对话未完成，此前的消息已保留。','The previous turn did not finish. Earlier messages have been retained.');}
+    }
+    recoveredPendingPages.add(page);
+   }
    return page;
   }
   function activeConversation(page=active()){
@@ -83,7 +91,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   function conversationHistory(messages){
    const result=[];let total=0;
    for(const message of (Array.isArray(messages)?messages:[]).slice(-40).reverse()){
-    if(!message||!['user','assistant'].includes(message.role)||typeof message.content!=='string'||!message.content.trim()||message.status==='pending')continue;
+    if(!message||!['user','assistant'].includes(message.role)||typeof message.content!=='string'||!message.content.trim()||message.status==='pending'||message.status==='cancelled')continue;
     const content=message.content.slice(0,6000);
     if(total+content.length>50000)break;
     result.push({role:message.role,content});total+=content.length;
@@ -122,7 +130,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     if(conversation){conversation.updatedAt=Date.now();if(!destroyed)persist();}
    }
   }
-  function invalidateAnswer(){if(aiAbort)abortAiRequest();syncChrome();}
+  function invalidateAnswer(){if(aiAbort){abortAiRequest();if(panelMode==='ai'&&!destroyed)renderPanel();}syncChrome();}
   function editorPanel(key){return editorHost.querySelector('.dge-float-panel[data-panel-key="'+key+'"]');}
   function closeEditorPanels(){for(const item of editorHost.querySelectorAll('.dge-floating-actions > details[open]'))item.querySelector(':scope > summary')?.click();}
   function closeTools(){toolsExpanded=false;const palette=editorHost.querySelector('.dge-tool-palette');if(palette)palette.open=false;}
@@ -319,7 +327,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   function mountPage(){
    const version=++editorVersion,current=()=>!destroyed&&version===editorVersion;
    editor?.destroy();editor=null;const p=active(),documentValue=p?.document||emptyDocument();
-   if(p)normalizeConversationPage(p);
+   if(p)normalizeConversationPage(p,true);
    name.value=p?.name||'';nameFollowsGraph=false;requirement=p?.requirement||'';
    const initial=p?blank(p.name):emptyDocument();
    if(p&&(!p.viewState||typeof p.viewState!=='object'||Array.isArray(p.viewState)))p.viewState={};
@@ -413,24 +421,24 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
       const row=el('div','msg user'),bubble=el('div','msg-bubble'),content=el('div','msg-content',message.content);
       content.style.whiteSpace='pre-wrap';bubble.append(content);row.append(bubble);transcript.append(row);
      }else{
-      const row=el('div','ddw-ai-message'+(message.status==='error'?' is-error':'')+(message.status==='pending'?' is-pending':''));
+      const row=el('div','msg ai ddw-ai-message'+(message.status==='error'?' is-error':'')+(message.status==='pending'?' is-pending':''));
       const target=el('div','ddw-ai-message-body');row.append(target);transcript.append(row);
       const isCurrent=()=>!destroyed&&row.isConnected&&panelMode==='ai'&&activeId===page.id&&activeConversation(page)?.id===conversation.id;
       if(root.DMateAIAnswer?.render){
        try{Promise.resolve(root.DMateAIAnswer.render(target,message.content,{typography:'chat',isCurrent})).catch(()=>{if(isCurrent())target.textContent=message.content;});}
        catch(_){target.textContent=message.content;}
-      }else{target.classList.add('msg','ai');target.textContent=message.content;}
+      }else target.textContent=message.content;
      }
     });
    }
    const composer=el('div','ddw-ai-composer input-wrap'),inputBox=el('div','input ddw-ai-input-box'),field=el('div','manual-question-composer');
    const input=el('textarea','ddw-ai-input');input.rows=1;input.maxLength=2000;input.placeholder=uiText('输入问题，或描述要生成的图形…','Ask a question or describe a diagram…');
    input.setAttribute('aria-label',uiText('AI指导/生图输入框','AI guidance and diagram input'));input.setAttribute('enterkeyhint','send');
-   input.addEventListener('input',()=>{input.style.height='38px';input.style.height=Math.min(162,Math.max(38,input.scrollHeight))+'px';syncChrome();});
-   const send=button('',()=>{const value=input.value;input.value='';input.style.height='38px';return sendAiMessage(value);},'ddw-guide-button ddw-ai-send');
+   input.addEventListener('input',()=>{input.style.height='38px';input.style.height=Math.min(162,Math.max(38,input.scrollHeight))+'px';inputBox.classList.toggle('composer-expanded',input.scrollHeight>38);syncChrome();});
+   const send=button('',()=>{const value=input.value;input.value='';input.style.height='38px';inputBox.classList.remove('composer-expanded');return sendAiMessage(value);},'ddw-guide-button ddw-ai-send');
    send.dataset.drawingAiSend='true';send.setAttribute('aria-label',uiText('发送','Send'));send.title=uiText('发送','Send');send.append(sendIcon());
    input.addEventListener('keydown',event=>{
-    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!send.disabled){const value=input.value;input.value='';input.style.height='38px';void sendAiMessage(value);}}
+    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!send.disabled){const value=input.value;input.value='';input.style.height='38px';inputBox.classList.remove('composer-expanded');void sendAiMessage(value);}}
    });
    field.append(input);inputBox.append(field,send);composer.append(inputBox);panel.append(header,transcript,composer);
    transcript.scrollTop=transcript.scrollHeight;
@@ -440,7 +448,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   async function requestRemoveConversation(conversationId,trigger){
    const page=active(),conversation=page?.aiConversations?.find(row=>row.id===conversationId);
    if(!page||!conversation||deletePending||aiDeletePending||destroyed)return;
-   if(aiRequest?.conversationId===conversationId)abortAiRequest();
+   if(aiRequest?.conversationId===conversationId){abortAiRequest();renderPanel();}
    const op={pageId:activeId,page,conversation,snapshot:fingerprint(conversation),trigger};aiDeletePending=op;
    const settings={title:'删除这个对话？',body:'删除后，这段对话记录将不可恢复。',confirmText:'删除对话',confirmTone:'danger'};
    try{
@@ -496,15 +504,19 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const page=active();if(!page)throw new Error('当前画板已关闭，未应用生成结果。');
    collect();
    const title=caption(pageName||normalized.graphs[0].name||uiText('数学图','Math diagram'));
-   page.document=clone(normalized);page.requirement=String(requestText||'').slice(0,2000);page.updatedAt=Date.now();
-   if(!page.name||/^绘图\s*\d+$/.test(page.name)||page.name==='我的图形')page.name=title;
-   name.value=page.name;nameFollowsGraph=false;requirement=page.requirement;
-   if(editor?.model?.replaceDocument){
+   if(editor?.replaceDocument){
     applyingAiDocument=true;
     try{editor.replaceDocument(normalized);}
     finally{applyingAiDocument=false;}
-   }else mountPage();
-   page.document=clone(currentDocument());persist();syncChrome();
+   }else{
+    page.document=clone(normalized);
+    mountPage();
+   }
+   page.document=clone(currentDocument());
+   page.requirement=String(requestText||'').slice(0,2000);page.updatedAt=Date.now();
+   if(!page.name||/^绘图\s*\d+$/.test(page.name)||page.name==='我的图形')page.name=title;
+   name.value=page.name;nameFollowsGraph=false;requirement=page.requirement;
+   persist();syncChrome();
    return page.id;
   }
   async function sendAiMessage(value){

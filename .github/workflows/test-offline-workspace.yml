@@ -22,6 +22,7 @@ on:
       - 'discrete_structure_diagrams.py'
       - 'logic_structure_diagrams.py'
       - 'math_diagram.py'
+      - 'drawing_guidance.py'
       - 'knowledge_graph.json'
       - 'offline-content/**'
       - 'templates/index.html'
@@ -120,6 +121,8 @@ on:
       - 'scripts/knowledge-graph-touch-fixtures.cjs'
       - 'scripts/test_overlay_zoom_browser.cjs'
       - 'scripts/test_math_diagram_browser.cjs'
+      - 'scripts/test_drawing_ai_chat_browser.cjs'
+      - 'scripts/test_drawing_guidance.py'
       - '.github/workflows/test-offline-workspace.yml'
   pull_request:
     paths:
@@ -136,6 +139,7 @@ on:
       - 'discrete_structure_diagrams.py'
       - 'logic_structure_diagrams.py'
       - 'math_diagram.py'
+      - 'drawing_guidance.py'
       - 'knowledge_graph.json'
       - 'offline-content/**'
       - 'templates/index.html'
@@ -234,6 +238,8 @@ on:
       - 'scripts/knowledge-graph-touch-fixtures.cjs'
       - 'scripts/test_overlay_zoom_browser.cjs'
       - 'scripts/test_math_diagram_browser.cjs'
+      - 'scripts/test_drawing_ai_chat_browser.cjs'
+      - 'scripts/test_drawing_guidance.py'
       - '.github/workflows/test-offline-workspace.yml'
   workflow_dispatch:
 
@@ -549,6 +555,7 @@ jobs:
           node scripts/test_responsive_graph_views_browser.cjs
           node scripts/test_overlay_zoom_browser.cjs
           node scripts/test_math_diagram_browser.cjs
+          node scripts/test_drawing_ai_chat_browser.cjs
       - name: Preserve browser screenshots
         if: always()
         uses: actions/upload-artifact@v4
