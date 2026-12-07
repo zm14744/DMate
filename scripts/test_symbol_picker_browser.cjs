@@ -70,7 +70,7 @@ const symbols=[
  ]},
  {id:'custom',zh:'自定义',en:'Custom',items:[]},
 ];
-assert.equal(symbols.reduce((n,group)=>n+group.items.length,0),101);
+assert.equal(symbols.reduce((n,group)=>n+group.items.length,0),124);
 const base=[
 'html,body{width:100%;height:100%;margin:0;overflow:hidden}',
 'body[data-appearance-theme="dark"]{--text-primary:#ececec;--text-secondary:#c7c7c7;--text-muted:#9a9a9a;--text-strong:#f4f4f4;--surface-1:#171717;--surface-2:#242424;--surface-3:#313131;--border-strong:#3a3a3a;--accent:#3b82f6;--accent-bg:#26394c;background:#101010;color:#ececec}',
@@ -322,7 +322,7 @@ async function verifyTranslations(browser,engine,size){
    }
    assert.equal(await page.locator('#protected-math').textContent(),'等价 集合 ∣ α Γ 上标 2',label+': language pass rewrote content');
   }
-  assert.equal(insertions,202);
+  assert.equal(insertions,248);
   await tab('custom').click();
   const customCards=page.locator('.dmate-symbol-custom-card');
   assert.equal(await customCards.count(),3,label+': custom editor must contain three independent controls');
@@ -375,7 +375,7 @@ async function verifyTranslations(browser,engine,size){
   await insertCustom('Before αΓ after',7,9,'superscript',{detail:'n+1'},'αΓⁿ⁺¹','Before αΓⁿ⁺¹ after');
   await insertCustom('',0,0,'overline',{content:'AB'},'A̅B̅','A̅B̅');
   assert.deepEqual(errors,[],label+': JavaScript page errors');
-  console.log('PASS '+label+' all 101 symbols and three custom math editors in both languages, insertion, hover names and language switching');
+  console.log('PASS '+label+' all 124 standardized symbols and three custom math editors in both languages, insertion, hover names and language switching');
  } finally {await context.close();}
 }
 (async()=>{
