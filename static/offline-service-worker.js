@@ -1,6 +1,6 @@
 "use strict";
-const CACHE_NAME = "dmate-offline-shell-v168";
-const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v167";
+const CACHE_NAME = "dmate-offline-shell-v169";
+const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v168";
 const CACHE_READY = "/__dmate_offline_ready__/"+CACHE_NAME;
 const PRECACHE = [
   "/static/appearance-bootstrap.js?v=6",
@@ -25,7 +25,7 @@ const PRECACHE = [
   "/static/button-themes.css?v=72",
   "/static/offline-knowledge-graph.css?v=56",
   "/static/knowledge-graph-sheet.css?v=8",
-  "/static/offline.css?v=82",
+  "/static/offline.css?v=83",
   "/static/search-controls.css?v=30",
   "/static/search-controls.js?v=29",
   "/static/select-controls.css?v=46",
@@ -69,7 +69,7 @@ const PRECACHE = [
   "/static/backup-download.js?v=1",
   "/static/offline-entry.js?v=51",
   "/static/notebook-sheet.js?v=6",
-  "/static/offline.js?v=87",
+  "/static/offline.js?v=88",
   "/static/offline-content/concepts.zh-CN.json?v=34",
   "/static/offline-content/questions.zh-CN.json?v=34",
   "/static/offline-content/knowledge_graph.json?v=28",
