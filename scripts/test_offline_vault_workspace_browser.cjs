@@ -253,10 +253,16 @@ async function migrationFailure(browser,native=false) {
     assert.deepEqual(legacy,[original],'Encryption/key failure preserves the exact old source for retry');
     const storage=await page.evaluate(()=>[...Object.values(localStorage),...Object.values(sessionStorage)]);
     assert.equal(storage.some(value=>value.includes('KEEP-PRIVATE-MIGRATION-SOURCE-89')),false,'Failure does not fall back to plaintext WebStorage');
-    assert.ok((await page.locator('#offlineToast').textContent()).trim(),'Storage initialization failures have visible feedback');
+    const status=page.locator('#offlineStorageStatus');
+    await status.waitFor({state:'attached'});
+    await page.waitForFunction(()=>{const node=document.getElementById('offlineStorageStatus');return node&&!node.hidden&&node.textContent.trim();});
+    assert.equal(await status.getAttribute('data-state'),native?'error':'warning');
+    if (!native) assert.equal(await status.isVisible(),true,'Recoverable migration failures remain visibly documented without a toast');
+    assert.match(await status.textContent(),/保留|retained/i,'Storage failures explain that the original data is retained');
     if(!native) {
       await page.evaluate(()=>sessionStorage.removeItem('__offlineVaultFault'));
       await page.reload({waitUntil:'networkidle'});await ready(page);
+      assert.equal(await page.locator('#offlineStorageStatus').isVisible(),false,'Successful retry clears the startup warning');
       assert.equal((await records(page,'notes'))[0].content,original.content,'Retry encrypts and restores the retained source');
       assert.deepEqual((await inspectPersistence(page,[original.content,original.title])).findings,[],
         'After verified migration, plaintext source is removed and only ciphertext remains');
@@ -305,10 +311,10 @@ async function handoffOverflow(browser) {
       return {token,gallery};
     });
     await page.reload({waitUntil:'networkidle'});
-    await page.waitForFunction(()=>Boolean(document.getElementById('offlineToast').textContent.trim()));
+    await page.waitForFunction(()=>Boolean(document.getElementById('offlineStorageStatus').textContent.trim()));
     await ready(page);
     assert.equal(await page.locator('html').getAttribute('data-offline-ready'),'true','A legacy handoff that exceeds the gallery limit does not disable the existing device workspace');
-    assert.match(await page.locator('#offlineToast').textContent(),/迁移|保留|retained|migration/i,'An over-limit legacy handoff has visible retained-source feedback');
+    assert.match(await page.locator('#offlineStorageStatus').textContent(),/迁移|保留|retained|migration/i,'An over-limit legacy handoff has visible retained-source feedback');
     assert.equal(await page.evaluate(()=>DMateOfflineHandoff.pendingToken()),staged.token,'Overflow never acknowledges or discards the source handoff');
     const original=(await row(page,'drawings','gallery')).gallery;
     assert.deepEqual(JSON.parse(original),staged.gallery,'All fifty existing drawings remain byte-for-byte logically intact');
