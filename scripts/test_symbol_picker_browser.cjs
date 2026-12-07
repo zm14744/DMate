@@ -363,7 +363,8 @@ async function verifyTranslations(browser,engine,size){
    const result=await page.locator('#text').evaluate(input=>({
     value:input.value,start:input.selectionStart,end:input.selectionEnd,event:window.lastSymbolInput
    }));
-   const caret=start+inserted.length;
+   const preceding=start===end?(draft.slice(0,start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u)?.[0]||''):'';
+   const caret=start-preceding.length+inserted.length;
    assert.deepEqual(result,{value:expected,start:caret,end:caret,
     event:{data:inserted,inputType:'insertText'}},label+': custom '+kind+' insertion');
   }
