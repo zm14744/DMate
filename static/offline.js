@@ -53,6 +53,22 @@
   function toast() {
     // Transient toast notices are intentionally disabled throughout DMate.
   }
+  // Storage failures are not transient notifications: users need to know
+  // that their original data remains intact and whether they can retry.
+  function showStorageStartupStatus(message, fatal = false) {
+    const status = $("offlineStorageStatus");
+    if (!status) return;
+    status.textContent = String(message || "");
+    status.dataset.state = fatal ? "error" : "warning";
+    status.hidden = !message;
+    if (fatal) {
+      // Leave navigation disabled and all unfinished content hidden, but
+      // make the error text accessible rather than leaving it inside inert.
+      const main = $("offlineMain");
+      main.querySelectorAll(".offline-panel").forEach(panel => { panel.hidden = true; });
+      main.inert = false;
+    }
+  }
   function storageError(error) {
     const messages = {
       CONFLICT:["记录已在另一页面修改，当前编辑仍保留，请重新打开后重试", "This record changed in another page; your draft is retained. Reopen it and retry"],
@@ -1525,9 +1541,9 @@
       for (const button of startupControls) button.disabled = false;
       setNetworkStatus();
       if (legacyWarning || state.storage.migrationWarnings?.length)
-        toast(tr("部分旧资料暂未迁移，源数据仍保留；当前本地资料可继续使用", "Some legacy data could not be migrated; its source is retained and local data remains available"));
+        showStorageStartupStatus(tr("部分旧资料暂未迁移，源数据仍保留；当前本地资料可继续使用。刷新后可重试。", "Some legacy data could not be migrated; its source is retained and local data remains available. Reload to retry."));
     } catch (error) {
-      toast(storageError(error));
+      showStorageStartupStatus(storageError(error), true);
     } finally {
       // Reveal the selected page only after its saved view has been restored.
       // Failed initialization still leaves the return-online control reachable.
