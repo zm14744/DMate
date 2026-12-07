@@ -67,7 +67,7 @@ const symbols=[
  ['Λ','大写拉姆达','Uppercase Lambda'],['Π','大写派','Uppercase Pi'],
  ['Σ','大写西格马','Uppercase Sigma'],['Φ','大写斐','Uppercase Phi'],
  ['Ψ','大写普西','Uppercase Psi'],['Ω','大写欧米伽','Uppercase Omega']
- ]}
+ ]},
  {id:'custom',zh:'自定义',en:'Custom',items:[
  ['□ⁿ','自定义上标','Custom superscript','上标','Superscript'],['□ₙ','自定义下标','Custom subscript','下标','Subscript'],['□̅','上横线','Overline','上横线','Overline']
  ]},
