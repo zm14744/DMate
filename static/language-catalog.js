@@ -64,6 +64,7 @@
         "大写纽": "Uppercase Nu",
         "大写克西": "Uppercase Xi",
         "大写欧米克戎": "Uppercase Omicron",
+        "大写希": "Uppercase Chi",
         "大写柔": "Uppercase Rho",
         "大写陶": "Uppercase Tau",
         "大写宇普西龙": "Uppercase Upsilon",
