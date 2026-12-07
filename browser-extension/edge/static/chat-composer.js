@@ -22,21 +22,15 @@
             ["≉","不约等于"], ["∼","等价／相似关系"], ["≃","相似"], ["≤","小于等于"],
             ["≥","大于等于"], ["≪","远小于"], ["≫","远大于"], ["∝","正比于"],
             ["∥","平行"], ["⊥","垂直"], ["∘","关系复合"], ["≺","先于"],
-            ["≼","不严格先于"]
+            ["≼","不严格先于"], ["∑","求和"], ["∏","连乘"]
         ]},
         { id:'number', label:'数论', items:[
             ["ℕ","自然数集"], ["ℤ","整数集"], ["ℚ","有理数集"], ["ℝ","实数集"],
             ["ℂ","复数集"], ["∣","整除"], ["∤","不整除"], ["≡","同余"],
             ["∞","无穷大"], ["⌊x⌋","向下取整"], ["⌈x⌉","向上取整"], ["√n","平方根"]
         ]},
-        { id:'count', label:'计数', items:[
-            ["⁰","上标 0"], ["¹","上标 1"], ["²","上标 2"], ["³","上标 3"],
-            ["⁴","上标 4"], ["⁵","上标 5"], ["⁶","上标 6"], ["⁷","上标 7"],
-            ["⁸","上标 8"], ["⁹","上标 9"], ["₀","下标 0"], ["₁","下标 1"],
-            ["₂","下标 2"], ["₃","下标 3"], ["₄","下标 4"], ["₅","下标 5"],
-            ["₆","下标 6"], ["₇","下标 7"], ["₈","下标 8"], ["₉","下标 9"],
-            ["∑","求和"], ["∏","连乘"], ["ⁿ","上标 n"], ["ₙ","下标 n"],
-            ["…","省略号"]
+        { id:'custom', label:'自定义', items:[
+            ["□ⁿ","自定义上标"], ["□ₙ","自定义下标"], ["□̅","上横线"]
         ]},
         { id:'greek', label:'希腊', items:[
             ["α","alpha"], ["β","beta"], ["γ","gamma"], ["δ","delta"],
@@ -49,6 +43,59 @@
             ["Σ","Sigma"], ["Φ","Phi"], ["Ψ","Psi"], ["Ω","Omega"]
         ]},
     ];
+
+    // Insert LaTeX templates into the existing plain-text composer.
+    function customSymbolEdit(source, start, end, key) {
+        if (!['□ⁿ', '□ₙ', '□̅'].includes(key)) return null;
+        const overline = key === '□̅';
+        const operator = key === '□ⁿ' ? '^' : '_';
+        const selected = source.slice(start, end);
+        let prefix = '', suffix = '', base = selected;
+        let open = null, lastClosed = null;
+        for (let i = 0; i < start;) {
+            if (source[i] === '\\') { i += 2; continue; }
+            if (source[i] !== '$') { i++; continue; }
+            const delimiter = source[i + 1] === '$' ? '$$' : '$';
+            if (!open) open = { index:i, delimiter };
+            else if (open.delimiter === delimiter) {
+                lastClosed = { ...open, end:i + delimiter.length };
+                open = null;
+            }
+            i += delimiter.length;
+        }
+        const whole = selected.match(/^(\$\$|\$)([\s\S]+)\1$/);
+        if (!open && whole) {
+            prefix = suffix = whole[1];
+            base = whole[2];
+        } else if (!open && !selected && lastClosed?.end === start) {
+            start = lastClosed.index;
+            prefix = suffix = lastClosed.delimiter;
+            base = source.slice(start + prefix.length, end - suffix.length);
+        } else if (open) {
+            if (!selected && !overline && start > open.index + open.delimiter.length
+                && /\S/.test(source[start - 1])) {
+                return { start, end, value:operator + '{}', caret:start + 2 };
+            }
+            if (!selected && overline) {
+                const tail = source.slice(open.index + open.delimiter.length, start);
+                const atom = tail.match(/(?:\\[A-Za-z]+|[A-Za-z0-9\u0370-\u03ff]+)$/u);
+                if (atom) { base = atom[0]; start -= base.length; }
+            }
+        } else {
+            prefix = suffix = '$';
+            if (!selected) {
+                const atom = source.slice(0, start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u);
+                if (atom) { base = atom[0]; start -= base.length; }
+            }
+        }
+        if (overline) {
+            const value = prefix + '\\overline{' + base + '}' + suffix;
+            return { start, end, value, caret:base ? start + value.length : start + prefix.length + '\\overline{'.length };
+        }
+        const atom = /^(?:[\p{L}\p{N}]|\\[A-Za-z]+)$/u.test(base) ? base : '{' + base + '}';
+        const value = prefix + atom + operator + '{}' + suffix;
+        return { start, end, value, caret:base ? start + prefix.length + atom.length + 2 : start + prefix.length + 1 };
+    }
 
     function mountSymbolKeyboard(input, win) {
         const doc = input.ownerDocument;
@@ -236,8 +283,10 @@
 
         function insertSymbol(value) {
             if (input.disabled || input.readOnly || !value) return;
-            const start = Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length;
-            const end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
+            let start = Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length;
+            let end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
+            const edit = customSymbolEdit(input.value, start, end, value);
+            if (edit) ({ start, end, value } = edit);
 
             if (typeof input.setRangeText === 'function') {
                 input.setRangeText(value, start, end, 'end');
@@ -246,7 +295,7 @@
             }
 
             focusSafely(input);
-            const caret = start + value.length;
+            const caret = edit?.caret ?? start + value.length;
             try { input.setSelectionRange(caret, caret); } catch (_error) {}
 
             let inputEvent;

@@ -42,7 +42,7 @@ const symbols=[
  ['≃','相似','Similar'],['≤','小于等于','Less than or equal'],['≥','大于等于','Greater than or equal'],
  ['≪','远小于','Much less than'],['≫','远大于','Much greater than'],
  ['∝','正比于','Proportional to'],['∥','平行','Parallel'],['⊥','垂直','Perpendicular'],
- ['∘','关系复合','Relation composition'],['≺','先于','Precedes'],['≼','不严格先于','Precedes or equals']
+ ['∘','关系复合','Relation composition'],['≺','先于','Precedes'],['≼','不严格先于','Precedes or equals'],['∑','求和','Summation'],['∏','连乘','Product']
  ]},
  {id:'number',zh:'数论',en:'Number Theory',items:[
  ['ℕ','自然数集','Natural numbers'],['ℤ','整数集','Integers'],['ℚ','有理数集','Rational numbers'],
@@ -50,11 +50,8 @@ const symbols=[
  ['∤','不整除','Does not divide'],['≡','同余','Congruent'],['∞','无穷大','Infinity'],
  ['⌊x⌋','向下取整','Floor'],['⌈x⌉','向上取整','Ceiling'],['√n','平方根','Square root']
  ]},
- {id:'count',zh:'计数',en:'Counting',items:[
- ...Array.from('⁰¹²³⁴⁵⁶⁷⁸⁹',(value,i)=>[value,'上标 '+i,'Superscript '+i]),
- ...Array.from('₀₁₂₃₄₅₆₇₈₉',(value,i)=>[value,'下标 '+i,'Subscript '+i]),
- ['∑','求和','Summation'],['∏','连乘','Product'],['ⁿ','上标 n','Superscript n'],
- ['ₙ','下标 n','Subscript n'],['…','省略号','Ellipsis']
+ {id:'custom',zh:'自定义',en:'Custom',items:[
+ ['□ⁿ','自定义上标','Custom superscript'],['□ₙ','自定义下标','Custom subscript'],['□̅','上横线','Overline']
  ]},
  {id:'greek',zh:'希腊',en:'Greek',items:[
  ['α','小写阿尔法','Lowercase alpha'],['β','小写贝塔','Lowercase beta'],
@@ -75,7 +72,7 @@ const symbols=[
  ['Ψ','大写普西','Uppercase Psi'],['Ω','大写欧米伽','Uppercase Omega']
  ]}
 ];
-assert.equal(symbols.reduce((n,group)=>n+group.items.length,0),124);
+assert.equal(symbols.reduce((n,group)=>n+group.items.length,0),104);
 const base=[
 'html,body{width:100%;height:100%;margin:0;overflow:hidden}',
 'body[data-appearance-theme="dark"]{--text-primary:#ececec;--text-secondary:#c7c7c7;--text-muted:#9a9a9a;--text-strong:#f4f4f4;--surface-1:#171717;--surface-2:#242424;--surface-3:#313131;--border-strong:#3a3a3a;--accent:#3b82f6;--accent-bg:#26394c;background:#101010;color:#ececec}',
@@ -307,17 +304,34 @@ async function verifyTranslations(browser,engine,size){
      const inserted=await page.locator('#text').evaluate(input=>({
       value:input.value,start:input.selectionStart,end:input.selectionEnd,event:window.lastSymbolInput
      }));
-     assert.deepEqual(inserted,{value:'Before '+value+'_² after',start:7+value.length,end:7+value.length,
-      event:{data:value,inputType:'insertText'}},label+'/'+language+'/'+group.id+': altered inserted Unicode '+value);
+     if(group.id==='custom'){
+      const replacement=value==='□ⁿ'?'$'+'{αΓ}^{}$':value==='□ₙ'?'$'+'{αΓ}_{}$':'$\\overline{αΓ}$';
+      const caret=value==='□̅'?7+replacement.length:7+replacement.length-2;
+      assert.deepEqual(inserted,{value:'Before '+replacement+'_² after',start:caret,end:caret,
+       event:{data:replacement,inputType:'insertText'}},label+': custom structure '+value);
+     }else{
+      assert.deepEqual(inserted,{value:'Before '+value+'_² after',start:7+value.length,end:7+value.length,
+       event:{data:value,inputType:'insertText'}},label+'/'+language+'/'+group.id+': altered inserted Unicode '+value);
+     }
      assert.equal(await panel.getAttribute('hidden'),null,label+': inserting a symbol closed the panel');
      insertions++;
     }
    }
    assert.equal(await page.locator('#protected-math').textContent(),'等价 集合 ∣ α Γ 上标 2',label+': language pass rewrote content');
   }
-  assert.equal(insertions,248);
+  assert.equal(insertions,208);
+  await tab('custom').click();
+  const cases=[["A",1,1,"□ⁿ","$A^{}$",4],["C",1,1,"□ₙ","$C_{}$",4],["A∪B",0,3,"□̅","$\\overline{A∪B}$",16],["",0,0,"□̅","$\\overline{}$",11],["$A$",3,3,"□ⁿ","$A^{}$",4],["$A$",2,2,"□ₙ","$A_{}$",4],["",0,0,"□ⁿ","${}^{}$",2],["设A",2,2,"□ⁿ","设$A^{}$",5],["Before αΓ_² after",7,9,"□ⁿ","Before ${αΓ}^{}$_² after",14]];
+  for(const [draft,start,end,glyph,expected,caret] of cases){
+   await page.locator('#text').evaluate((input,args)=>{
+    input.value=args[0];input.setSelectionRange(args[1],args[2]);
+   },[draft,start,end]);
+   await page.locator('.dmate-symbol-key').filter({hasText:glyph}).click();
+   const result=await page.locator('#text').evaluate(input=>[input.value,input.selectionStart,input.selectionEnd]);
+   assert.deepEqual(result,[expected,caret,caret],label+': custom template caret');
+  }
   assert.deepEqual(errors,[],label+': JavaScript page errors');
-  console.log('PASS '+label+' all 124 symbols in both languages, hover names, insertion, open-panel language switching');
+  console.log('PASS '+label+' all 104 symbols and templates in both languages, hover names, insertion, open-panel language switching');
  } finally {await context.close();}
 }
 (async()=>{
