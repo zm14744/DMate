@@ -102,20 +102,20 @@ body[data-appearance-theme] > .dmate-symbol-panel :is(.dmate-symbol-tab,.dmate-s
 }
 
 /* The ordinary message field and queued images reuse the same icon actions. */
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input,
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input,
 body[data-appearance-theme] .msg.user > .msg-bubble {
     border:1px solid var(--dmate-composer-border) !important;
     border-radius:var(--dmate-composer-radius) !important;
     box-shadow:var(--dmate-composer-shadow,none) !important;
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input {
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input {
     display:flex !important; align-items:flex-end !important; gap:8px !important;
     box-sizing:border-box !important; width:min(100%,1440px) !important; min-width:0 !important;
     min-height:52px !important; height:auto !important; max-height:none !important;
     margin:0 auto !important; padding:6px 10px !important;
     background:var(--surface-2,#f4f4f5) !important;
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input.composer-expanded {
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input.composer-expanded {
     border-radius:24px !important;
     box-shadow:var(--dmate-composer-shadow,none) !important;
 }
@@ -191,14 +191,14 @@ body[data-appearance-theme] .msg.user > .msg-actions > button.danger:hover {
         pointer-events:auto;
     }
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > .manual-question-composer {
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > .manual-question-composer {
     order:1; position:relative; flex:1 1 0 !important; align-self:stretch !important;
     box-sizing:border-box; width:0 !important; min-width:0 !important;
     height:auto !important; min-height:38px !important; max-height:none !important;
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) .manual-question-composer > textarea#text,
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) .manual-question-composer > textarea#text:hover,
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) .manual-question-composer > textarea#text:focus {
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input),
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input):hover,
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input):focus {
     display:block !important; box-sizing:border-box !important; width:100% !important; min-width:0 !important; max-width:100% !important;
     min-height:38px !important; height:38px !important; max-height:162px;
     margin:0 !important; padding:7px 82px 7px 2px !important; border:0 !important; outline:0 !important;
@@ -212,7 +212,7 @@ body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input-lock-hi
     font:400 16px/24px var(--dmate-font-ui) !important;
     letter-spacing:normal !important;
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) textarea#text::placeholder {
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) textarea:is(#text,.ddw-ai-input)::placeholder {
     color:var(--text-subtle,#64748b) !important; -webkit-text-fill-color:var(--text-subtle,#64748b) !important; opacity:1;
 }
 body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > .image-picker-wrap {
@@ -243,8 +243,8 @@ body[data-appearance-theme] .center > .input-wrap:not([hidden]) .manual-question
 }
 body[data-appearance-theme] .center > .input-wrap:not([hidden]) #voiceInputBtn[data-voice-state=recording],
 body[data-appearance-theme] .center > .input-wrap:not([hidden]) #voiceInputBtn[data-voice-state=finishing] { color:#ef4444 !important; }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn,
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn.ai-stop-button {
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send),
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send).ai-stop-button {
     order:2; display:inline-flex !important; position:relative !important; align-items:center !important; justify-content:center !important;
     box-sizing:border-box !important; flex:0 0 38px !important; width:38px !important; min-width:38px !important; max-width:38px !important;
     height:38px !important; min-height:38px !important; max-height:38px !important; align-self:flex-end !important;
@@ -252,28 +252,28 @@ body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #send
     background:var(--accent,#3b82f6) !important; color:#fff !important;
     -webkit-text-fill-color:transparent !important; font-size:0 !important; box-shadow:none !important;
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn:not(.ai-stop-button)::before,
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send):not(.ai-stop-button)::before,
 body[data-appearance-theme] #ocrUploadActions > #sendBtn:not(.ai-stop-button)::before {
     content:'' !important; display:block !important; position:absolute !important; inset:10px;
     background:#fff !important;
     -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20V4m-7 7 7-7 7 7' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
     mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20V4m-7 7 7-7 7 7' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn::after,
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send)::after,
 body[data-appearance-theme] #ocrUploadActions > #sendBtn::after { content:none !important; display:none !important; }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn.ai-stop-button,
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send).ai-stop-button,
 body[data-appearance-theme] #ocrUploadActions > #sendBtn.ai-stop-button { background:#ef4444 !important; }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn:disabled:not(.ai-stop-button),
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send):disabled:not(.ai-stop-button),
 body[data-appearance-theme] #ocrUploadActions > #sendBtn:disabled:not(.ai-stop-button) {
     background:var(--border-strong,#737373) !important;
     opacity:1 !important; cursor:not-allowed !important;
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn:disabled:not(.ai-stop-button)::before,
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send):disabled:not(.ai-stop-button)::before,
 body[data-appearance-theme] #ocrUploadActions > #sendBtn:disabled:not(.ai-stop-button)::before {
     background:var(--text-subtle,#9ca3af) !important;
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn.ai-stop-button::before,
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn.ai-stop-button::after,
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send).ai-stop-button::before,
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send).ai-stop-button::after,
 body[data-appearance-theme] #ocrUploadActions > #sendBtn.ai-stop-button::before,
 body[data-appearance-theme] #ocrUploadActions > #sendBtn.ai-stop-button::after {
     content:none !important; display:none !important;
@@ -314,10 +314,10 @@ body[data-appearance-theme] #ocrUploadActions > #sendBtn[hidden] { display:none!
         height:36px!important; min-height:36px!important; max-height:36px!important;
     }
 }
-body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn[hidden],
+body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send)[hidden],
 body[data-appearance-theme] .center > .input-wrap:not([hidden]) #imagePickerWrap[hidden] { display:none !important; }
 @media(max-width:680px) {
-    body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input { gap:5px !important; min-height:48px !important; padding:5px 8px !important; }
+    body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input { gap:5px !important; min-height:48px !important; padding:5px 8px !important; }
     body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > .image-picker-wrap { flex-basis:34px !important; min-width:34px !important; width:34px !important; }
     body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > .image-picker-wrap > #imageBtn { width:34px !important; min-width:34px !important; max-width:34px !important; }
 }
@@ -396,14 +396,14 @@ body[data-appearance-theme] .center > .input-wrap:not([hidden]) .image-picker-wr
     outline:none !important; box-shadow:none !important;
 }
 @media(max-width:680px) {
-    body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > .manual-question-composer { min-height:36px !important; }
-    body[data-appearance-theme] .center > .input-wrap:not([hidden]) .manual-question-composer > textarea#text,
-    body[data-appearance-theme] .center > .input-wrap:not([hidden]) .manual-question-composer > textarea#text:hover,
-    body[data-appearance-theme] .center > .input-wrap:not([hidden]) .manual-question-composer > textarea#text:focus {
+    body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > .manual-question-composer { min-height:36px !important; }
+    body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input),
+    body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input):hover,
+    body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input):focus {
         min-height:36px !important; height:36px !important; padding-top:6px !important; padding-bottom:6px !important;
     }
-    body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn,
-    body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > #sendBtn.ai-stop-button { flex-basis:36px !important; width:36px !important; min-width:36px !important; max-width:36px !important; height:36px !important; min-height:36px !important; max-height:36px !important; }
+    body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send),
+    body[data-appearance-theme] :is(.center,.ddw-ai-dialog) > .input-wrap:not([hidden]) > .input > :is(#sendBtn,.ddw-ai-send).ai-stop-button { flex-basis:36px !important; width:36px !important; min-width:36px !important; max-width:36px !important; height:36px !important; min-height:36px !important; max-height:36px !important; }
     body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > .image-picker-wrap,
     body[data-appearance-theme] .center > .input-wrap:not([hidden]) > .input > .image-picker-wrap > #imageBtn { height:36px !important; min-height:36px !important; max-height:36px !important; }
     body[data-appearance-theme] .center > .input-wrap:not([hidden]) .manual-question-composer > #voiceInputBtn { bottom:1px !important; height:34px !important; min-height:34px !important; max-height:34px !important; padding:6px !important; }
