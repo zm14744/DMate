@@ -305,10 +305,12 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
             if(aside.childElementCount){
                 const close=button('',()=>{propertiesVisible=false;});close.classList.add('dge-panel-close');close.setAttribute('aria-label','关闭属性');close.title='关闭属性';
                 if(options.drawingOnly){
-                    // Keep the close control outside the scrolling fields.
+                    // Give the close control its own row above the property labels.
+                    const header=element('div','dge-property-header');
+                    header.append(close);
                     const body=element('div','dge-property-body');
                     body.append(...aside.childNodes);aside.classList.add('dge-drawing-properties');
-                    aside.append(close,body);
+                    aside.append(header,body);
                 }else aside.prepend(close);
             }
             return aside;
