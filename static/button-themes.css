@@ -31,7 +31,7 @@ body[data-appearance-theme="dark"] {
 /* A named important layer supersedes old theme/mobile !important fills. */
 @layer dmate-button-themes {
     body[data-appearance-theme] :is(button,.download-actions > a):not(:is(
-        #sendBtn,#imageBtn,#voiceInputBtn,#ocrCancelBtn,
+        #sendBtn,.ddw-ai-send,#imageBtn,#voiceInputBtn,#ocrCancelBtn,
         #downloadAppBtn,#accountBtn,#exportDataBtn,#offlineWorkspaceBtn,#appearanceBtn,#wrongBookBtn,#conceptNotebookBtn,#knowledgeGraphBtn,#graphDrawingBtn,#learningReviewBtn,
         .voice-input-button,.manual-question-choice,.ocr-group-question-choice,
         .dmate-symbol-keyboard,.dmate-symbol-panel-close,.dmate-symbol-tab,.dmate-symbol-key,.desktop-shell-button,
@@ -56,7 +56,7 @@ body[data-appearance-theme="dark"] {
     }
 
     body[data-appearance-theme] :is(button,.download-actions > a):not(:is(
-        #sendBtn,#imageBtn,#voiceInputBtn,#ocrCancelBtn,
+        #sendBtn,.ddw-ai-send,#imageBtn,#voiceInputBtn,#ocrCancelBtn,
         #downloadAppBtn,#accountBtn,#exportDataBtn,#offlineWorkspaceBtn,#appearanceBtn,#wrongBookBtn,#conceptNotebookBtn,#knowledgeGraphBtn,#graphDrawingBtn,#learningReviewBtn,
         .voice-input-button,.manual-question-choice,.ocr-group-question-choice,
         .dmate-symbol-keyboard,.dmate-symbol-panel-close,.dmate-symbol-tab,.dmate-symbol-key,.desktop-shell-button,
