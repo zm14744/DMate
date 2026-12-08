@@ -816,3 +816,23 @@ body[data-appearance-theme] #ocrUploadActions > .image-picker-wrap > #imageBtn:i
         cursor:not-allowed;
     }
 }
+
+/* Drawing property delete actions use the same filled, borderless surface as account actions. */
+@layer dmate-button-themes {
+    body[data-appearance-theme] .dmate-graph-editor .dge-danger {
+        --dm-filled-min-height:44px;
+        min-height:var(--dm-filled-min-height)!important;
+        padding:var(--dm-filled-padding)!important;
+        border:0!important;
+        border-radius:var(--dm-filled-radius)!important;
+        background:var(--dm-filled-bg)!important;
+        background-image:none!important;
+        color:var(--dm-danger-text,#ef4444)!important;
+        -webkit-text-fill:currentColor!important;
+        box-shadow:none!important;
+    }
+    body[data-appearance-theme] .dmate-graph-editor .dge-danger:not(:disabled):not([aria-disabled="true"]):is(:hover,:focus-visible,:active) {
+        border:0!important;
+        background:var(--dm-filled-hover-bg)!important;
+    }
+}
