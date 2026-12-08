@@ -161,7 +161,9 @@ body[data-appearance-theme] .ddw-ai-dialog > .input-wrap:not([hidden]) > .input{
  background:var(--dmate-composer-bg,var(--surface-2))!important;
  background-image:var(--dmate-composer-image,none)!important;
 }
-body[data-appearance-theme] .ddw-ai-dialog > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input){
+body[data-appearance-theme] .ddw-ai-dialog > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input),
+body[data-appearance-theme] .ddw-ai-dialog > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input):hover,
+body[data-appearance-theme] .ddw-ai-dialog > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input):focus{
  padding-right:2px!important;
  font-family:var(--dmate-font-ui,system-ui)!important;
 }
