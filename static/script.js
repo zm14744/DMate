@@ -4530,11 +4530,14 @@ function syncAiThinkingPlaceholder() {
     }
     if (!placeholder) {
         placeholder = document.createElement("div");
-        placeholder.className = "ai-thinking-placeholder";
+        placeholder.className = "msg ai ai-thinking-placeholder";
         placeholder.setAttribute("role", "status");
         placeholder.setAttribute("aria-live", "polite");
         placeholder.setAttribute("aria-busy", "true");
-        placeholder.textContent = "正在思考中";
+        const content = document.createElement("div");
+        content.className = "msg-content";
+        content.textContent = "正在思考中";
+        placeholder.appendChild(content);
         chat.appendChild(placeholder);
         scrollChatToBottom();
     }
