@@ -137,6 +137,10 @@
  display:flex;flex-direction:column;gap:12px;
 }
 .dge-selection-panel>.dge-panel-close{position:absolute;z-index:2;top:var(--dge-property-padding);right:var(--dge-property-padding)}
+.dge-property-header{display:flex;align-items:center;justify-content:flex-end;padding:var(--dge-property-padding) var(--dge-property-padding) 0}
+.dge-property-header>.dge-panel-close{position:static;align-self:auto}
+.dge-property-body>.dge-field:first-child>span{padding-inline-end:0}
+.dge-property-body>.dge-field:first-child>input[type="text"]{border:0!important}
 /* Keep the close action beside the first real field label, without a title row. */
 .dge-selection-panel>.dge-field:first-of-type>span,.dge-property-body>.dge-field:first-child>span{padding-inline-end:calc(22px + var(--dge-property-gap))}
 .dge-workspace>.dge-selection-panel.dge-drawing-properties{--dge-property-padding:16px;--dge-property-gap:12px;padding:0;gap:0;overflow:hidden}
