@@ -44,7 +44,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   exportButton.dataset.drawingExport='true';exportButton.title=uiText('以图片形式导出','Export as image');exportButton.setAttribute('aria-label',exportButton.title);exportButton.append(imageIcon());
   actions.append(newButton,historyButton);if(uploadButton)actions.append(uploadButton);top.append(name,actions);rail.append(settingsButton,informationButton);if(aiButton)rail.append(aiButton);body.append(editorHost);shell.append(top,body,panel,noticeOwner);host.replaceChildren(shell);host.classList.add('has-drawing-workspace');
   const exportHeader=host.closest('.graph-editor-dialog')?.querySelector(':scope > .graph-editor-dialog-head')||top;
-  let requirement='',nameFollowsGraph=false,aiTask='',aiRequest=null,applyingAiDocument=false;
+  let requirement='',nameFollowsGraph=false,aiRequest=null,applyingAiDocument=false;
   const active=()=>pages.find(p=>p.id===activeId);
   // A canvas owns one continuous transcript. Migrate saved messages from the
   // old multi-chat format once, without dropping any of the user's messages.
@@ -105,7 +105,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    noticeQueue.push({message:value,persistent,isCurrent});showNextNotice();
   }
   function abortAiRequest(){
-   const request=aiRequest;aiEpoch++;aiAbort?.abort();aiAbort=null;aiTask='';aiRequest=null;
+   const request=aiRequest;aiEpoch++;aiAbort?.abort();aiAbort=null;aiRequest=null;
    if(request){
     const page=pages.find(row=>row.id===request.pageId);
     const message=page?.aiMessages?.find(row=>row.id===request.pendingMessageId);
@@ -419,6 +419,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    aiTranscript.replaceChildren();
    for(const message of page.aiMessages){
     const row=el('div','msg '+(message.role==='user'?'user':'ai')+(message.status==='error'?' is-error':''));
+    aiTranscript.append(row);
     const target=el('div','msg-content');
     if(message.role==='user'){
      const bubble=el('div','msg-bubble');target.textContent=message.content;target.style.whiteSpace='pre-wrap';bubble.append(target);row.append(bubble);
@@ -439,7 +440,6 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      for(const d of ['M3 6h18','M8 6V4h8v2','M19 6l-1 14H6L5 6','M10 10v6','M14 10v6']){const p=doc.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',d);svg.append(p);}
      remove.append(svg);actions.append(remove);row.append(actions);
     }
-    aiTranscript.append(row);
    }
    aiTranscript.scrollTop=forceBottom||atBottom?aiTranscript.scrollHeight:previousTop;
    syncChrome();
@@ -515,7 +515,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    page.aiMessages.push(pendingMessage);page.updatedAt=Date.now();
    page.requirement=text.slice(0,2000);page.updatedAt=Date.now();requirement=page.requirement;
    const history=conversationHistory(page.aiMessages.slice(0,-2)),snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
-   const epoch=++aiEpoch,controller=new win.AbortController();aiAbort=controller;aiTask=kind;
+   const epoch=++aiEpoch,controller=new win.AbortController();aiAbort=controller;
    aiRequest={pageId:selectedPage,pendingMessageId:pendingMessage.id};
    persist();renderAiTranscript(true);
    const isCurrent=()=>!destroyed&&host.isConnected&&epoch===aiEpoch&&activeId===selectedPage
@@ -537,7 +537,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      if(!response.ok||result.ok!==true||typeof result.answer!=='string'||!result.answer.trim())throw new Error(result.error||uiText('AI 指导暂时失败，请重试。'));
      pendingMessage.content=result.answer;pendingMessage.kind='answer';
     }
-    pendingMessage.status='complete';page.updatedAt=Date.now();page.updatedAt=Date.now();persist();
+    pendingMessage.status='complete';page.updatedAt=Date.now();persist();
    }catch(error){
     if(isCurrent()&&error?.name!=='AbortError'){
      pendingMessage.content=error?.message||uiText('AI 请求失败，请重试。');pendingMessage.kind='error';pendingMessage.status='error';
