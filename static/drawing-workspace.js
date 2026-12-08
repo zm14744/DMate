@@ -388,14 +388,15 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     aiTranscript=el('div','chat ddw-ai-transcript');aiTranscript.setAttribute('role','log');aiTranscript.setAttribute('aria-live','polite');
     const composer=el('div','input-wrap ddw-ai-composer'),field=el('div','manual-question-composer');
     aiInputBox=el('div','input');aiInput=el('textarea','ddw-ai-input');aiInput.rows=1;aiInput.maxLength=2000;
-    aiInput.setAttribute('aria-label',uiText('消息输入','Message input'));aiInput.setAttribute('enterkeyhint','send');aiInput.autocomplete='off';
+    aiInput.setAttribute('aria-label',uiText('消息输入','Message input'));aiInput.setAttribute('enterkeyhint','send');aiInput.autocomplete='off';aiInput.removeAttribute('placeholder');
     aiSend=button('',submitAi,'ddw-ai-send');aiSend.dataset.drawingAiSend='true';
     aiInput.addEventListener('input',()=>{aiDrafts.set(activeId,aiInput.value);resizeAiInput();syncChrome();});
     aiInput.addEventListener('keydown',event=>{
      if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&!aiAbort){event.preventDefault();submitAi();}
     });
     field.append(aiInput);aiInputBox.append(field,aiSend);composer.append(aiInputBox);aiDialog.append(header,aiTranscript,composer);
-    shell.append(aiDialog);
+    // Mount outside the canvas so the main chat controls do not inherit drawing-panel styles.
+    doc.body.append(aiDialog);
     aiDialog.addEventListener('close',()=>{aiButton?.setAttribute('aria-expanded','false');if(!destroyed&&aiButton?.isConnected)aiButton.focus({preventScroll:true});});
     aiTranscript.addEventListener('click',event=>{
      if(!win.matchMedia('(max-width:680px)').matches||event.target.closest('button,a'))return;
@@ -631,7 +632,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   return{getDocument:()=>clone(currentDocument()),getPages:()=>clone(pages),isBusy:()=>uploadBusy,flush,
    hasUnsavedChanges:()=>Boolean(sessionState.galleryDirty||pendingSaves),
    fitView:()=>editor?.fitView?.(),
-   destroy(){if(destroyed)return;if(aiDialog?.open)aiDialog.close();abortAiRequest();collect();persist(false);destroyed=true;noticeQueue=[];if(noticeFrame)win.cancelAnimationFrame(noticeFrame);root.DMateDeleteConfirm?.cancel(noticeOwner);cancelDelete();closeExportPreview();clearTimeout(timer);if(chromeFrame)win.cancelAnimationFrame(chromeFrame);chromeObserver.disconnect();resizeObserver?.disconnect();doc.removeEventListener('pointerdown',outsidePointer,true);doc.removeEventListener('keydown',escapeKey,true);doc.removeEventListener('scroll',documentScrolled,true);win.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('scroll',queueChrome);win.removeEventListener('pagehide',pageHide);editor?.destroy();exportButton.remove();if(!exportHeader.querySelector(':scope > .ddw-header-export'))exportHeader.classList.remove('has-drawing-header-export');host.replaceChildren();host.classList.remove('has-drawing-workspace');}};
+   destroy(){if(destroyed)return;if(aiDialog?.open)aiDialog.close();aiDialog?.remove();abortAiRequest();collect();persist(false);destroyed=true;noticeQueue=[];if(noticeFrame)win.cancelAnimationFrame(noticeFrame);root.DMateDeleteConfirm?.cancel(noticeOwner);cancelDelete();closeExportPreview();clearTimeout(timer);if(chromeFrame)win.cancelAnimationFrame(chromeFrame);chromeObserver.disconnect();resizeObserver?.disconnect();doc.removeEventListener('pointerdown',outsidePointer,true);doc.removeEventListener('keydown',escapeKey,true);doc.removeEventListener('scroll',documentScrolled,true);win.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('scroll',queueChrome);win.removeEventListener('pagehide',pageHide);editor?.destroy();exportButton.remove();if(!exportHeader.querySelector(':scope > .ddw-header-export'))exportHeader.classList.remove('has-drawing-header-export');host.replaceChildren();host.classList.remove('has-drawing-workspace');}};
  }
  root.DMateDrawingWorkspace={mount,blankDocument:blank};
 })(typeof window!=='undefined'?window:globalThis);
