@@ -7872,3 +7872,25 @@ body[data-appearance-theme] .input .image-picker-wrap > #imageInput,
         font-size:16px;
     }
 }
+
+/* Chat thinking state: a quiet, full-width placeholder matching the reference. */
+.ai-thinking-placeholder {
+    display:flex;
+    align-items:center;
+    justify-content:flex-start;
+    box-sizing:border-box;
+    flex:0 0 auto;
+    width:100%;
+    max-width:none;
+    min-height:255px;
+    margin:10px 0;
+    padding:24px;
+    border:0;
+    border-radius:0;
+    background:var(--surface-0,#222);
+    color:var(--text-primary,#eee);
+    font-size:24px;
+    font-weight:500;
+    line-height:1.4;
+    letter-spacing:0;
+}
