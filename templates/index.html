@@ -1563,5 +1563,66 @@ html[data-ui-language="en"] .learning-review-section-title {
 }
 </style>
 
+
+<style id="dmateOnlineMobileToolFrames">
+/* All four online mobile workspaces share the notebook's outer frame.
+   Keep native dialogs and modal overlays in their existing interaction systems. */
+@media (max-width:760px) {
+    body {
+        --dmate-mobile-tool-inset:8px;
+        --dmate-mobile-tool-radius:14px;
+        --dmate-mobile-tool-height:calc(var(--app-visible-height,100dvh) - 2 * var(--dmate-mobile-tool-inset));
+        --dmate-mobile-tool-width:calc(100vw - 2 * var(--dmate-mobile-tool-inset));
+    }
+
+    body :is(#wrongBookModal,#knowledgeGraphModal):not(.hidden) {
+        position:fixed !important;
+        inset:var(--app-viewport-top,0px) 0 auto !important;
+        box-sizing:border-box !important;
+        width:100% !important;
+        height:var(--app-visible-height,100dvh) !important;
+        max-height:var(--app-visible-height,100dvh) !important;
+        padding:var(--dmate-mobile-tool-inset) !important;
+        align-items:center !important;
+        justify-content:center !important;
+        overflow:hidden !important;
+        background:rgba(0,0,0,.46) !important;
+    }
+
+    body :is(#conceptNotebookDialog.dcn-dialog[open],
+        #graphEditorDialog[open]:has(.dmate-drawing-workspace),
+        #wrongBookModal > .modal-card,
+        #knowledgeGraphModal > .graph-modal-card) {
+        box-sizing:border-box !important;
+        width:var(--dmate-mobile-tool-width) !important;
+        max-width:var(--dmate-mobile-tool-width) !important;
+        height:var(--dmate-mobile-tool-height) !important;
+        max-height:var(--dmate-mobile-tool-height) !important;
+        min-width:0 !important;
+        min-height:0 !important;
+        border:0 !important;
+        border-radius:var(--dmate-mobile-tool-radius) !important;
+        box-shadow:none !important;
+        overflow:hidden !important;
+    }
+
+    body :is(#conceptNotebookDialog.dcn-dialog[open],
+        #graphEditorDialog[open]:has(.dmate-drawing-workspace)) {
+        position:fixed !important;
+        inset:calc(var(--app-viewport-top,0px) + var(--dmate-mobile-tool-inset)) var(--dmate-mobile-tool-inset) auto !important;
+        margin:0 auto !important;
+    }
+
+    body :is(#wrongBookModal > .modal-card,#knowledgeGraphModal > .graph-modal-card) {
+        flex:0 0 auto !important;
+        margin:0 !important;
+    }
+
+    body #graphEditorDialog[open]:has(.dmate-drawing-workspace)::backdrop {
+        background:rgba(0,0,0,.46) !important;
+    }
+}
+</style>
+
 </body>
 </html>
