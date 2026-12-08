@@ -365,9 +365,9 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   function resizeAiInput(){
    if(!aiInput)return;
    const base=win.matchMedia('(max-width:680px)').matches?36:38;
-   aiInput.style.setProperty('--ddw-ai-input-height',base+'px');
+   aiInput.style.setProperty('height',base+'px','important');
    const height=Math.min(162,Math.max(base,aiInput.scrollHeight));
-   aiInput.style.setProperty('--ddw-ai-input-height',height+'px');
+   aiInput.style.setProperty('height',height+'px','important');
    aiInput.style.overflowY=aiInput.scrollHeight>height?'auto':'hidden';
    aiInputBox.classList.toggle('composer-expanded',height>base);
   }
@@ -544,7 +544,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      page.updatedAt=Date.now();persist();
     }
    }finally{
-    if(epoch===aiEpoch){aiAbort=null;aiTask='';aiRequest=null;if(!destroyed){persist();renderAiTranscript();syncChrome();}}
+    if(epoch===aiEpoch){aiAbort=null;aiRequest=null;if(!destroyed){persist();renderAiTranscript();syncChrome();}}
    }
   }
   async function makeImage(){
