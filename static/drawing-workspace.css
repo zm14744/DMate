@@ -161,8 +161,8 @@ body[data-appearance-theme] .ddw-ai-dialog > .input-wrap:not([hidden]) > .input{
  background:var(--dmate-composer-bg,var(--surface-2))!important;
  background-image:var(--dmate-composer-image,none)!important;
 }
-body[data-appearance-theme] .ddw-ai-dialog .manual-question-composer > textarea.ddw-ai-input{
- height:var(--ddw-ai-input-height,38px)!important;padding-right:2px!important;
+body[data-appearance-theme] .ddw-ai-dialog > .input-wrap:not([hidden]) .manual-question-composer > textarea:is(#text,.ddw-ai-input){
+ padding-right:2px!important;
  font-family:var(--dmate-font-ui,system-ui)!important;
 }
 @media(max-width:760px){
