@@ -81,7 +81,19 @@ function initManualQuestionMode() {
     catch (_error) { manualQuestionMode = false; }
     const container = document.getElementById("manualQuestionMode");
     if (!container) return;
+    // Keep the mobile IME open when switching modes while typing. Prevent the
+    // button from taking focus, without blocking its click or keyboard activation.
+    const preserveComposerFocus = event => {
+        const input = document.getElementById("text");
+        if (!input || document.activeElement !== input || !event.cancelable) return;
+        if (event.button != null && event.button !== 0) return;
+        const mobile = event.pointerType === "touch" || event.pointerType === "pen"
+            || window.matchMedia?.("(max-width:1100px), (any-pointer:coarse)")?.matches;
+        if (mobile) event.preventDefault();
+    };
     for (const button of container.querySelectorAll("[data-manual-question]")) {
+        button.addEventListener("pointerdown", preserveComposerFocus);
+        button.addEventListener("mousedown", preserveComposerFocus);
         button.addEventListener("click", () => {
             manualQuestionMode = button.dataset.manualQuestion === "yes";
             try {
