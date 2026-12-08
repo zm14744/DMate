@@ -6,6 +6,10 @@
     flex-direction:column;
     overflow:hidden;
 }
+/* Keep the title and content continuous on desktop and mobile. */
+body[data-appearance-theme] #learningReviewModal .learning-review-card > .modal-head {
+    border-bottom:0 !important;
+}
 #learningReviewModal .learning-review-body {
     flex:1 1 auto;
     min-height:0;
