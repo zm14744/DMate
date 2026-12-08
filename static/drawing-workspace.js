@@ -27,9 +27,6 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   let saveQueue=Promise.resolve(true),pendingSaves=0,queuedRaw='';
   const el=(tag,className,text)=>{const n=doc.createElement(tag);if(className)n.className=className;if(text!==undefined)n.textContent=text;return n;};
   const button=(text,fn,className)=>{const b=el('button',className,text);b.type='button';b.addEventListener('click',event=>{event.stopPropagation();if(!destroyed)void fn();});return b;};
-  const sendIcon=()=>{const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg'),path=doc.createElementNS(svg.namespaceURI,'path');
-   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
-   for(const [key,value] of Object.entries({d:'M12 20V4m-7 7 7-7 7 7',fill:'none',stroke:'currentColor','stroke-width':'2.4','stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(key,value);svg.append(path);return svg;};
   const imageIcon=()=>{const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
    for(const [key,value] of Object.entries({class:'dmate-lucide-icon',width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false','data-icon':'image'}))svg.setAttribute(key,String(value));
    for(const [tag,attributes] of [['rect',{width:18,height:18,x:3,y:3,rx:2,ry:2}],['circle',{cx:9,cy:9,r:2}],['path',{d:'m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21'}]]){const part=doc.createElementNS(svg.namespaceURI,tag);for(const [key,value] of Object.entries(attributes))part.setAttribute(key,String(value));svg.append(part);}return svg;};
@@ -38,8 +35,8 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const actions=el('div','ddw-page-actions'),body=el('div','ddw-body'),editorHost=el('div','ddw-editor'),canvasControls=el('div','ddw-canvas-controls'),rail=el('div','ddw-side-actions'),panel=el('aside','ddw-side-panel'),noticeOwner=el('div','ddw-notice-owner');
   noticeOwner.hidden=true;
   const settingsButton=button('绘图设置',()=>toggleEditorPanel('graphs')),informationButton=button('图形信息',()=>toggleEditorPanel('results'));
-  const historyButton=button('历史绘图',()=>togglePanel('history')),aiButton=features.ai?button(uiText('AI指导/生图','AI guidance / diagram'),()=>togglePanel('ai')):null;
-  if(aiButton){aiButton.dataset.drawingAiAssistant='true';aiButton.setAttribute('aria-expanded','false');aiButton.setAttribute('aria-busy','false');}
+  const historyButton=button('历史绘图',()=>togglePanel('history')),aiButton=features.ai?button(uiText('AI指导/生图','AI guidance / diagram'),()=>openAiDialog()):null;
+  if(aiButton){aiButton.dataset.drawingAiAssistant='true';aiButton.setAttribute('aria-expanded','false');aiButton.setAttribute('aria-haspopup','dialog');aiButton.setAttribute('aria-busy','false');}
   rail.setAttribute('role','toolbar');rail.setAttribute('aria-label','绘图面板');
   settingsButton.setAttribute('aria-expanded','false');informationButton.setAttribute('aria-expanded','false');
   historyButton.setAttribute('aria-expanded','false');
@@ -47,47 +44,33 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   exportButton.dataset.drawingExport='true';exportButton.title=uiText('以图片形式导出','Export as image');exportButton.setAttribute('aria-label',exportButton.title);exportButton.append(imageIcon());
   actions.append(newButton,historyButton);if(uploadButton)actions.append(uploadButton);top.append(name,actions);rail.append(settingsButton,informationButton);if(aiButton)rail.append(aiButton);body.append(editorHost);shell.append(top,body,panel,noticeOwner);host.replaceChildren(shell);host.classList.add('has-drawing-workspace');
   const exportHeader=host.closest('.graph-editor-dialog')?.querySelector(':scope > .graph-editor-dialog-head')||top;
-  let requirement='',nameFollowsGraph=false,aiTask='',aiRequest=null,aiDeletePending=null,applyingAiDocument=false;
+  let requirement='',nameFollowsGraph=false,aiTask='',aiRequest=null,applyingAiDocument=false;
   const active=()=>pages.find(p=>p.id===activeId);
-  const normalizedConversationPages=new WeakSet(),recoveredPendingPages=new WeakSet();
-  function normalizeConversationPage(page,recoverPending=false){
-   if(!page||typeof page!=='object')return page;
-   if(!normalizedConversationPages.has(page)){
-    const rows=Array.isArray(page.aiConversations)?page.aiConversations:[];
+  // A canvas owns one continuous transcript. Migrate saved messages from the
+  // old multi-chat format once, without dropping any of the user's messages.
+  const normalizedAiPages=new WeakSet();
+  function normalizeAiPage(page,recoverPending=false){
+   if(!features.ai||!page||typeof page!=='object')return page;
+   if(!normalizedAiPages.has(page)){
+    const legacy=Array.isArray(page.aiConversations)?page.aiConversations.flatMap(row=>Array.isArray(row?.messages)?row.messages:[]):[];
+    const source=Array.isArray(page.aiMessages)?page.aiMessages:legacy;
     const seen=new Set();
-    page.aiConversations=rows.filter(row=>row&&typeof row.id==='string'&&row.id&&!seen.has(row.id)&&Array.isArray(row.messages)&&(seen.add(row.id),true)).map(row=>({
-     id:row.id,name:String(row.name||'新对话').slice(0,48),createdAt:Number(row.createdAt)||Date.now(),updatedAt:Number(row.updatedAt)||Number(row.createdAt)||Date.now(),
-     messages:row.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').map(message=>({
-      id:typeof message.id==='string'&&message.id?message.id:id(),role:message.role,content:message.content,
-      createdAt:Number(message.createdAt)||Date.now(),kind:typeof message.kind==='string'?message.kind:'text',
-      status:typeof message.status==='string'?message.status:'complete'
-     }))
-    }));
-    if(!page.aiConversations.some(row=>row.id===page.activeAiConversationId))page.activeAiConversationId=page.aiConversations.at(-1)?.id||'';
-    normalizedConversationPages.add(page);
-   }
-   if(recoverPending&&!recoveredPendingPages.has(page)){
-    for(const conversation of page.aiConversations)for(const message of conversation.messages){
-     if(message.status==='pending'){message.status='cancelled';message.kind='cancelled';message.content=uiText('上次对话未完成，此前的消息已保留。','The previous turn did not finish. Earlier messages have been retained.');}
+    page.aiMessages=source.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').map(message=>{
+     let messageId=typeof message.id==='string'&&message.id&&!seen.has(message.id)?message.id:id();seen.add(messageId);
+     return {id:messageId,role:message.role,content:message.content,createdAt:Number(message.createdAt)||Date.now(),kind:typeof message.kind==='string'?message.kind:'text',status:typeof message.status==='string'?message.status:'complete'};
+    });
+    delete page.aiConversations;
+    delete page.activeAiConversationId;
+    if(recoverPending)for(const message of page.aiMessages)if(message.status==='pending'){
+     message.status='cancelled';message.kind='cancelled';message.content=uiText('已取消。','Cancelled.');
     }
-    recoveredPendingPages.add(page);
+    normalizedAiPages.add(page);
    }
    return page;
   }
-  function activeConversation(page=active()){
-   if(!page)return null;normalizeConversationPage(page);
-   return page.aiConversations.find(row=>row.id===page.activeAiConversationId)||null;
-  }
-  function createConversation(page=active()){
-   if(!page)return null;normalizeConversationPage(page);
-   const now=Date.now(),conversation={id:id(),name:uiText('新对话','New conversation'),createdAt:now,updatedAt:now,messages:[]};
-   page.aiConversations.push(conversation);page.activeAiConversationId=conversation.id;page.updatedAt=now;persist();
-   return conversation;
-  }
-  function findConversation(pageId,conversationId){
-   const page=pages.find(row=>row.id===pageId);if(!page)return null;
-   normalizeConversationPage(page);return page.aiConversations.find(row=>row.id===conversationId)||null;
-  }
+  const aiDialog=features.ai?el('dialog','modal-card ddw-ai-dialog'):null;
+  let aiTranscript=null,aiInput=null,aiSend=null,aiInputBox=null;
+  const aiDrafts=new Map();
   function conversationHistory(messages){
    const result=[];let total=0;
    for(const message of (Array.isArray(messages)?messages:[]).slice(-40).reverse()){
@@ -124,21 +107,21 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   function abortAiRequest(){
    const request=aiRequest;aiEpoch++;aiAbort?.abort();aiAbort=null;aiTask='';aiRequest=null;
    if(request){
-    const conversation=findConversation(request.pageId,request.conversationId);
-    const message=conversation?.messages.find(row=>row.id===request.pendingMessageId);
+    const page=pages.find(row=>row.id===request.pageId);
+    const message=page?.aiMessages?.find(row=>row.id===request.pendingMessageId);
     if(message?.status==='pending'){message.status='cancelled';message.kind='cancelled';message.content=uiText('已取消。','Cancelled.');}
-    if(conversation){conversation.updatedAt=Date.now();if(!destroyed)persist();}
+    if(page){page.updatedAt=Date.now();if(!destroyed)persist();}
    }
   }
-  function invalidateAnswer(){if(aiAbort){abortAiRequest();if(panelMode==='ai'&&!destroyed)renderPanel();}syncChrome();}
+  function invalidateAnswer(){if(aiAbort){abortAiRequest();if(aiDialog?.open&&!destroyed)renderAiTranscript();}syncChrome();}
   function editorPanel(key){return editorHost.querySelector('.dge-float-panel[data-panel-key="'+key+'"]');}
   function closeEditorPanels(){for(const item of editorHost.querySelectorAll('.dge-floating-actions > details[open]'))item.querySelector(':scope > summary')?.click();}
   function closeTools(){toolsExpanded=false;const palette=editorHost.querySelector('.dge-tool-palette');if(palette)palette.open=false;}
-  function dismissPanels(){if(panelMode==='ai')abortAiRequest();closeTools();closeEditorPanels();panelMode='';renderPanel();syncChrome();}
-  function toggleTools(){if(!active()){newPage();if(!active())return;}const next=!toolsExpanded;editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();closeEditorPanels();if(panelMode==='ai')abortAiRequest();panelMode='';renderPanel();toolsExpanded=next;syncChrome();}
+  function dismissPanels(){closeTools();closeEditorPanels();panelMode='';renderPanel();syncChrome();}
+  function toggleTools(){if(!active()){newPage();if(!active())return;}const next=!toolsExpanded;editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();closeEditorPanels();panelMode='';renderPanel();toolsExpanded=next;syncChrome();}
   function toggleEditorPanel(key){
    if(!active())return;
-   closeTools();editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();if(panelMode==='ai')abortAiRequest();panelMode='';renderPanel();
+   closeTools();editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();panelMode='';renderPanel();
    editorPanel(key)?.querySelector(':scope > summary')?.click();syncChrome();
   }
   function positionPopover(content,trigger,alignLeft=false){
@@ -213,11 +196,8 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    exportButton.disabled=empty||disabled||!currentDocument().graphs.some(graph=>graph.vertices.length);exportButton.setAttribute('aria-busy',String(exportBusy));
    if(viewport)viewport.inert=empty;
    settingsButton.disabled=empty||disabled;informationButton.disabled=empty||disabled;
-   if(aiButton){aiButton.disabled=disabled;aiButton.setAttribute('aria-busy',String(Boolean(aiAbort)));}
-   const send=panel.querySelector('[data-drawing-ai-send]'),input=panel.querySelector('.ddw-ai-input');
-   if(send){send.disabled=disabled||Boolean(aiAbort)||!input?.value.trim()||!active();send.setAttribute('aria-busy',String(Boolean(aiAbort)));}
-   const cancel=panel.querySelector('[data-drawing-ai-cancel]');
-   if(cancel){cancel.hidden=!aiAbort;cancel.disabled=disabled;}
+   if(aiButton){aiButton.disabled=empty||disabled;aiButton.setAttribute('aria-busy',String(Boolean(aiAbort)));}
+   if(aiSend){aiSend.disabled=disabled||(!aiAbort&&(!aiInput?.value.trim()||!active()));aiSend.classList.toggle('ai-stop-button',Boolean(aiAbort));aiSend.setAttribute('aria-label',aiAbort?uiText('停止','Stop'):uiText('发送','Send'));aiSend.title=aiSend.getAttribute('aria-label');}
    shell.classList.toggle('is-empty',empty);
    if(palette){palette.open=toolsExpanded&&!empty;const trigger=palette.querySelector(':scope > summary');trigger?.setAttribute('aria-expanded',String(palette.open));trigger?.setAttribute('aria-disabled',String(disabled));}
    const editorOpen=Boolean(editorHost.querySelector('.dge-floating-actions > details[open]'));
@@ -245,7 +225,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const visibleBottom=(win.visualViewport?.offsetTop||0)+(win.visualViewport?.height||win.innerHeight);
    body.style.setProperty('--ddw-property-bottom',Math.max(12,propertyOrigin.bottom-visibleBottom+8)+'px');
    body.style.setProperty('--ddw-panel-space',Math.max(90,origin.height-top-10)+'px');
-   if(panelMode)positionPopover(panel,panelMode==='history'?historyButton:aiButton);
+   if(panelMode==='history')positionPopover(panel,historyButton);
    for(const [key,trigger] of [['graphs',settingsButton],['results',informationButton]]){const item=editorPanel(key);if(item?.open)positionPopover(item.querySelector(':scope > .dge-float-content'),trigger,key==='graphs'&&win.innerWidth<=900);}
    if(palette?.open)positionPopover(palette.querySelector(':scope > .dge-overlay-tools'),palette.querySelector(':scope > summary'),true);
   }
@@ -255,14 +235,14 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   editorHost.addEventListener('toggle',queueChrome,true);
   editorHost.addEventListener('pointerdown',event=>{if(panelMode&&event.target.closest('.dge-overlay-node,.dge-overlay-edge,.dge-overlay-handle'))dismissPanels();},true);
   const outsidePointer=event=>{
-   if(destroyed||exportPreview||deletePending||aiDeletePending||noticeCurrent||!event.target?.closest)return;
+   if(destroyed||aiDialog?.open||exportPreview||deletePending||noticeCurrent||!event.target?.closest)return;
    if(!panelMode&&!toolsExpanded&&!editorHost.querySelector('.dge-floating-actions > details[open]'))return;
    if(event.target.closest('.ddw-side-actions,.ddw-side-panel,.dge-float-content,.dge-tool-palette')||historyButton.contains(event.target))return;
    dismissPanels();
   };
   const escapeKey=event=>{
-   if(event.key!=='Escape'||exportPreview||deletePending||aiDeletePending||noticeCurrent||(!panelMode&&!toolsExpanded&&!editorHost.querySelector('.dge-floating-actions > details[open]')))return;
-   event.preventDefault();event.stopPropagation();const focus=panelMode==='history'?historyButton:panelMode==='ai'?aiButton:editorPanel('graphs')?.open?settingsButton:editorPanel('results')?.open?informationButton:editorHost.querySelector('.dge-tool-palette > summary');
+   if(event.key!=='Escape'||aiDialog?.open||exportPreview||deletePending||noticeCurrent||(!panelMode&&!toolsExpanded&&!editorHost.querySelector('.dge-floating-actions > details[open]')))return;
+   event.preventDefault();event.stopPropagation();const focus=panelMode==='history'?historyButton:editorPanel('graphs')?.open?settingsButton:editorPanel('results')?.open?informationButton:editorHost.querySelector('.dge-tool-palette > summary');
    dismissPanels();focus?.focus({preventScroll:true});
   };
   doc.addEventListener('pointerdown',outsidePointer,true);doc.addEventListener('keydown',escapeKey,true);
@@ -327,7 +307,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   function mountPage(){
    const version=++editorVersion,current=()=>!destroyed&&version===editorVersion;
    editor?.destroy();editor=null;const p=active(),documentValue=p?.document||emptyDocument();
-   if(p)normalizeConversationPage(p,true);
+   if(p)normalizeAiPage(p,true);
    name.value=p?.name||'';nameFollowsGraph=false;requirement=p?.requirement||'';
    const initial=p?blank(p.name):emptyDocument();
    if(p&&(!p.viewState||typeof p.viewState!=='object'||Array.isArray(p.viewState)))p.viewState={};
@@ -356,21 +336,18 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   function newPage(){
    if(pages.length>=50){setStatus('最多保留 50 张绘图，请先导出并删除不再需要的历史绘图。');return;}
-   cancelDelete();collect();persist();abortAiRequest();const pageName=uiText('绘图 '+(pages.length+1),'Drawing '+(pages.length+1)),p={id:id(),name:pageName,document:blank(pageName),requirement:'',aiConversations:[],activeAiConversationId:'',createdAt:Date.now(),updatedAt:Date.now()};pages.push(p);activeId=p.id;persist();mountPage();setStatus('');
+   cancelDelete();collect();persist();abortAiRequest();const pageName=uiText('绘图 '+(pages.length+1),'Drawing '+(pages.length+1)),p={id:id(),name:pageName,document:blank(pageName),requirement:'',...(features.ai?{aiMessages:[]}:{}),createdAt:Date.now(),updatedAt:Date.now()};pages.push(p);activeId=p.id;persist();mountPage();setStatus('');
   }
   function togglePanel(mode){
-   if(mode==='ai'&&!features.ai)return;
    closeTools();editorHost.querySelector('.dge-selection-panel .dge-panel-close')?.click();closeEditorPanels();
-   const next=panelMode===mode?'':mode;if(panelMode==='ai'&&next!=='ai')abortAiRequest();
+   const next=panelMode===mode?'':mode;
    panelMode=next;renderPanel();syncChrome();
   }
   function renderPanel(){
-   if(panelMode==='ai'&&!features.ai)panelMode='';
    panel.style.visibility='hidden';panel.hidden=!panelMode;panel.replaceChildren();
-   panel.classList.toggle('ddw-ai-chat-panel',panelMode==='ai');
-   historyButton.setAttribute('aria-expanded',String(panelMode==='history'));aiButton?.setAttribute('aria-expanded',String(panelMode==='ai'));
+   historyButton.setAttribute('aria-expanded',String(panelMode==='history'));
    if(!panelMode){syncChrome();return;}
-   panel.setAttribute('aria-label',panelMode==='history'?uiText('历史绘图','Drawing history'):uiText('AI指导/生图','AI guidance / diagram'));
+   panel.setAttribute('aria-label',uiText('历史绘图','Drawing history'));
    if(panelMode==='history'){
     const list=el('div','ddw-history-list');
     // The persisted array is the creation order; visiting or editing a page
@@ -379,92 +356,99 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      const row=el('div','ddw-history-item'+(p.id===activeId?' is-current':'')),open=button(p.name,()=>switchPage(p.id),'ddw-history-open');
      open.setAttribute('data-i18n-content','');
      open.setAttribute('aria-current',String(p.id===activeId));
-     const remove=button('',()=>requestRemovePage(p.id,remove),'ddw-history-delete');remove.setAttribute('aria-label',uiText('删除绘图：'+p.name+'（'+p.id+'）','Delete drawing: '+p.name+'（'+p.id+'）'));remove.title=uiText('删除绘图','Delete drawing');remove.disabled=Boolean(deletePending||aiDeletePending);
+     const remove=button('',()=>requestRemovePage(p.id,remove),'ddw-history-delete');remove.setAttribute('aria-label',uiText('删除绘图：'+p.name+'（'+p.id+'）','Delete drawing: '+p.name+'（'+p.id+'）'));remove.title=uiText('删除绘图','Delete drawing');remove.disabled=Boolean(deletePending);
      row.append(open,remove);list.append(row);
     });if(!pages.length)list.append(el('p','ddw-history-empty','无'));panel.append(list);
-   }else renderAiChatPanel();
+   }
    syncChrome();
   }
-  function renderAiChatPanel(){
-   const page=active();if(!page){panel.append(el('p','ddw-ai-empty','请先新建一张画板。'));return;}
-   normalizeConversationPage(page);
-   const conversation=activeConversation(page);
-   const header=el('div','ddw-ai-chat-header'),heading=el('div','ddw-ai-chat-heading');
-   heading.append(el('strong','ddw-ai-chat-title',uiText('AI指导/生图','AI guidance / diagram')));
-   heading.append(el('p','ddw-ai-chat-hint',uiText('直接提问，或描述需要生成的离散数学图；生成结果会写入当前画板。','Ask a question or describe a discrete-math diagram; generated results are applied to this canvas.')));
-   const headerActions=el('div','ddw-ai-chat-header-actions');
-   const cancel=button(uiText('停止','Stop'),()=>{abortAiRequest();renderPanel();},'ddw-ai-cancel');
-   cancel.dataset.drawingAiCancel='true';cancel.hidden=!aiAbort;cancel.setAttribute('aria-label',uiText('停止当前请求','Stop current request'));
-   const create=button(uiText('新对话','New chat'),()=>{if(aiAbort)abortAiRequest();createConversation(page);renderPanel();panel.querySelector('.ddw-ai-input')?.focus({preventScroll:true});},'ddw-ai-new-chat');
-   const menu=el('details','ddw-ai-conversation-menu'),summary=el('summary','',uiText('对话记录','Conversations')+' · '+page.aiConversations.length);
-   const list=el('div','ddw-ai-conversation-list');
-   page.aiConversations.slice().reverse().forEach(item=>{
-    const row=el('div','ddw-ai-conversation-item'+(item.id===conversation?.id?' is-current':''));
-    const open=button(item.name||uiText('新对话','New conversation'),()=>{
-     if(aiRequest&&aiRequest.conversationId!==item.id)abortAiRequest();
-     page.activeAiConversationId=item.id;persist();renderPanel();
-    },'ddw-ai-conversation-open');
-    open.setAttribute('aria-current',String(item.id===conversation?.id));open.title=item.name||'';
-    const remove=button('×',()=>requestRemoveConversation(item.id,remove),'ddw-ai-conversation-delete');
-    remove.setAttribute('aria-label',uiText('删除对话：'+(item.name||'新对话'),'Delete conversation: '+(item.name||'New conversation')));
-    remove.title=uiText('删除对话','Delete conversation');remove.disabled=Boolean(deletePending||aiDeletePending);
-    row.append(open,remove);list.append(row);
-   });
-   if(!page.aiConversations.length)list.append(el('p','ddw-ai-history-empty',uiText('暂无历史对话','No saved conversations')));
-   menu.append(summary,list);headerActions.append(cancel,create,menu);header.append(heading,headerActions);
-   const transcript=el('div','ddw-ai-transcript');transcript.setAttribute('role','log');transcript.setAttribute('aria-live','polite');
-   if(!conversation||!conversation.messages.length){
-    transcript.append(el('p','ddw-ai-empty',uiText('可以直接提问当前画板，也可以描述需要生成的离散数学图。','Ask about the current canvas or describe a discrete-math diagram to generate.')));
-   }else{
-    conversation.messages.forEach(message=>{
-     if(message.role==='user'){
-      const row=el('div','msg user'),bubble=el('div','msg-bubble'),content=el('div','msg-content',message.content);
-      content.style.whiteSpace='pre-wrap';bubble.append(content);row.append(bubble);transcript.append(row);
-     }else{
-      const row=el('div','msg ai ddw-ai-message'+(message.status==='error'?' is-error':'')+(message.status==='pending'?' is-pending':''));
-      const target=el('div','ddw-ai-message-body');row.append(target);transcript.append(row);
-      const isCurrent=()=>!destroyed&&row.isConnected&&panelMode==='ai'&&activeId===page.id&&activeConversation(page)?.id===conversation.id;
-      if(root.DMateAIAnswer?.render){
-       try{Promise.resolve(root.DMateAIAnswer.render(target,message.content,{typography:'chat',isCurrent})).catch(()=>{if(isCurrent())target.textContent=message.content;});}
-       catch(_){target.textContent=message.content;}
-      }else target.textContent=message.content;
-     }
+  function resizeAiInput(){
+   if(!aiInput)return;
+   const base=win.matchMedia('(max-width:680px)').matches?36:38;
+   aiInput.style.setProperty('--ddw-ai-input-height',base+'px');
+   const height=Math.min(162,Math.max(base,aiInput.scrollHeight));
+   aiInput.style.setProperty('--ddw-ai-input-height',height+'px');
+   aiInput.style.overflowY=aiInput.scrollHeight>height?'auto':'hidden';
+   aiInputBox.classList.toggle('composer-expanded',height>base);
+  }
+  function submitAi(){
+   if(aiAbort){abortAiRequest();renderAiTranscript();return;}
+   if(!aiInput||aiSend.disabled||!active()||!aiInput.value.trim())return;
+   const value=aiInput.value;aiInput.value='';aiDrafts.delete(activeId);resizeAiInput();
+   void sendAiMessage(value);
+  }
+  function openAiDialog(){
+   if(!aiDialog||destroyed||!active())return;
+   dismissPanels();
+   if(!aiTranscript){
+    aiDialog.setAttribute('aria-label',uiText('AI指导/生图','AI guidance / diagram'));
+    const header=el('div','modal-head'),title=el('div','',uiText('AI指导/生图','AI guidance / diagram'));
+    const close=button('',()=>aiDialog.close(),'modal-close-dot');close.setAttribute('aria-label',uiText('关闭','Close'));close.title=uiText('关闭','Close');close.autofocus=true;
+    header.append(title,close);
+    aiTranscript=el('div','chat ddw-ai-transcript');aiTranscript.setAttribute('role','log');aiTranscript.setAttribute('aria-live','polite');
+    const composer=el('div','input-wrap ddw-ai-composer'),field=el('div','manual-question-composer');
+    aiInputBox=el('div','input');aiInput=el('textarea','ddw-ai-input');aiInput.rows=1;aiInput.maxLength=2000;
+    aiInput.setAttribute('aria-label',uiText('消息输入','Message input'));aiInput.setAttribute('enterkeyhint','send');aiInput.autocomplete='off';
+    aiSend=button('',submitAi,'ddw-ai-send');aiSend.dataset.drawingAiSend='true';
+    aiInput.addEventListener('input',()=>{aiDrafts.set(activeId,aiInput.value);resizeAiInput();syncChrome();});
+    aiInput.addEventListener('keydown',event=>{
+     if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&!aiAbort){event.preventDefault();submitAi();}
+    });
+    field.append(aiInput);aiInputBox.append(field,aiSend);composer.append(aiInputBox);aiDialog.append(header,aiTranscript,composer);
+    shell.append(aiDialog);
+    aiDialog.addEventListener('close',()=>{aiButton?.setAttribute('aria-expanded','false');if(!destroyed&&aiButton?.isConnected)aiButton.focus({preventScroll:true});});
+    aiTranscript.addEventListener('click',event=>{
+     if(!win.matchMedia('(max-width:680px)').matches||event.target.closest('button,a'))return;
+     const row=event.target.closest('.msg.user');if(row)row.classList.toggle('dmate-message-actions-open');
     });
    }
-   const composer=el('div','ddw-ai-composer input-wrap'),inputBox=el('div','input ddw-ai-input-box'),field=el('div','manual-question-composer');
-   const input=el('textarea','ddw-ai-input');input.rows=1;input.maxLength=2000;input.placeholder=uiText('输入问题，或描述要生成的图形…','Ask a question or describe a diagram…');
-   input.setAttribute('aria-label',uiText('AI指导/生图输入框','AI guidance and diagram input'));input.setAttribute('enterkeyhint','send');
-   input.addEventListener('input',()=>{input.style.height='38px';input.style.height=Math.min(162,Math.max(38,input.scrollHeight))+'px';inputBox.classList.toggle('composer-expanded',input.scrollHeight>38);syncChrome();});
-   const send=button('',()=>{const value=input.value;input.value='';input.style.height='38px';inputBox.classList.remove('composer-expanded');return sendAiMessage(value);},'ddw-guide-button ddw-ai-send');
-   send.dataset.drawingAiSend='true';send.setAttribute('aria-label',uiText('发送','Send'));send.title=uiText('发送','Send');send.append(sendIcon());
-   input.addEventListener('keydown',event=>{
-    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(!send.disabled){const value=input.value;input.value='';input.style.height='38px';inputBox.classList.remove('composer-expanded');void sendAiMessage(value);}}
-   });
-   field.append(input);inputBox.append(field,send);composer.append(inputBox);panel.append(header,transcript,composer);
-   transcript.scrollTop=transcript.scrollHeight;
+   aiInput.value=aiDrafts.get(activeId)||'';
+   if(!aiDialog.open)aiDialog.showModal();
+   aiButton?.setAttribute('aria-expanded','true');renderAiTranscript(true);resizeAiInput();syncChrome();
   }
-  function syncDeleteButtons(){for(const control of panel.querySelectorAll('.ddw-history-delete,.ddw-ai-conversation-delete'))control.disabled=Boolean(deletePending||aiDeletePending);}
-  function cancelDelete(){deletePending=null;aiDeletePending=null;root.DMateDeleteConfirm?.cancel(shell);syncDeleteButtons();}
-  async function requestRemoveConversation(conversationId,trigger){
-   const page=active(),conversation=page?.aiConversations?.find(row=>row.id===conversationId);
-   if(!page||!conversation||deletePending||aiDeletePending||destroyed)return;
-   if(aiRequest?.conversationId===conversationId){abortAiRequest();renderPanel();}
-   const op={pageId:activeId,page,conversation,snapshot:fingerprint(conversation),trigger};aiDeletePending=op;
-   const settings={title:'删除这个对话？',body:'删除后，这段对话记录将不可恢复。',confirmText:'删除对话',confirmTone:'danger'};
-   try{
-    if(typeof root.DMateDeleteConfirm?.request!=='function')throw new Error(uiText('删除确认界面未加载，请刷新后重试。'));
-    const confirmed=await root.DMateDeleteConfirm.request(shell,settings);
-    const currentPage=pages.find(row=>row.id===op.pageId),current=currentPage?.aiConversations?.find(row=>row.id===conversationId);
-    if(!confirmed||destroyed||aiDeletePending!==op||currentPage!==op.page||current!==op.conversation||fingerprint(current)!==op.snapshot)return;
-    page.aiConversations=page.aiConversations.filter(row=>row.id!==conversationId);
-    if(page.activeAiConversationId===conversationId)page.activeAiConversationId=page.aiConversations.at(-1)?.id||'';
-    page.updatedAt=Date.now();persist();renderPanel();
-   }catch(error){if(!destroyed&&aiDeletePending===op)setStatus(error?.message||'无法删除对话，请重试。');}
-   finally{if(aiDeletePending===op){aiDeletePending=null;if(!destroyed){syncDeleteButtons();(trigger?.isConnected?trigger:aiButton)?.focus({preventScroll:true});}}}
+  function removeAiMessage(page,message){
+   if(destroyed||page!==active()||aiAbort)return;
+   page.aiMessages=page.aiMessages.filter(row=>row.id!==message.id);page.updatedAt=Date.now();
+   persist();renderAiTranscript();
   }
+  function renderAiTranscript(forceBottom=false){
+   if(!aiDialog?.open||!aiTranscript)return;
+   const page=active();if(!page)return;
+   normalizeAiPage(page,true);
+   const previousTop=aiTranscript.scrollTop,atBottom=aiTranscript.scrollHeight-aiTranscript.clientHeight-previousTop<48;
+   aiTranscript.replaceChildren();
+   for(const message of page.aiMessages){
+    const row=el('div','msg '+(message.role==='user'?'user':'ai')+(message.status==='error'?' is-error':''));
+    const target=el('div','msg-content');
+    if(message.role==='user'){
+     const bubble=el('div','msg-bubble');target.textContent=message.content;target.style.whiteSpace='pre-wrap';bubble.append(target);row.append(bubble);
+    }else{
+     row.append(target);
+     const isCurrent=()=>!destroyed&&row.isConnected&&aiDialog.open&&activeId===page.id;
+     if(root.DMateAIAnswer?.render){
+      try{Promise.resolve(root.DMateAIAnswer.render(target,message.content,{typography:'chat',isCurrent})).catch(()=>{if(isCurrent())target.textContent=message.content;});}
+      catch(_){target.textContent=message.content;}
+     }else target.textContent=message.content;
+    }
+    if(message.status!=='pending'){
+     const actions=el('div','msg-actions');
+     const remove=button('',()=>removeAiMessage(page,message),'chat-message-delete danger');
+     remove.setAttribute('aria-label',uiText('删除消息','Delete message'));remove.title=remove.getAttribute('aria-label');remove.disabled=Boolean(aiAbort);
+     const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
+     for(const [k,v] of Object.entries({width:'18',height:'18',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
+     for(const d of ['M3 6h18','M8 6V4h8v2','M19 6l-1 14H6L5 6','M10 10v6','M14 10v6']){const p=doc.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',d);svg.append(p);}
+     remove.append(svg);actions.append(remove);row.append(actions);
+    }
+    aiTranscript.append(row);
+   }
+   aiTranscript.scrollTop=forceBottom||atBottom?aiTranscript.scrollHeight:previousTop;
+   syncChrome();
+  }
+  function syncDeleteButtons(){for(const control of panel.querySelectorAll('.ddw-history-delete'))control.disabled=Boolean(deletePending);}
+  function cancelDelete(){deletePending=null;root.DMateDeleteConfirm?.cancel(shell);syncDeleteButtons();}
   function deletionSnapshot(page){return fingerprint({...page,document:page.id===activeId?currentDocument():page.document});}
   async function requestRemovePage(pageId,trigger){
-   const page=pages.find(item=>item.id===pageId);if(!page||deletePending||aiDeletePending||destroyed)return;
+   const page=pages.find(item=>item.id===pageId);if(!page||deletePending||destroyed)return;
    const op={id:pageId,page,activeId,snapshot:deletionSnapshot(page),trigger};deletePending=op;
    const settings={title:'删除这个绘图？',body:options.deleteConfirmationBody??'删除后，绘画内容将不可恢复',confirmText:'删除绘图',confirmTone:'danger'};
    try{
@@ -521,23 +505,21 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   async function sendAiMessage(value){
    const text=String(value||'').trim();
-   if(!features.ai||aiAbort||destroyed||!host.isConnected||panelMode!=='ai'||!active()||!text)return;
-   collect();const page=active();normalizeConversationPage(page);
-   const conversation=activeConversation(page)||createConversation(page);if(!conversation)return;
-   const selectedPage=activeId,selectedConversation=conversation.id,kind=isDiagramGenerationRequest(text)?'generate':'guide';
+   if(!features.ai||aiAbort||destroyed||!host.isConnected||!aiDialog?.open||!active()||!text)return;
+   collect();const page=active();normalizeAiPage(page,true);
+   const selectedPage=activeId,kind=isDiagramGenerationRequest(text)?'generate':'guide';
    const now=Date.now(),userMessage={id:id(),role:'user',content:text,createdAt:now,kind:'text',status:'complete'};
-   if(!conversation.messages.length||conversation.name===uiText('新对话','New conversation'))conversation.name=Array.from(text.replace(/\s+/g,' ').trim()).slice(0,28).join('')||uiText('新对话','New conversation');
-   conversation.messages.push(userMessage);
+   page.aiMessages.push(userMessage);
    const pendingMessage={id:id(),role:'assistant',content:kind==='generate'?uiText('正在生成中','Generating'):uiText('正在思考中','Thinking'),
     createdAt:Date.now(),kind:'pending',status:'pending'};
-   conversation.messages.push(pendingMessage);conversation.updatedAt=Date.now();
+   page.aiMessages.push(pendingMessage);page.updatedAt=Date.now();
    page.requirement=text.slice(0,2000);page.updatedAt=Date.now();requirement=page.requirement;
-   const history=conversationHistory(conversation.messages.slice(0,-2)),snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
+   const history=conversationHistory(page.aiMessages.slice(0,-2)),snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
    const epoch=++aiEpoch,controller=new win.AbortController();aiAbort=controller;aiTask=kind;
-   aiRequest={pageId:selectedPage,conversationId:selectedConversation,pendingMessageId:pendingMessage.id};
-   persist();renderPanel();queueMicrotask(()=>panel.querySelector('.ddw-ai-input')?.focus({preventScroll:true}));
-   const isCurrent=()=>!destroyed&&host.isConnected&&epoch===aiEpoch&&panelMode==='ai'&&activeId===selectedPage
-    &&activeConversation()?.id===selectedConversation&&fingerprint(currentDocument())===snapshotKey;
+   aiRequest={pageId:selectedPage,pendingMessageId:pendingMessage.id};
+   persist();renderAiTranscript(true);
+   const isCurrent=()=>!destroyed&&host.isConnected&&epoch===aiEpoch&&activeId===selectedPage
+    &&fingerprint(currentDocument())===snapshotKey;
    try{
     const language=root.DMateI18n?.getLanguage?.()||doc.documentElement.lang||'zh-CN';
     if(kind==='generate'){
@@ -545,7 +527,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      const result=await root.DMateMathDiagram.generate(text,language,controller.signal,{history,currentDocument:snapshot});
      if(!isCurrent())return;
      applyGeneratedDocument(result.document,result.title,text);
-     pendingMessage.content=uiText('已在当前画板生成「'+result.title+'」。你可以继续告诉我需要调整的内容。','Generated “'+result.title+'” on the current canvas. Tell me what you would like to adjust.');
+     pendingMessage.content=uiText('已在当前画板生成「'+result.title+'」。','Generated “'+result.title+'” on the current canvas.');
      pendingMessage.kind='generated';
     }else{
      const response=await win.fetch('/drawing/guide',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -555,14 +537,14 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      if(!response.ok||result.ok!==true||typeof result.answer!=='string'||!result.answer.trim())throw new Error(result.error||uiText('AI 指导暂时失败，请重试。'));
      pendingMessage.content=result.answer;pendingMessage.kind='answer';
     }
-    pendingMessage.status='complete';conversation.updatedAt=Date.now();page.updatedAt=Date.now();persist();
+    pendingMessage.status='complete';page.updatedAt=Date.now();page.updatedAt=Date.now();persist();
    }catch(error){
     if(isCurrent()&&error?.name!=='AbortError'){
      pendingMessage.content=error?.message||uiText('AI 请求失败，请重试。');pendingMessage.kind='error';pendingMessage.status='error';
-     conversation.updatedAt=Date.now();persist();
+     page.updatedAt=Date.now();persist();
     }
    }finally{
-    if(epoch===aiEpoch){aiAbort=null;aiTask='';aiRequest=null;if(!destroyed){persist();renderPanel();}}
+    if(epoch===aiEpoch){aiAbort=null;aiTask='';aiRequest=null;if(!destroyed){persist();renderAiTranscript();syncChrome();}}
    }
   }
   async function makeImage(){
@@ -649,7 +631,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   return{getDocument:()=>clone(currentDocument()),getPages:()=>clone(pages),isBusy:()=>uploadBusy,flush,
    hasUnsavedChanges:()=>Boolean(sessionState.galleryDirty||pendingSaves),
    fitView:()=>editor?.fitView?.(),
-   destroy(){if(destroyed)return;abortAiRequest();collect();persist(false);destroyed=true;noticeQueue=[];if(noticeFrame)win.cancelAnimationFrame(noticeFrame);root.DMateDeleteConfirm?.cancel(noticeOwner);cancelDelete();closeExportPreview();clearTimeout(timer);if(chromeFrame)win.cancelAnimationFrame(chromeFrame);chromeObserver.disconnect();resizeObserver?.disconnect();doc.removeEventListener('pointerdown',outsidePointer,true);doc.removeEventListener('keydown',escapeKey,true);doc.removeEventListener('scroll',documentScrolled,true);win.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('scroll',queueChrome);win.removeEventListener('pagehide',pageHide);editor?.destroy();exportButton.remove();if(!exportHeader.querySelector(':scope > .ddw-header-export'))exportHeader.classList.remove('has-drawing-header-export');host.replaceChildren();host.classList.remove('has-drawing-workspace');}};
+   destroy(){if(destroyed)return;if(aiDialog?.open)aiDialog.close();abortAiRequest();collect();persist(false);destroyed=true;noticeQueue=[];if(noticeFrame)win.cancelAnimationFrame(noticeFrame);root.DMateDeleteConfirm?.cancel(noticeOwner);cancelDelete();closeExportPreview();clearTimeout(timer);if(chromeFrame)win.cancelAnimationFrame(chromeFrame);chromeObserver.disconnect();resizeObserver?.disconnect();doc.removeEventListener('pointerdown',outsidePointer,true);doc.removeEventListener('keydown',escapeKey,true);doc.removeEventListener('scroll',documentScrolled,true);win.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('resize',queueChrome);win.visualViewport?.removeEventListener('scroll',queueChrome);win.removeEventListener('pagehide',pageHide);editor?.destroy();exportButton.remove();if(!exportHeader.querySelector(':scope > .ddw-header-export'))exportHeader.classList.remove('has-drawing-header-export');host.replaceChildren();host.classList.remove('has-drawing-workspace');}};
  }
  root.DMateDrawingWorkspace={mount,blankDocument:blank};
 })(typeof window!=='undefined'?window:globalThis);
