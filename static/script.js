@@ -4508,6 +4508,38 @@ function isCurrentSessionTyping() {
     );
 }
 
+function syncAiThinkingPlaceholder() {
+    const chat = document.getElementById("chat");
+    if (!chat) return;
+
+    const session = getCurrent();
+    const sessionId = session?.id;
+    const key = sessionId == null ? "" : sessionBusyKey(sessionId);
+    const imageBatchActive = typeof ocrBatchRuns !== "undefined"
+        && Boolean(ocrBatchRuns.get(key)?.cancelled === false);
+    const streamVisible = Boolean(currentRequestStreamPreview()?.element?.isConnected);
+    const answering = isCurrentSessionTyping() || streamVisible;
+    const waiting = sessionId != null
+        && (isSessionBusy(sessionId) || isSessionPendingAiStart(sessionId));
+    const shouldShow = waiting && !answering && !imageBatchActive && !ocrReviewInProgress;
+
+    let placeholder = chat.querySelector(":scope > .ai-thinking-placeholder");
+    if (!shouldShow) {
+        placeholder?.remove();
+        return;
+    }
+    if (!placeholder) {
+        placeholder = document.createElement("div");
+        placeholder.className = "ai-thinking-placeholder";
+        placeholder.setAttribute("role", "status");
+        placeholder.setAttribute("aria-live", "polite");
+        placeholder.setAttribute("aria-busy", "true");
+        placeholder.textContent = "正在思考中";
+        chat.appendChild(placeholder);
+        scrollChatToBottom();
+    }
+}
+
 function refreshInputAvailability() {
     const editing = Boolean(composerMessageEdit);
     const pendingStart = isSessionPendingAiStart(currentId);
@@ -4529,14 +4561,9 @@ function refreshInputAvailability() {
     let statusText = "";
     const placeholder = "询问DMate";
 
-    // The graph editor is a modal: composer status text sits behind it and
-    // is unreadable. Do not render an OCR-specific lock banner or placeholder.
-    // Keep the real input lock while the editor is open.
-    if (!editing && !ocrReviewInProgress && typingNow) {
-        statusText = "AI 正在回答";
-    } else if (!editing && !ocrReviewInProgress && waitingReply) {
-        statusText = "AI 正在思考";
-    }
+    // AI waiting state is shown in the chat as a dedicated placeholder block,
+    // not as a second line beneath the composer.
+    syncAiThinkingPlaceholder();
 
     const editLimit = editing ? chatMessageEditLimit(composerMessageEdit.message) : 0;
     const editOverLimit = editing && Array.from(input?.value || "").length > editLimit;
@@ -18946,6 +18973,7 @@ function renderChat(preparedReply = null, options = {}) {
         lastTypingAutoScrollAt = 0;
     }
     streamPreview?.attach(chat);
+    syncAiThinkingPlaceholder();
 
     const shouldStickBottom = Boolean(
         forceChatBottomOnce
