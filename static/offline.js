@@ -17,6 +17,9 @@
     noteDrafts:new Map(), noteDeletePending:null,
     appearanceQueue: Promise.resolve(), viewSaveQueue:Promise.resolve(), viewSnapshot:"", transferBusy:false
   };
+  let baseResourcesReady = false;
+  let translationsLoaded = false;
+  let translationsLoadPromise = null;
   const panelMeta = {
     mistakes: ["错题本", "在本机查看、整理和复习已保存的错题。"],
     notes: ["笔记本", "把自己的理解、推导和学习记录保存在本机。"],
@@ -337,23 +340,43 @@
   }
 
   async function loadResources() {
-    const [concepts, questions, graph, translations] = await Promise.all([
+    const [concepts, questions, graph] = await Promise.all([
       fetch("/static/offline-content/concepts.zh-CN.json?v=34", {cache:"no-store"}).then(r => { if(!r.ok) throw Error("概念库资源不可用"); return r.json(); }),
       fetch("/static/offline-content/questions.zh-CN.json?v=34", {cache:"no-store"}).then(r => { if(!r.ok) throw Error("题库资源不可用"); return r.json(); }),
-      fetch("/static/offline-content/knowledge_graph.json?v=28", {cache:"no-store"}).then(r => { if(!r.ok) throw Error("知识图谱资源不可用"); return r.json(); }),
-      fetch("/static/offline-content/translations.en.json?v=34", {cache:"no-store"}).then(r => { if(!r.ok) throw Error("英文学习内容资源不可用"); return r.json(); })
+      fetch("/static/offline-content/knowledge_graph.json?v=28", {cache:"no-store"}).then(r => { if(!r.ok) throw Error("知识图谱资源不可用"); return r.json(); })
     ]);
     state.concepts = Array.isArray(concepts.concepts) ? concepts.concepts : [];
     state.questions = Array.isArray(questions.questions) ? questions.questions : [];
     state.graph = graph;
-    if (translations.schema_version !== 1 || translations.language !== "en"
-        || translations.source_pack_versions?.concepts !== concepts.pack_version
-        || translations.source_pack_versions?.questions !== questions.pack_version
-        || state.concepts.some(item => !translations.concepts?.[item.id])
-        || state.questions.some(item => !translations.questions?.[item.id])) {
-      throw Error(tr("中英文学习内容版本不一致，请联网更新离线资源。", "The Chinese and English study packs do not match. Reconnect to update offline resources."));
+  }
+
+  async function loadTranslations() {
+    if (translationsLoaded) return;
+    if (!baseResourcesReady) throw new Error("学习资源尚未准备完成");
+    if (!translationsLoadPromise) {
+      translationsLoadPromise = fetch("/static/offline-content/translations.en.json?v=34", {cache:"no-store"})
+        .then(response => {
+          if (!response.ok) throw Error("英文学习内容资源不可用");
+          return response.json();
+        })
+        .then(translations => {
+          if (translations.schema_version !== 1 || translations.language !== "en"
+              || translations.source_pack_versions?.concepts !== state.concepts.pack_version
+              || translations.source_pack_versions?.questions !== state.questions.pack_version
+              || state.concepts.some(item => !translations.concepts?.[item.id])
+              || state.questions.some(item => !translations.questions?.[item.id])) {
+            throw Error(tr("中英文学习内容版本不一致，请联网更新离线资源。", "The Chinese and English study packs do not match. Reconnect to update offline resources."));
+          }
+          state.translations = translations;
+          translationsLoaded = true;
+        });
     }
-    state.translations = translations;
+    try {
+      await translationsLoadPromise;
+    } catch (error) {
+      translationsLoadPromise = null;
+      throw error;
+    }
   }
 
   function networkOnline() {
@@ -1484,10 +1507,20 @@
       article.focus({preventScroll:true});
     });
     window.addEventListener("dmate:languagechange", event => {
-      if (state.panel === "questions") renderQuestions();
-      if (state.panel === "concepts") renderConcepts();
-      if (state.panel === "mistakes") void renderMistakes();
-      if (state.panel === "notes") void renderNotes().catch(error => toast(storageError(error)));
+      const rerender = () => {
+        if (state.panel === "questions") renderQuestions();
+        if (state.panel === "concepts") renderConcepts();
+        if (state.panel === "mistakes") void renderMistakes();
+        if (state.panel === "notes") void renderNotes().catch(error => toast(storageError(error)));
+      };
+      if (event.detail?.language === "en" && baseResourcesReady && !translationsLoaded) {
+        void loadTranslations().then(rerender).catch(() => {
+          showStorageStartupStatus(tr("英文学习内容暂不可用，已切换为中文。联网后可以重新尝试。", "English study content is unavailable; the workspace switched to Chinese. Reconnect and retry."), false);
+          window.DMateI18n?.setLanguage?.("zh-CN", false);
+        });
+      } else {
+        rerender();
+      }
       if (event.detail?.persist !== false) {
         void put("settings", {id:"language",value:event.detail.language,updatedAt:Date.now()})
           .catch(() => toast(tr("语言偏好暂时无法保存", "The language preference could not be saved.")));
@@ -1520,7 +1553,16 @@
         resources
       ]);
       if (!loaded.ok) throw loaded.error;
+      baseResourcesReady = true;
       if (language?.value === "en" || language?.value === "zh-CN") window.DMateI18n?.setLanguage?.(language.value, false);
+      let translationWarning = false;
+      if (english()) {
+        try { await loadTranslations(); }
+        catch (_) {
+          translationWarning = true;
+          window.DMateI18n?.setLanguage?.("zh-CN", false);
+        }
+      }
       configureRenderer();
       loadLibrarySelections(selections);
       bind();
@@ -1542,6 +1584,8 @@
       setNetworkStatus();
       if (legacyWarning || state.storage.migrationWarnings?.length)
         showStorageStartupStatus(tr("部分旧资料暂未迁移，源数据仍保留；当前本地资料可继续使用。刷新后可重试。", "Some legacy data could not be migrated; its source is retained and local data remains available. Reload to retry."));
+      if (translationWarning)
+        showStorageStartupStatus(tr("英文学习内容暂不可用，已切换为中文。联网后可以重新尝试。", "English study content is unavailable; the workspace switched to Chinese. Reconnect and retry."), false);
     } catch (error) {
       showStorageStartupStatus(storageError(error), true);
     } finally {
