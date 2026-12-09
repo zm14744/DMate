@@ -72,7 +72,7 @@ async function disconnectWorkerNetwork(browser, workerURL) {
     assert.deepEqual(await compressedPack.body(), await plainPack.body(), 'Compressed study content decodes to the original bytes');
     const sharedAssets = await Promise.all(['/static/dmate-main.css?v=98', '/static/graph-editor.css?v=29', '/static/button-themes.css?v=72', '/static/scrollbars.css?v=27', '/static/scrollbars.js?v=27',
       '/static/select-controls.css?v=46', '/static/control-focus.js?v=1', '/static/mobile-select.js?v=27', '/static/offline.css?v=82',
-      '/static/appearance-panels.css?v=7', '/static/dmate-shared-overrides.css?v=29',
+      '/static/appearance-panels.css?v=7', '/static/dmate-shared-overrides.css?v=30',
       '/static/concept-notebook.css?v=23', '/static/notebook-sheet.js?v=6', '/static/textarea-autosize.css?v=1', '/static/textarea-autosize.js?v=1',
       '/static/drawing-workspace.css?v=61', '/static/graph-editor.js?v=56', '/static/graph-editor-overlay.js?v=43', '/static/drawing-workspace.js?v=66', '/static/drawing-export.js?v=39',
       '/static/modal-chrome.css?v=2', '/static/modal-text.js?v=53', '/static/delete-confirm.js', '/static/guest-session.js?v=54', '/static/offline-interface-state.js?v=1', '/static/language.js?v=59',
