@@ -368,7 +368,8 @@ async function run(browser, width) {
     await revealInterface(page);
     assert.equal(await page.evaluate(() => navigator.onLine), false, 'The reload really runs with browser networking disabled');
     await hookRenderer(page); const data = await packs(page);
-    for (const url of [conceptsURL, questionsURL, translationsURL]) assert.ok(cachedResponses.has(url), 'Actual deployed pack is served by the offline worker: ' + url);
+    for (const url of [conceptsURL, questionsURL]) assert.ok(cachedResponses.has(url), 'Chinese study pack is served by the offline worker: ' + url);
+    assert.equal(cachedResponses.has(translationsURL), false, 'English translations are not fetched during Chinese startup');
     await languageChoice(page, 'zh-CN'); await navigation(page, 'concepts');
     assert.equal(await page.locator('#conceptSearch,#questionSearch').count(), 0,
       'Concept and exercise libraries have no search controls offline');
@@ -384,6 +385,7 @@ async function run(browser, width) {
       assert.equal(await page.locator('#conceptList .concept-item.active').getAttribute('data-concept-id'), data.concept.id, 'Language change preserves the selected concept');
       await assertContent(page, 'concepts', data.concept.id, language, references[language]);
       if (language === 'en') {
+        assert.ok(cachedResponses.has(translationsURL), 'English translations load on demand through the offline worker');
         const count = await page.locator('#conceptList .concept-item').count();
         assert.equal(await page.locator('#conceptCount').textContent(), count + (count === 1 ? ' concept' : ' concepts'), 'English filtered counters use the correct singular/plural');
       }
