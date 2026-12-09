@@ -162,7 +162,9 @@
         if (!target) return false;
         if (target.querySelector?.('mjx-container')) return true;
         const source = target.textContent || '';
-        return /\\$\\$[\\s\\S]+?\\$\\$|\\\\\\[[\\s\\S]+?\\\\\\]|\\\\\\([\\s\\S]+?\\\\\\)|(?<!\\\\)\\$(?!\\$)[^$\\n]+(?<!\\\\)\\$/.test(source);
+        const singleDollarDelimiters = source.match(/(?<!\\)\$(?!\$)/g) || [];
+        return source.includes('$$') || source.includes('\\(') || source.includes('\\[')
+            || singleDollarDelimiters.length >= 2;
     }
 
     function ensureOfflineMathJax() {
