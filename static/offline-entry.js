@@ -25,6 +25,11 @@
   }
   async function prepareOfflineResources() {
     if (!supportsWorker) return;
+    // Ask the browser to protect this origin's Cache Storage and IndexedDB
+    // from automatic eviction when persistent storage is available.
+    try {
+      if (navigator.storage?.persist) void navigator.storage.persist().catch(() => {});
+    } catch (_) {}
     if (!preparation) preparation = navigator.serviceWorker.register(workerURL,{scope:"/"})
       .then(registration => {
         if (navigator.onLine) {
