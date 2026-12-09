@@ -1,6 +1,6 @@
 "use strict";
-const CACHE_NAME = "dmate-offline-shell-v171";
-const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v170";
+const CACHE_NAME = "dmate-offline-shell-v172";
+const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v171";
 const CACHE_READY = "/__dmate_offline_ready__/"+CACHE_NAME;
 const PRECACHE = [
   "/static/appearance-bootstrap.js?v=6",
@@ -67,7 +67,7 @@ const PRECACHE = [
   "/static/vendor/fflate-0.8.2/fflate.min.js",
   "/static/offline-backup.js?v=3",
   "/static/backup-download.js?v=1",
-  "/static/offline-entry.js?v=52",
+  "/static/offline-entry.js?v=53",
   "/static/notebook-sheet.js?v=6",
   "/static/offline.js?v=89",
   "/static/offline-content/concepts.zh-CN.json?v=34",
