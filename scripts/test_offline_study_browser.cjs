@@ -141,6 +141,7 @@ async function languageChoice(page, language) {
   await page.locator('#appearanceModal:not(.hidden)').waitFor();
   await page.locator('#appearanceModal [data-dmate-language="' + language + '"]').click();
   await page.waitForFunction(value => document.documentElement.dataset.uiLanguage === value, language);
+  if (language === 'en') await page.waitForFunction(() => document.documentElement.dataset.offlineTranslationsReady === 'true');
   await page.locator('#appearanceClose').click();
   await page.locator('#appearanceModal').waitFor({ state: 'hidden' });
   if (reopen) await openLibraryDetail(page, reopen);
