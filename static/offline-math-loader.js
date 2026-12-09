@@ -7,7 +7,7 @@
     if (!target) return false;
     if (target.querySelector?.("mjx-container")) return true;
     const source = target.textContent || "";
-    const singleDollarDelimiters = source.match(/(?<!\\)\$(?!\$)/g) || [];
+    const singleDollarDelimiters = source.match(/(^|[^\\])\$(?!\$)/g) || [];
     return source.includes("$$") || source.includes("\\(") || source.includes("\\[")
       || singleDollarDelimiters.length >= 2;
   }
