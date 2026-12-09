@@ -152,62 +152,17 @@
         return result;
     }
 
-    let offlineMathJaxPromise = null;
-
-    function isOfflineWorkspace() {
-        return root.document?.documentElement?.hasAttribute('data-offline-workspace') === true;
-    }
-
-    function targetContainsMath(target) {
-        if (!target) return false;
-        if (target.querySelector?.('mjx-container')) return true;
-        const source = target.textContent || '';
-        const singleDollarDelimiters = source.match(/(?<!\\)\$(?!\$)/g) || [];
-        return source.includes('$$') || source.includes('\\(') || source.includes('\\[')
-            || singleDollarDelimiters.length >= 2;
-    }
-
-    function ensureOfflineMathJax() {
-        if (!isOfflineWorkspace() || typeof root.MathJax?.typesetPromise === 'function') {
-            return Promise.resolve(root.MathJax);
-        }
-        if (!offlineMathJaxPromise) {
-            offlineMathJaxPromise = new Promise((resolve, reject) => {
-                const script = root.document.createElement('script');
-                script.src = '/static/vendor/mathjax-3.2.2/es5/tex-svg.js';
-                script.async = true;
-                script.dataset.dmateMathjax = 'true';
-                script.onload = () => {
-                    if (typeof root.MathJax?.typesetPromise === 'function') resolve(root.MathJax);
-                    else {
-                        offlineMathJaxPromise = null;
-                        reject(new Error('MathJax failed to initialize'));
-                    }
-                };
-                script.onerror = () => {
-                    offlineMathJaxPromise = null;
-                    reject(new Error('MathJax could not be loaded'));
-                };
-                root.document.head.append(script);
-            });
-        }
-        return offlineMathJaxPromise;
-    }
-
     function renderMath(target, isCurrent) {
-        // MathJax is deliberately deferred in the local workspace: graph,
-        // notes and other non-mathematical panels do not need its large bundle.
-        // All math rendering still shares one queue and one MathJax document.
+        // Startup may still be loading TeX extensions on the first reply.
+        // History, streamed previews and answer panels share one MathJax
+        // document, so they must not typeset it concurrently.
         const render = async () => {
             try {
-                const targets = Array.isArray(target) ? target : target ? [target] : undefined;
-                const current = isCurrent && targets ? targets.filter(isCurrent) : targets;
-                if (current?.length === 0) return;
-                const offlineWorkspace = isOfflineWorkspace();
-                if (offlineWorkspace && current && !current.some(targetContainsMath)) return;
-                if (offlineWorkspace) await ensureOfflineMathJax();
                 await root.MathJax?.startup?.promise;
                 if (typeof root.MathJax?.typesetPromise !== 'function') return;
+                const targets = Array.isArray(target) ? target : target ? [target] : undefined;
+                const current = isCurrent ? targets?.filter(isCurrent) : targets;
+                if (current?.length === 0) return;
                 await root.MathJax.typesetPromise(current);
             } catch (error) {
                 // A presentation failure must not discard a completed answer
