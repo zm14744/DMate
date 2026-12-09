@@ -113,8 +113,17 @@
         void automaticallyOpenOffline();
     });
   }
-  // Start before window.load: already-open pages can lose their connection
-  // while other assets are still loading, and restored pages may start offline.
-  void prepareOfflineResources();
+  // Let the online workspace become interactive before the large offline
+  // cache is prepared. Explicit entry and reconnection still start preparation
+  // immediately; an already-cached shell can still switch offline at once.
+  function scheduleOfflinePreparation() {
+    if (!supportsWorker || !navigator.onLine) return;
+    const start = () => setTimeout(() => {
+      if (navigator.onLine) void prepareOfflineResources();
+    }, 1500);
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, {once:true});
+  }
+  scheduleOfflinePreparation();
   void automaticallyOpenOffline();
 })();
