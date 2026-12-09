@@ -18,6 +18,8 @@
     appearanceQueue: Promise.resolve(), viewSaveQueue:Promise.resolve(), viewSnapshot:"", transferBusy:false
   };
   let baseResourcesReady = false;
+  let conceptPackVersion = null;
+  let questionPackVersion = null;
   let translationsLoaded = false;
   let translationsLoadPromise = null;
   const panelMeta = {
@@ -345,6 +347,8 @@
       fetch("/static/offline-content/questions.zh-CN.json?v=34", {cache:"no-store"}).then(r => { if(!r.ok) throw Error("题库资源不可用"); return r.json(); }),
       fetch("/static/offline-content/knowledge_graph.json?v=28", {cache:"no-store"}).then(r => { if(!r.ok) throw Error("知识图谱资源不可用"); return r.json(); })
     ]);
+    conceptPackVersion = concepts.pack_version;
+    questionPackVersion = questions.pack_version;
     state.concepts = Array.isArray(concepts.concepts) ? concepts.concepts : [];
     state.questions = Array.isArray(questions.questions) ? questions.questions : [];
     state.graph = graph;
@@ -361,8 +365,8 @@
         })
         .then(translations => {
           if (translations.schema_version !== 1 || translations.language !== "en"
-              || translations.source_pack_versions?.concepts !== state.concepts.pack_version
-              || translations.source_pack_versions?.questions !== state.questions.pack_version
+              || translations.source_pack_versions?.concepts !== conceptPackVersion
+              || translations.source_pack_versions?.questions !== questionPackVersion
               || state.concepts.some(item => !translations.concepts?.[item.id])
               || state.questions.some(item => !translations.questions?.[item.id])) {
             throw Error(tr("中英文学习内容版本不一致，请联网更新离线资源。", "The Chinese and English study packs do not match. Reconnect to update offline resources."));
