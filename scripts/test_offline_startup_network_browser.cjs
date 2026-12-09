@@ -59,6 +59,8 @@ async function realNetwork(browser) {
     // The English translation pack and MathJax are deferred until they are needed.
     await page.waitForLoadState('networkidle');
     assert.equal(packs.size,3,'Only the three Chinese study packs load before encrypted storage is ready');
+    assert.equal(await page.evaluate(() => typeof window.MathJax?.typesetPromise), 'undefined',
+      'The MathJax engine stays unloaded while the initial graph contains no formulas');
     await pending(page);
     const document = await page.evaluate(()=>window.__startupDocument);
     await context.setOffline(true);
