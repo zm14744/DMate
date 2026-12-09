@@ -367,9 +367,11 @@ async function run(browser, width) {
     await page.waitForFunction(() => document.documentElement.dataset.offlineReady === 'true');
     await revealInterface(page);
     assert.equal(await page.evaluate(() => navigator.onLine), false, 'The reload really runs with browser networking disabled');
+    const startupResponses = new Set(cachedResponses);
     await hookRenderer(page); const data = await packs(page);
-    for (const url of [conceptsURL, questionsURL]) assert.ok(cachedResponses.has(url), 'Chinese study pack is served by the offline worker: ' + url);
-    assert.equal(cachedResponses.has(translationsURL), false, 'English translations are not fetched during Chinese startup');
+    for (const url of [conceptsURL, questionsURL]) assert.ok(startupResponses.has(url), 'Chinese study pack is served by the offline worker: ' + url);
+    assert.equal(startupResponses.has(translationsURL), false, 'English translations are not fetched during Chinese startup');
+    cachedResponses.clear();
     await languageChoice(page, 'zh-CN'); await navigation(page, 'concepts');
     assert.equal(await page.locator('#conceptSearch,#questionSearch').count(), 0,
       'Concept and exercise libraries have no search controls offline');
