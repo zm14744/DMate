@@ -373,6 +373,7 @@
           }
           state.translations = translations;
           translationsLoaded = true;
+          document.documentElement.dataset.offlineTranslationsReady = "true";
         });
     }
     try {
