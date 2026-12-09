@@ -109,6 +109,10 @@
     clearPreparationNotice();
     preparation = null;
     if (!supportsWorker) return;
+    if (document.documentElement.hasAttribute("data-offline-workspace")) {
+      void prepareOfflineResources();
+      return;
+    }
     try {
       const registration = await navigator.serviceWorker.getRegistration("/");
       if (registration) void prepareOfflineResources();
@@ -121,14 +125,23 @@
         void automaticallyOpenOffline();
     });
   }
-  // Keep normal online browsing free of cache-download traffic. Prepare the
-  // shell only after the user has entered /offline; reconnect repairs an
-  // existing registration, while a complete cached shell can switch instantly.
+  // Keep cache downloads off the critical startup path. Prepare the shell
+  // after the offline workspace is usable, or after a bounded wait if storage
+  // initialization is still pending.
   function scheduleOfflinePreparation() {
-    if (!supportsWorker || !navigator.onLine) return;
-    const start = () => setTimeout(() => {
-      if (navigator.onLine) void prepareOfflineResources();
-    }, 5000);
+    if (!supportsWorker) return;
+    const start = () => {
+      const deadline = Date.now() + 30000;
+      const check = () => {
+        if (!navigator.onLine) return;
+        if (document.documentElement.dataset.offlineReady === "true" || Date.now() >= deadline) {
+          void prepareOfflineResources();
+          return;
+        }
+        setTimeout(check, 250);
+      };
+      check();
+    };
     if (document.readyState === "complete") start();
     else window.addEventListener("load", start, {once:true});
   }
