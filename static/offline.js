@@ -162,6 +162,7 @@
         return formatter.markdownToHtml(formatter.prepareAiDisplayText(value));
       },
       async renderMath(target) {
+        await window.DMateOfflineMathJax?.ensure?.(target);
         await window.MathJax?.startup?.promise;
         await window.DMateMathMarkdown?.renderMath?.(target);
       }
