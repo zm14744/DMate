@@ -73,7 +73,6 @@
     }
     // Opening local mode never copies the signed-in account's cloud records.
     // ZIP export/import is the explicit transfer mechanism between the modes.
-    void prepareOfflineResources();
     clearPreparationNotice();
     // Draft checkpoint listeners can run before navigation; pagehide remains
     // the final synchronous checkpoint for the existing conversation state.
@@ -106,10 +105,14 @@
     void automaticallyOpenOffline();
   });
   window.addEventListener("offline",() => { void automaticallyOpenOffline(); });
-  window.addEventListener("online",() => {
+  window.addEventListener("online",async() => {
     clearPreparationNotice();
     preparation = null;
-    void prepareOfflineResources();
+    if (!supportsWorker) return;
+    try {
+      const registration = await navigator.serviceWorker.getRegistration("/");
+      if (registration) void prepareOfflineResources();
+    } catch (_) {}
   });
   if (supportsWorker) {
     navigator.serviceWorker.addEventListener("controllerchange",() => { void automaticallyOpenOffline(); });
@@ -129,6 +132,6 @@
     if (document.readyState === "complete") start();
     else window.addEventListener("load", start, {once:true});
   }
-  scheduleOfflinePreparation();
+  if (document.documentElement.hasAttribute("data-offline-workspace")) scheduleOfflinePreparation();
   void automaticallyOpenOffline();
 })();
