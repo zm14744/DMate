@@ -121,9 +121,9 @@
         void automaticallyOpenOffline();
     });
   }
-  // Let the online workspace become interactive before the large offline
-  // cache is prepared. Explicit entry and reconnection still start preparation
-  // immediately; an already-cached shell can still switch offline at once.
+  // Keep normal online browsing free of cache-download traffic. Prepare the
+  // shell only after the user has entered /offline; reconnect repairs an
+  // existing registration, while a complete cached shell can switch instantly.
   function scheduleOfflinePreparation() {
     if (!supportsWorker || !navigator.onLine) return;
     const start = () => setTimeout(() => {
