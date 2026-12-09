@@ -120,7 +120,7 @@
     if (!supportsWorker || !navigator.onLine) return;
     const start = () => setTimeout(() => {
       if (navigator.onLine) void prepareOfflineResources();
-    }, 1500);
+    }, 5000);
     if (document.readyState === "complete") start();
     else window.addEventListener("load", start, {once:true});
   }
