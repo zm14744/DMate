@@ -37,7 +37,8 @@
 <script defer src="/static/graph-editor-model.js"></script>
 <script defer src="/static/graph-editor-format.js?v=32"></script>
 <script defer src="/static/graph-editor-overlay.js?v=46"></script>
-<script defer src="/static/math-markdown.js?v=24"></script>
+<script defer src="/static/math-markdown.js?v=23"></script>
+<script defer src="/static/offline-math-loader.js?v=1"></script>
 <script defer src="/static/ai-answer-renderer.js?v=22"></script>
 <script defer src="/static/delete-confirm.js"></script>
 <script defer src="/static/drawing-export.js?v=39"></script>
@@ -46,7 +47,7 @@
 <script>
 window.MathJax={loader:{paths:{mathjax:'/static/vendor/mathjax-3.2.2/es5'}},tex:{inlineMath:[['\\(','\\)'],['$','$']],displayMath:[['\\[','\\]'],['$$','$$']]},svg:{fontCache:'none'},startup:{typeset:false},options:{enableMenu:false}};
 </script>
-<!-- MathJax is loaded on demand when the first mathematical expression is rendered. -->
+<!-- MathJax is loaded on demand by the offline-only math loader. -->
 <script defer src="/static/vendor/marked-15.0.12/marked.umd.js"></script>
 <script defer src="/static/vendor/dompurify-3.2.6/purify.min.js"></script>
 <script defer src="/static/ui-tooltip.js?v=50"></script>
