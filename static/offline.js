@@ -1524,7 +1524,15 @@
         if (state.panel === "notes") void renderNotes().catch(error => toast(storageError(error)));
       };
       if (event.detail?.language === "en" && baseResourcesReady && !translationsLoaded) {
-        void loadTranslations().then(rerender).catch(() => {
+        void loadTranslations().then(() => {
+          // The graph renderer also listens for language changes and rebuilds
+          // its selected-node detail. Re-emit after the lazy study pack is ready
+          // so graph links never remain in the previous language.
+          const language = window.DMateI18n?.getLanguage?.() || "en";
+          window.dispatchEvent(new CustomEvent("dmate:languagechange", {
+            detail:{language, previous:language, persist:false}
+          }));
+        }).catch(() => {
           showStorageStartupStatus(tr("英文学习内容暂不可用，已切换为中文。联网后可以重新尝试。", "English study content is unavailable; the workspace switched to Chinese. Reconnect and retry."), false);
           window.DMateI18n?.setLanguage?.("zh-CN", false);
         });
