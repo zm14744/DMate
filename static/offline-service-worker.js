@@ -209,8 +209,8 @@ self.addEventListener("message",event => {
   if (event.data?.type !== "dmate:prepare-offline") return;
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    // Installation populates this cache atomically. Repair a cleared cache
-    // once on reconnection instead of downloading the study pack on every load.
+    // A ready marker is written only after every required resource is present.
+    // Repair a cleared cache on reconnection instead of downloading on every load.
     if (!await cache.match(CACHE_READY)) {
       if (!preparingCache) preparingCache = prepareCache().finally(() => { preparingCache = null; });
       await preparingCache;
