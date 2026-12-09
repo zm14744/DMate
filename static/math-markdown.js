@@ -203,8 +203,9 @@
                 const targets = Array.isArray(target) ? target : target ? [target] : undefined;
                 const current = isCurrent && targets ? targets.filter(isCurrent) : targets;
                 if (current?.length === 0) return;
-                if (current && !current.some(targetContainsMath)) return;
-                if (isOfflineWorkspace()) await ensureOfflineMathJax();
+                const offlineWorkspace = isOfflineWorkspace();
+                if (offlineWorkspace && current && !current.some(targetContainsMath)) return;
+                if (offlineWorkspace) await ensureOfflineMathJax();
                 await root.MathJax?.startup?.promise;
                 if (typeof root.MathJax?.typesetPromise !== 'function') return;
                 await root.MathJax.typesetPromise(current);
