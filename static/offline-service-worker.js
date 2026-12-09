@@ -1,6 +1,6 @@
 "use strict";
-const CACHE_NAME = "dmate-offline-shell-v169";
-const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v168";
+const CACHE_NAME = "dmate-offline-shell-v170";
+const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v169";
 const CACHE_READY = "/__dmate_offline_ready__/"+CACHE_NAME;
 const PRECACHE = [
   "/static/appearance-bootstrap.js?v=6",
@@ -38,7 +38,7 @@ const PRECACHE = [
   "/static/graph-editor-model.js",
   "/static/graph-editor-format.js?v=32",
   "/static/graph-editor-overlay.js?v=43",
-  "/static/math-markdown.js?v=23",
+  "/static/math-markdown.js?v=24",
   "/static/ai-answer-renderer.js?v=22",
   "/static/modal-text.js?v=53",
   "/static/delete-confirm.js",
@@ -69,7 +69,7 @@ const PRECACHE = [
   "/static/backup-download.js?v=1",
   "/static/offline-entry.js?v=51",
   "/static/notebook-sheet.js?v=6",
-  "/static/offline.js?v=88",
+  "/static/offline.js?v=89",
   "/static/offline-content/concepts.zh-CN.json?v=34",
   "/static/offline-content/questions.zh-CN.json?v=34",
   "/static/offline-content/knowledge_graph.json?v=28",
@@ -136,6 +136,35 @@ function immutableAsset(path) {
     || /^\/static\/icons\/[^/]*-v\d/.test(url.pathname));
 }
 
+async function cacheOneResource(cache, path) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetch(path, {cache:"reload"});
+      if (!response || !response.ok) throw new Error("Offline resource request failed: " + path);
+      await cache.put(path, response);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+    }
+  }
+  throw lastError || new Error("Offline resource request failed: " + path);
+}
+
+async function cachePendingResources(cache, paths) {
+  const failed = [];
+  const concurrency = 8;
+  for (let offset = 0; offset < paths.length; offset += concurrency) {
+    const batch = paths.slice(offset, offset + concurrency);
+    const results = await Promise.allSettled(batch.map(path => cacheOneResource(cache, path)));
+    results.forEach((result, index) => {
+      if (result.status === "rejected") failed.push(batch[index]);
+    });
+  }
+  if (failed.length) throw new Error("Offline cache incomplete: " + failed.join(", "));
+}
+
 async function prepareCache() {
   const cache = await caches.open(CACHE_NAME);
   const previous = (await caches.keys()).includes(PREVIOUS_CACHE_NAME) ? await caches.open(PREVIOUS_CACHE_NAME) : null;
@@ -155,7 +184,7 @@ async function prepareCache() {
     // current deployment. A failed update leaves the old complete cache intact.
     pending.push(path);
   }));
-  if (pending.length) await cache.addAll(pending);
+  if (pending.length) await cachePendingResources(cache, pending);
   await cache.put(CACHE_READY,new Response("ready"));
 }
 
