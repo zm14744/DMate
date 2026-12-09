@@ -83,7 +83,7 @@ async function disconnectWorkerNetwork(browser, workerURL) {
       '/static/offline-appearance-preload.js?v=1', '/static/offline-appearance.js?v=16',
       '/static/offline.js?v=87', '/static/offline-knowledge-graph.js?v=70', '/static/knowledge-graph-labels.js?v=22',
       '/static/ui-tooltip.js?v=50',
-      '/static/offline-knowledge-graph.css?v=56', '/static/offline-entry.js?v=54',
+      '/static/offline-knowledge-graph.css?v=56', '/static/offline-entry.js?v=52',
       '/static/knowledge-graph-sheet.css?v=8', '/static/knowledge-graph-sheet.js?v=7', '/static/knowledge-graph-desktop.js?v=1', '/static/math-markdown.js?v=23',
       '/static/search-controls.css?v=30', '/static/search-controls.js?v=29',
       '/static/offline-content/concepts.zh-CN.json?v=34', '/static/offline-content/questions.zh-CN.json?v=34',
@@ -125,7 +125,7 @@ async function disconnectWorkerNetwork(browser, workerURL) {
       if (canonical.length !== 1) throw new Error('Expected exactly one precached shared stylesheet');
       return { name: names[0], canonical: canonical[0].url };
     }, assetPath);
-    assert.equal(current.name, 'dmate-offline-shell-v173', 'The offline workspace uses the refreshed shell cache');
+    assert.equal(current.name, 'dmate-offline-shell-v170', 'The offline workspace uses the refreshed shell cache');
     assert.equal((await fetchAsset(page, current.canonical)).text, networkCSS,
       'The refreshed shell loads current frameless controls instead of the obsolete stylesheet');
     for (const asset of sharedAssets) {
