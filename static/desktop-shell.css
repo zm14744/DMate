@@ -2,7 +2,7 @@
 .desktop-chat-toolbar,
 .desktop-shell-button { display:none; }
 
-body[data-appearance-theme] :is(#desktopNewChatBtn,#mobileNewChatBtn) {
+body[data-appearance-theme] #desktopNewChatBtn {
     --dm-icon-rest:var(--text-muted);
     --dm-icon-emphasis:var(--text-secondary);
 }
@@ -11,8 +11,6 @@ body[data-appearance-theme] :is(#desktopNewChatBtn,#mobileNewChatBtn) {
     .mobile-topbar { grid-template-columns:auto minmax(0,1fr) auto !important; }
     .mobile-topbar-start { gap:8px; }
     .mobile-topbar-actions { grid-column:3; }
-    #mobileNewChatBtn { flex:none; }
-    body.mobile-left-open #mobileNewChatBtn { display:none; }
 }
 
 @media(min-width:1101px) {
