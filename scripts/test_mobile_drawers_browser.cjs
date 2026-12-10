@@ -221,6 +221,7 @@ async function checkDesktopInfo(browser,theme) {
       appearanceSettings.mode=theme;applyAppearanceSettings({save:false});newChat();
       getCurrent().messages.push({role:'user',text:'核对有实际消息时的对话信息。'});renderInfo();
     },theme);
+    assert.equal(await page.locator('#desktopNewChatBtn').count(), 1, 'Desktop new-chat shortcut is retained');
     if (await page.locator('#desktopSidebarOpen').isVisible()) await page.locator('#desktopSidebarOpen').click();
     await checkNewChatSpacing(page);
     await page.locator('#desktopToolsBtn').click();
@@ -249,6 +250,9 @@ async function runCase(browser, width, theme) {
       applyAppearanceSettings({save:false});
     }, theme);
     await page.waitForFunction(() => document.getElementById('conversationInfoSection')?.hidden);
+    assert.equal(await page.locator('#mobileNewChatBtn').count(), 0, 'No duplicate new-chat button in mobile chat header');
+    await page.locator('#mobileNavBtn').waitFor({state:'visible'});
+    await page.locator('#mobileToolsBtn').waitFor({state:'visible'});
     await openDrawer(page, 'tools');
     await checkTools(page, true);
     await closeDrawer(page, 'tools');
