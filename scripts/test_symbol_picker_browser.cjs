@@ -200,14 +200,16 @@ async function verify(browser,engine,size){
   await key.click();
   assert.equal(await page.locator('#text').inputValue(),'A∈B',label+': click did not insert');
   await page.locator('.dmate-symbol-tab[data-symbol-category="custom"]').click();
-  const customLayout=await page.locator('.dmate-symbol-grid').evaluate(el=>{
-    const fields=[...el.querySelectorAll('input')].map(field=>field.placeholder+' '+field.getAttribute('aria-label')).join(' ');
-    return {cards:el.querySelectorAll('.dmate-symbol-custom-card').length,
-     overflow:el.scrollWidth>el.clientWidth+1,syntax:/[{}^]/.test(el.innerText+' '+fields)};
-  });
-  assert.equal(customLayout.cards,3,label+': custom editor card count');
-  assert.equal(customLayout.overflow,false,label+': custom editor fields overflow horizontally');
-  assert.equal(customLayout.syntax,false,label+': custom editor exposed markup syntax');
+  const customLayout=await page.locator('.dmate-symbol-grid').evaluate(el=>({
+    keys:el.querySelectorAll('.dmate-symbol-key').length,
+    fields:el.querySelectorAll('input,textarea').length,
+    overflow:el.scrollWidth>el.clientWidth+1,
+    display:getComputedStyle(el).display
+  }));
+  assert.ok(customLayout.keys>30,label+': custom symbol keyboard is populated');
+  assert.equal(customLayout.fields,0,label+': no separate formula fields');
+  assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
+  assert.equal(customLayout.display,'grid',label+': custom uses the ordinary symbol grid');
   await page.locator('#outside').click();
   assert.equal(await page.locator('.dmate-symbol-panel').getAttribute('hidden'),'',label+': outside click did not close');
   await page.locator('.dmate-symbol-keyboard').click();
@@ -309,6 +311,7 @@ async function verifyTranslations(browser,engine,size){
    assert.equal(await panel.getAttribute('aria-label'),english?'Math symbol keyboard':'数学符号键盘');
    assert.equal(await page.locator('.dmate-symbol-keyboard').getAttribute('aria-label'),english?'Math symbol keyboard':'数学符号键盘');
    assert.equal(await page.locator('.dmate-symbol-tabs').getAttribute('aria-label'),english?'Symbol categories':'符号分类');
+   await tab('logic').click();
    assert.equal(await page.locator('.dmate-symbol-grid').getAttribute('aria-label'),english?'Insertable math symbols':'可插入的数学符号');
    for(const group of symbols){
     await tab(group.id).click();
@@ -316,6 +319,7 @@ async function verifyTranslations(browser,engine,size){
     await page.locator('#outside').focus();
     assert.deepEqual(await page.locator('.dmate-symbol-tab').allTextContents(),symbols.map(item=>english?item.en:item.zh));
     assert.equal(await tab(group.id).getAttribute('aria-selected'),'true');
+    if(group.id==='custom') continue; // Custom keys have their own direct-insertion checks below.
     const actual=await page.locator('.dmate-symbol-key').evaluateAll(keys=>keys.map(key=>({
      text:key.textContent,value:key.dataset.symbolValue,title:key.getAttribute('title'),
      aria:key.getAttribute('aria-label'),protectedGlyph:key.querySelector('span')?.getAttribute('translate')
@@ -349,58 +353,44 @@ async function verifyTranslations(browser,engine,size){
   }
   assert.equal(insertions,236);
   await tab('custom').click();
-  const customCards=page.locator('.dmate-symbol-custom-card');
-  assert.equal(await customCards.count(),3,label+': custom editor must contain three independent controls');
-  assert.equal(await panel.locator('.dmate-symbol-grid').getAttribute('aria-label'),
-   'Custom math formatting',label+': custom panel accessibility label');
-  const customVisible=await page.locator('.dmate-symbol-grid').evaluate(el=>{
-   const fields=[...el.querySelectorAll('input')].map(field=>
-    field.placeholder+' '+field.getAttribute('aria-label')+' '+field.value).join(' ');
-   return el.innerText+' '+fields;
-  });
-  assert.doesNotMatch(customVisible,/[{}^]/,label+': custom editor exposed markup syntax');
-  const upperCard=page.locator('[data-custom-kind="superscript"]');
-  assert.equal(await upperCard.locator('.dmate-symbol-custom-title').textContent(),'Superscript');
-  assert.equal(await upperCard.locator('[data-custom-field="base"]').getAttribute('placeholder'),'Enter base');
-  assert.equal(await upperCard.locator('[data-custom-field="detail"]').getAttribute('placeholder'),'Enter superscript');
-  const retainedDetail=upperCard.locator('[data-custom-field="detail"]');
-  await retainedDetail.fill('n');
-  await retainedDetail.focus();
-  await page.evaluate(()=>window.DMateI18n.setLanguage('zh-CN',false));
-  assert.equal(await retainedDetail.inputValue(),'n',label+': language switch lost custom input');
-  assert.equal(await retainedDetail.getAttribute('placeholder'),'输入上标内容',label+': custom placeholder did not translate');
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.customField),'detail',
-   label+': language switch lost focused custom field');
-
-  async function insertCustom(draft,start,end,kind,fields,inserted,expected){
-   await page.locator('#text').evaluate((input,args)=>{
-    input.value=args.draft;input.setSelectionRange(args.start,args.end);
-   },{draft,start,end});
-   await tab('custom').click();
-   const card=page.locator('[data-custom-kind="'+kind+'"]');
-   for(const [field,value] of Object.entries(fields)){
-    await card.locator('[data-custom-field="'+field+'"]').fill(value);
-   }
-   const button=card.locator('[data-custom-insert]');
-   assert.equal(await button.isDisabled(),false,label+': custom insert should enable after valid input');
-   await page.evaluate(()=>window.lastSymbolInput=null);
-   await button.click();
-   const result=await page.locator('#text').evaluate(input=>({
-    value:input.value,start:input.selectionStart,end:input.selectionEnd,event:window.lastSymbolInput
-   }));
-   const preceding=start===end?(draft.slice(0,start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u)?.[0]||''):'';
-   const caret=start-preceding.length+inserted.length;
-   assert.deepEqual(result,{value:expected,start:caret,end:caret,
-    event:{data:inserted,inputType:'insertText'}},label+': custom '+kind+' insertion');
+  const customGrid=panel.locator('.dmate-symbol-grid');
+  assert.equal(await customGrid.locator('input,textarea,.dmate-symbol-custom-card').count(),0,label+': no separate editor');
+  assert.equal(await customGrid.getAttribute('aria-label'),'Custom math formatting');
+  const customKey=value=>customGrid.locator('[data-symbol-value="'+value+'"]');
+  for(const value of '⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉ⁿᵢ⁺₊') {
+   assert.equal(await customKey(value).count(),1,label+': missing custom glyph '+value);
   }
-  await insertCustom('A',1,1,'superscript',{detail:'n'},'Aⁿ','Aⁿ');
-  await insertCustom('C',1,1,'subscript',{detail:'i+1'},'Cᵢ₊₁','Cᵢ₊₁');
-  await insertCustom('A∪B',0,3,'overline',{},'A̅∪̅B̅','A̅∪̅B̅');
-  await insertCustom('',0,0,'superscript',{base:'x',detail:'2'},'x²','x²');
-  await insertCustom('Before αΓ after',7,9,'superscript',{detail:'n+1'},'αΓⁿ⁺¹','Before αΓⁿ⁺¹ after');
-  await insertCustom('',0,0,'overline',{content:'AB'},'A̅B̅','A̅B̅');
+  const upper=customKey('ⁿ');
+  assert.equal(await upper.getAttribute('aria-label'),'Superscript: ⁿ');
+  await upper.focus();
+  await page.evaluate(()=>window.DMateI18n.setLanguage('zh-CN',false));
+  assert.equal(await upper.getAttribute('aria-label'),'上标：ⁿ');
+  assert.equal(await upper.evaluate(node=>node===document.activeElement),true,label+': language switch keeps focused key');
+  async function direct(draft,start,end,keys,expected,caret){
+   await page.locator('#text').click();
+   assert.equal(await panel.getAttribute('hidden'),null,label+': composer remains editable while custom keyboard is open');
+   await page.locator('#text').evaluate((input,args)=>{
+    input.value=args.draft;input.setSelectionRange(args.start,args.end);window.lastSymbolInput=null;
+   },{draft,start,end});
+   for(const value of keys) await customKey(value).click();
+   const result=await page.locator('#text').evaluate(input=>({
+    value:input.value,start:input.selectionStart,end:input.selectionEnd,
+    event:window.lastSymbolInput,focused:document.activeElement===input
+   }));
+   assert.equal(result.value,expected,label+': direct custom insertion');
+   assert.equal(result.start,caret);
+   assert.equal(result.end,caret);
+   assert.equal(result.focused,true,label+': caret remains in composer');
+   assert.equal(result.event.inputType,'insertText');
+   assert.equal(await panel.getAttribute('hidden'),null,label+': custom keyboard remains open');
+  }
+  await direct('A',1,1,['ⁿ'],'Aⁿ',2);
+  await direct('C',1,1,['ᵢ','₊','₁'],'Cᵢ₊₁',4);
+  await direct('A∪B',0,3,['\u0305'],'A̅∪̅B̅',6);
+  await direct('Before αΓ after',7,9,['²'],'Before ² after',8);
+  await direct('AB',2,2,['\u0305'],'A̅B̅',4);
   assert.deepEqual(errors,[],label+': JavaScript page errors');
-  console.log('PASS '+label+' all 118 standardized symbols and three custom math editors in both languages, insertion, hover names and language switching');
+  console.log('PASS '+label+' all 118 standardized symbols and direct custom Unicode keys in both languages, insertion, hover names and language switching');
  } finally {await context.close();}
 }
 (async()=>{
