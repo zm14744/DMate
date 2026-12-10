@@ -138,6 +138,48 @@ async function compareTools(page, offline, active, sizes, previousFrames) {
   return frames;
 }
 
+
+async function checkMobileSettingsFrames(page, offline) {
+  for (const size of [phone, {width:320,height:600}, {width:390,height:480}]) {
+    await page.setViewportSize(size);
+    await settle(page);
+    let reference;
+    if (offline) {
+      reference = await page.evaluate(() => ({
+        x:8,y:8,width:innerWidth-16,height:innerHeight-16,radius:'14px'
+      }));
+      await page.evaluate(() => DMateOfflineAppearance.open());
+    } else {
+      const notebook = await openTool(page,tools[0],false);
+      await settle(page);
+      reference = await frame(notebook);
+      await page.locator(tools[0].close).click();
+      await page.evaluate(() => openAppearance());
+    }
+    const appearance = page.locator('#appearanceModal > .appearance-card');
+    await appearance.waitFor();
+    await settle(page);
+    compare(await frame(appearance),reference,'mobile appearance '+size.width+'x'+size.height);
+    assert.equal(await appearance.locator('.appearance-body').evaluate(node => getComputedStyle(node).overflowY),'auto');
+    await page.locator('#appearanceClose').click();
+    await appearance.waitFor({state:'hidden'});
+    if (!offline) {
+      await page.evaluate(() => openAccountModal());
+      const account = page.locator('#accountModal > .account-card');
+      await account.waitFor();
+      await settle(page);
+      compare(await frame(account),reference,'mobile login '+size.width+'x'+size.height);
+      await page.locator('#accountRegister').click();
+      await page.locator('#accountRegisterPanel').waitFor();
+      await settle(page);
+      compare(await frame(account),reference,'mobile registration '+size.width+'x'+size.height);
+      assert.equal(await account.locator('.account-body').evaluate(node => getComputedStyle(node).overflowY),'auto');
+      await page.locator('#accountClose').click();
+      await account.waitFor({state:'hidden'});
+    }
+  }
+}
+
 async function checkEdition(browser, offline, theme) {
   const context = await browser.newContext({viewport:desktop,serviceWorkers:'block'});
   const page = await context.newPage(), unexpected = [];
@@ -188,6 +230,7 @@ async function checkEdition(browser, offline, theme) {
       await page.locator('.center > .input-wrap').evaluate(node => { node.hidden=false; });
       await settle(page);
     }
+    await checkMobileSettingsFrames(page, offline);
     await page.setViewportSize(phone);
     if (offline) await settle(page);
     await openTool(page,tools.find(tool => tool.name === 'graph'),offline);
