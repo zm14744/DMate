@@ -264,3 +264,51 @@ body[data-appearance-theme] :is(.modal-card,.appearance-card,.ocr-review-dialog)
 dialog[open] {
     border:0!important;
 }
+/* Match the mobile notebook frame, without changing desktop windows. */
+@media (max-width:760px) {
+    body[data-appearance-theme] :is(#appearanceModal,#accountModal):not(.hidden) {
+        position:fixed!important;
+        inset:var(--app-viewport-top,0px) 0 auto!important;
+        box-sizing:border-box!important;
+        width:100%!important;
+        height:var(--app-visible-height,100dvh)!important;
+        max-height:var(--app-visible-height,100dvh)!important;
+        padding:var(--dmate-mobile-tool-inset,8px)!important;
+        align-items:center!important;
+        justify-content:center!important;
+        overflow:hidden!important;
+        background:rgba(0,0,0,.46)!important;
+    }
+    body[data-appearance-theme] :is(#appearanceModal,#accountModal) > .modal-card {
+        box-sizing:border-box!important;
+        flex:0 0 auto!important;
+        width:var(--dmate-mobile-tool-width,calc(100vw - 16px))!important;
+        max-width:var(--dmate-mobile-tool-width,calc(100vw - 16px))!important;
+        height:var(--dmate-mobile-tool-height,calc(var(--app-visible-height,100dvh) - 16px))!important;
+        max-height:var(--dmate-mobile-tool-height,calc(var(--app-visible-height,100dvh) - 16px))!important;
+        min-width:0!important;
+        min-height:0!important;
+        margin:0!important;
+        border:0!important;
+        border-radius:var(--dmate-mobile-tool-radius,14px)!important;
+        box-shadow:none!important;
+        overflow:hidden!important;
+    }
+    body[data-appearance-theme] :is(#appearanceModal,#accountModal) > .modal-card > .modal-head {
+        flex:0 0 auto;
+        box-sizing:border-box;
+        min-height:50px;
+        padding:11px 12px;
+        border-bottom:0!important;
+    }
+    body[data-appearance-theme] :is(#appearanceModal,#accountModal) :is(.appearance-body,.account-body) {
+        flex:1 1 auto;
+        min-height:0;
+        overflow-y:auto;
+        overscroll-behavior:contain;
+        -webkit-overflow-scrolling:touch;
+    }
+    body[data-appearance-theme] #appearanceModal :is(.appearance-apply-hint,.appearance-footer) {
+        flex:0 0 auto;
+    }
+}
