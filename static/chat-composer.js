@@ -75,9 +75,15 @@
         'p':'ₚ','r':'ᵣ','s':'ₛ','t':'ₜ','u':'ᵤ','v':'ᵥ','x':'ₓ',
         'β':'ᵦ','γ':'ᵧ','ρ':'ᵨ','φ':'ᵩ','χ':'ᵪ'
     });
-    function toScriptText(value, map) {
-        return Array.from(String(value)).map(character => map[character] || character).join('');
-    }
+    // The custom tab is a keyboard, not a separate editor. Its keys insert
+    // actual Unicode glyphs into the same message textarea as every other tab.
+    const scriptKeys = (map, label) => [...new Set(Object.values(map))]
+        .map(value => [value, label]);
+    SYMBOL_GROUPS.find(group => group.id === 'custom').items = [
+        ['\u0305', '上横线', '◌̅'],
+        ...scriptKeys(SUPERSCRIPT_MAP, '上标'),
+        ...scriptKeys(SUBSCRIPT_MAP, '下标')
+    ];
     function toOverlineText(value) {
         return Array.from(String(value)).map(character =>
             /\s/u.test(character) ? character : character + '\u0305'
@@ -158,8 +164,6 @@
 
         let activeGroup = 'logic';
         let opened = false;
-        let customTarget = null;
-        let customValues = { superscript:{base:'',detail:''}, subscript:{base:'',detail:''}, overline:{content:''} };
 
         function translateSymbolKey(key) {
             const label = uiText(key.dataset.symbolLabel);
@@ -190,9 +194,6 @@
                 if (group) tab.textContent = uiText(group.label);
             }
             for (const key of grid.querySelectorAll('[data-symbol-value]')) translateSymbolKey(key);
-            for (const node of grid.querySelectorAll('[data-i18n-text]')) node.textContent = uiText(node.dataset.i18nText);
-            for (const field of grid.querySelectorAll('[data-i18n-placeholder]')) field.placeholder = uiText(field.dataset.i18nPlaceholder);
-            for (const field of grid.querySelectorAll('[data-i18n-aria]')) field.setAttribute('aria-label', uiText(field.dataset.i18nAria));
             const empty = grid.querySelector('.dmate-symbol-empty');
             if (empty) empty.textContent = uiText('该分类暂无符号。');
             requestPanelPosition();
@@ -203,185 +204,23 @@
             catch (_error) { element?.focus?.(); }
         }
 
-        function captureCustomTarget() {
-            const source = input.value || '';
-            const start = Number.isInteger(input.selectionStart) ? input.selectionStart : source.length;
-            const end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
-            const selected = source.slice(start, end);
-            if (selected) return { source, start, end, base:selected };
-            const atom = source.slice(0, start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u);
-            const base = atom?.[0] || '';
-            return { source, start:start - base.length, end, base };
-        }
-
-        function prepareCustomTarget() {
-            const next = captureCustomTarget();
-            const changed = !customTarget || customTarget.source !== next.source
-                || customTarget.start !== next.start || customTarget.end !== next.end;
-            if (!changed) return;
-            customTarget = next;
-            customValues = {
-                superscript:{ base:next.base, detail:'' },
-                subscript:{ base:next.base, detail:'' },
-                overline:{ content:next.base }
-            };
-        }
-
-        function createCustomField(parent, fieldKey, labelKey, placeholderKey, value) {
-            const wrapper = doc.createElement('label');
-            wrapper.className = 'dmate-symbol-custom-field';
-            const caption = doc.createElement('span');
-            caption.dataset.i18nText = labelKey;
-            caption.textContent = uiText(labelKey);
-            const field = doc.createElement('input');
-            field.type = 'text';
-            field.autocomplete = 'off';
-            field.autocapitalize = 'off';
-            field.spellcheck = false;
-            field.value = value || '';
-            field.placeholder = uiText(placeholderKey);
-            field.dataset.customField = fieldKey;
-            field.dataset.i18nPlaceholder = placeholderKey;
-            field.dataset.i18nAria = labelKey;
-            field.setAttribute('aria-label', uiText(labelKey));
-            wrapper.append(caption, field);
-            parent.append(wrapper);
-        }
-
-        function updateCustomCard(card) {
-            if (!card) return;
-            const kind = card.dataset.customKind;
-            const base = card.querySelector('[data-custom-field="base"]')?.value || '';
-            const detail = kind === 'overline'
-                ? card.querySelector('[data-custom-field="content"]')?.value || ''
-                : card.querySelector('[data-custom-field="detail"]')?.value || '';
-            const button = card.querySelector('[data-custom-insert]');
-            if (button) button.disabled = kind === 'overline'
-                ? !detail.trim()
-                : !base.trim() || !detail.trim();
-        }
-
-        function createCustomCard(kind, titleKey, preview, fields) {
-            const card = doc.createElement('section');
-            card.className = 'dmate-symbol-custom-card';
-            card.dataset.customKind = kind;
-            const head = doc.createElement('div');
-            head.className = 'dmate-symbol-custom-head';
-            const title = doc.createElement('span');
-            title.className = 'dmate-symbol-custom-title';
-            title.dataset.i18nText = titleKey;
-            title.textContent = uiText(titleKey);
-            const sample = doc.createElement('span');
-            sample.className = 'dmate-symbol-custom-preview';
-            sample.textContent = preview;
-            head.append(title, sample);
-
-            const fieldRow = doc.createElement('div');
-            fieldRow.className = 'dmate-symbol-custom-fields';
-            if (fields.length === 1) fieldRow.classList.add('is-single');
-            for (const field of fields) {
-                createCustomField(fieldRow, field.key, field.label, field.placeholder,
-                    customValues[kind][field.key]);
-            }
-
-            const button = doc.createElement('button');
-            button.type = 'button';
-            button.className = 'dmate-symbol-custom-insert';
-            button.dataset.customInsert = kind;
-            button.dataset.i18nText = '插入';
-            button.dataset.i18nAria = '插入';
-            button.textContent = uiText('插入');
-            button.setAttribute('aria-label', uiText('插入'));
-            fieldRow.append(button);
-            card.append(head, fieldRow);
-            grid.append(card);
-            updateCustomCard(card);
-        }
-
-        function renderCustomGroup() {
-            prepareCustomTarget();
-            grid.setAttribute('aria-label', uiText('自定义数学格式'));
-            createCustomCard('superscript', '上标', 'xⁿ', [
-                { key:'base', label:'底数', placeholder:'输入底数' },
-                { key:'detail', label:'上标内容', placeholder:'输入上标内容' }
-            ]);
-            createCustomCard('subscript', '下标', 'xₙ', [
-                { key:'base', label:'底数', placeholder:'输入底数' },
-                { key:'detail', label:'下标内容', placeholder:'输入下标内容' }
-            ]);
-            createCustomCard('overline', '上横线', 'A̅', [
-                { key:'content', label:'横线内容', placeholder:'输入需要添加横线的内容' }
-            ]);
-        }
-
-        function onCustomInput(event) {
-            const field = event.target.closest?.('[data-custom-field]');
-            if (!field || !grid.contains(field)) return;
-            const card = field.closest('[data-custom-kind]');
-            if (!card) return;
-            const kind = card.dataset.customKind;
-            customValues[kind][field.dataset.customField] = field.value;
-            updateCustomCard(card);
-        }
-
-        function insertCustomFormat(kind) {
+        function applyOverline() {
             if (input.disabled || input.readOnly) return;
-            const card = grid.querySelector('[data-custom-kind="' + kind + '"]');
-            if (!card) return;
-            const base = kind === 'overline'
-                ? card.querySelector('[data-custom-field="content"]')?.value || ''
-                : card.querySelector('[data-custom-field="base"]')?.value || '';
-            const detail = card.querySelector('[data-custom-field="detail"]')?.value || '';
-            if (kind === 'overline' ? !base.trim() : (!base.trim() || !detail.trim())) return;
-
-            const inserted = kind === 'superscript'
-                ? base + toScriptText(detail, SUPERSCRIPT_MAP)
-                : kind === 'subscript'
-                    ? base + toScriptText(detail, SUBSCRIPT_MAP)
-                    : toOverlineText(base);
-            const target = customTarget && customTarget.source === input.value
-                ? customTarget : captureCustomTarget();
-            const start = target.start;
-            const end = target.end;
-
-            if (typeof input.setRangeText === 'function') {
-                input.setRangeText(inserted, start, end, 'end');
-            } else {
-                input.value = input.value.slice(0, start) + inserted + input.value.slice(end);
+            const source = input.value || '';
+            let start = Number.isInteger(input.selectionStart) ? input.selectionStart : source.length;
+            const end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
+            if (start === end) {
+                const before = source.slice(0, start);
+                const atom = before.match(/[A-Za-z0-9\u0370-\u03ff\u0305]+$/u)?.[0]
+                    || Array.from(before).pop() || '';
+                if (!atom || /^\s+$/u.test(atom)) { focusSafely(input); return; }
+                start -= atom.length;
             }
-            focusSafely(input);
-            const caret = start + inserted.length;
-            try { input.setSelectionRange(caret, caret); } catch (_error) {}
-
-            let inputEvent;
-            try {
-                inputEvent = new win.InputEvent('input', {
-                    bubbles:true,
-                    inputType:'insertText',
-                    data:inserted
-                });
-            } catch (_error) {
-                inputEvent = new win.Event('input', { bubbles:true });
-            }
-            input.dispatchEvent(inputEvent);
-
-            customTarget = { source:input.value, start, end:start + inserted.length, base:inserted };
-            customValues = {
-                superscript:{ base:inserted, detail:'' },
-                subscript:{ base:inserted, detail:'' },
-                overline:{ content:inserted }
-            };
-            for (const [cardKind, values] of Object.entries(customValues)) {
-                const currentCard = grid.querySelector('[data-custom-kind="' + cardKind + '"]');
-                if (!currentCard) continue;
-                for (const [fieldKey, value] of Object.entries(values)) {
-                    const field = currentCard.querySelector('[data-custom-field="' + fieldKey + '"]');
-                    if (field) field.value = value;
-                }
-                updateCustomCard(currentCard);
-            }
+            const selected = source.slice(start, end);
+            const plain = selected.replace(/\u0305/g, '');
+            if (!plain.trim()) { focusSafely(input); return; }
+            insertSymbol(toOverlineText(plain), start, end);
         }
-
 
         function renderGroup() {
             syncSymbolKeyTypography();
@@ -410,9 +249,7 @@
             }
 
             const selected = SYMBOL_GROUPS.find(group => group.id === activeGroup) || SYMBOL_GROUPS[0];
-            grid.classList.toggle('is-custom', selected.id === 'custom');
-            if (selected.id === 'custom') { renderCustomGroup(); return; }
-            grid.setAttribute('aria-label', uiText('可插入的数学符号'));
+            grid.setAttribute('aria-label', uiText(selected.id === 'custom' ? '自定义数学格式' : '可插入的数学符号'));
             const items = selected.items.map(normalizeItem).filter(item => item.value);
             if (!items.length) {
                 const empty = doc.createElement('div');
@@ -502,7 +339,6 @@
             opened = Boolean(next);
             panel.hidden = !opened;
             toggle.setAttribute('aria-expanded', String(opened));
-            if (!opened) customTarget = null;
             if (opened) {
                 renderGroup();
                 positionSymbolPanel();
@@ -513,10 +349,10 @@
             }
         }
 
-        function insertSymbol(value) {
+        function insertSymbol(value, rangeStart, rangeEnd) {
             if (input.disabled || input.readOnly || !value) return;
-            let start = Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length;
-            let end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
+            const start = rangeStart ?? (Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length);
+            const end = rangeEnd ?? (Number.isInteger(input.selectionEnd) ? input.selectionEnd : start);
             if (typeof input.setRangeText === 'function') {
                 input.setRangeText(value, start, end, 'end');
             } else {
@@ -549,20 +385,18 @@
                 focusSafely(tabs.querySelector('[data-symbol-category="' + activeGroup + '"]'));
                 return;
             }
-            const customAction = event.target.closest?.('[data-custom-insert]');
-            if (customAction && panel.contains(customAction)) {
-                insertCustomFormat(customAction.dataset.customInsert || '');
-                return;
-            }
             const key = event.target.closest?.('[data-symbol-value]');
             if (key && panel.contains(key)) {
-                insertSymbol(key.dataset.symbolValue || '');
+                if (activeGroup === 'custom' && key.dataset.symbolValue === '\u0305') applyOverline();
+                else insertSymbol(key.dataset.symbolValue || '');
             }
         }
 
         function onOutsidePointer(event) {
             if (!opened) return;
             if (panel.contains(event.target) || toggle.contains(event.target)) return;
+            // Users can edit/select their formula directly in the composer.
+            if (activeGroup === 'custom' && input.contains(event.target)) return;
             setOpen(false);
         }
 
@@ -573,23 +407,12 @@
             setOpen(false, true);
         }
 
-        function onPanelKeydown(event) {
-            if (event.key === 'Enter' && event.target.matches?.('.dmate-symbol-custom-field input')) {
-                event.preventDefault();
-                const button = event.target.closest('[data-custom-kind]')?.querySelector('[data-custom-insert]');
-                if (button && !button.disabled) button.click();
-                return;
-            }
-            onEscape(event);
-        }
-
         function onToggleClick() { setOpen(!opened, opened); }
 
         toggle.addEventListener('click', onToggleClick);
         toggle.addEventListener('keydown', onEscape);
         panel.addEventListener('click', onPanelClick);
-        panel.addEventListener('input', onCustomInput);
-        panel.addEventListener('keydown', onPanelKeydown);
+        panel.addEventListener('keydown', onEscape);
         input.addEventListener('keydown', onEscape);
         doc.addEventListener('pointerdown', onOutsidePointer);
         win.addEventListener('resize', requestPanelPosition);
@@ -608,8 +431,7 @@
                 toggle.removeEventListener('click', onToggleClick);
                 toggle.removeEventListener('keydown', onEscape);
                 panel.removeEventListener('click', onPanelClick);
-                panel.removeEventListener('input', onCustomInput);
-                panel.removeEventListener('keydown', onPanelKeydown);
+                panel.removeEventListener('keydown', onEscape);
                 input.removeEventListener('keydown', onEscape);
                 doc.removeEventListener('pointerdown', onOutsidePointer);
                 win.removeEventListener('resize', requestPanelPosition);
