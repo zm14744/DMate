@@ -1,6 +1,6 @@
 "use strict";
-const CACHE_NAME = "dmate-offline-shell-v171";
-const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v170";
+const CACHE_NAME = "dmate-offline-shell-v172";
+const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v171";
 const CACHE_READY = "/__dmate_offline_ready__/"+CACHE_NAME;
 const PRECACHE = [
   "/static/appearance-bootstrap.js?v=6",
