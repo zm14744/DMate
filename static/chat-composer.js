@@ -69,42 +69,15 @@
         T('root','多次方根','Nth root',String.raw`\sqrt[□]{□}`),
         T('vector','向量','Vector',String.raw`\vec{□}`,true),
         T('hat','尖帽','Hat',String.raw`\hat{□}`,true),
-        T('abs','绝对值／基数','Absolute value / cardinality',String.raw`\left|□\right|`),
         T('sum','求和','Summation',String.raw`\sum_{□}^{□}□`),
         T('product','连乘','Product',String.raw`\prod_{□}^{□}□`),
         T('binomial','组合数','Binomial coefficient',String.raw`\binom{□}{□}`),
         T('both','上下标','Subscript and superscript','□_{□}^{□}',true),
-        T('set','集合','Set',String.raw`\{□\}`),
-        T('builder','集合构造式','Set builder',String.raw`\{□\mid □\}`),
-        T('pair','有序对','Ordered pair','(□,□)'),
-        T('tuple','有序三元组','Ordered triple','(□,□,□)'),
-        T('floor','向下取整','Floor',String.raw`\lfloor □\rfloor`),
-        T('ceil','向上取整','Ceiling',String.raw`\lceil □\rceil`),
         T('matrix','矩阵','Matrix',String.raw`\begin{bmatrix}□&□\\□&□\end{bmatrix}`),
         T('det','行列式','Determinant',String.raw`\begin{vmatrix}□&□\\□&□\end{vmatrix}`),
         T('cases','分段定义','Piecewise definition',String.raw`\begin{cases}□&□\\□&□\end{cases}`),
-        T('map','函数映射','Function mapping',String.raw`□:□\to □`),
-        T('mod','模同余','Modular congruence',String.raw`□\equiv □\pmod{□}`),
-        T('forall','全称量化','Universal quantification',String.raw`\forall □\in □,\;□`),
-        T('exists','存在量化','Existential quantification',String.raw`\exists □\in □,\;□`),
-        T('negation','否定','Negation',String.raw`\neg □`),
-        T('conjunction','合取式','Conjunction',String.raw`□\land □`),
-        T('disjunction','析取式','Disjunction',String.raw`□\lor □`),
-        T('xor','异或式','Exclusive or',String.raw`□\oplus □`),
-        T('implication','条件式','Implication',String.raw`□\to □`),
-        T('biconditional','双条件式','Biconditional',String.raw`□\leftrightarrow □`),
-        T('unique-exists','唯一存在','Unique existence',String.raw`\exists!□,\;□`),
-        T('powerset','幂集','Power set',String.raw`\mathcal{P}(□)`),
-        T('complement','集合补集','Set complement',String.raw`□^{\complement}`,true),
-        T('set-difference','集合差','Set difference',String.raw`□\setminus □`),
-        T('cartesian-product','笛卡尔积','Cartesian product',String.raw`□\times □`),
         T('indexed-union','带指标的并集','Indexed union',String.raw`\bigcup_{□}^{□}□`),
-        T('indexed-intersection','带指标的交集','Indexed intersection',String.raw`\bigcap_{□}^{□}□`),
-        T('inverse','逆关系／逆函数','Inverse relation / function',String.raw`□^{-1}`,true),
-        T('composition','复合函数／关系','Composition',String.raw`□\circ □`),
-        T('factorial','阶乘','Factorial',String.raw`□!`,true),
-        T('gcd','最大公约数','Greatest common divisor',String.raw`\gcd(□,□)`),
-        T('lcm','最小公倍数','Least common multiple',String.raw`\operatorname{lcm}(□,□)`)
+        T('indexed-intersection','带指标的交集','Indexed intersection',String.raw`\bigcap_{□}^{□}□`)
     ];
     const templateById = new Map(DISCRETE_TEMPLATES.map(item => [item.id,item]));
 
@@ -133,7 +106,7 @@
     function previewLatex(template) {
         let latex = template.latex;
         if (['sup','sub','both'].includes(template.id)) latex = latex.replace('□','x');
-        if (['sum','product'].includes(template.id)) latex = latex.slice(0,-1);
+        if (['sum','product','indexed-union','indexed-intersection'].includes(template.id)) latex = latex.slice(0,-1);
         return '\\displaystyle '+latex.replaceAll('□','\\square ');
     }
     function createMathfield(doc, value, readOnly=false) {

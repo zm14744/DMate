@@ -167,9 +167,9 @@ async function verifyFormulaEditor(page,size){
   });
   assert.ok((await page.locator('#text').inputValue()).endsWith(' next 中文'),'IME text must be serialized after a formula');
   await tail.click();
-  await customKey('powerset').click();
+  await customKey('sqrt').click();
   assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
-  assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/mathcal/);
+  assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
   await page.locator('#text').evaluate(el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
   assert.equal(await draft.count(),0);
   assert.equal(await page.locator('#text').isVisible(),true);
@@ -271,7 +271,7 @@ async function verify(browser,engine,size){
     overflow:el.scrollWidth>el.clientWidth+1,
     display:getComputedStyle(el).display
   }));
-  assert.equal(customLayout.keys,44,label+': all discrete math structures must be present without navigation buttons');
+  assert.equal(customLayout.keys,17,label+': all discrete math structures must be present without navigation buttons');
   assert.equal(await page.locator('[data-slot-direction]').count(),0,label+': custom cursor arrows must be removed');
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
@@ -426,11 +426,15 @@ async function verifyTranslations(browser,engine,size){
   assert.equal(await customGrid.locator('input,textarea,.dmate-symbol-custom-card').count(),0,label+': no separate editor');
   assert.equal(await customGrid.getAttribute('aria-label'),'Custom math formatting');
   const customKey=id=>customGrid.locator('[data-math-template="'+id+'"]');
-  assert.equal(await customGrid.locator('[data-math-template]').count(),44);
-  for(const id of ['sup','sub','overline','fraction','sqrt','root','sum','product','binomial','matrix','builder','pair','forall','exists','mod','negation','conjunction','disjunction','xor','implication','biconditional','unique-exists','powerset','complement','set-difference','cartesian-product','indexed-union','indexed-intersection','inverse','composition','factorial','gcd','lcm']) {
+  assert.equal(await customGrid.locator('[data-math-template]').count(),17);
+  for(const id of ['sup','sub','overline','fraction','sqrt','root','vector','hat','sum','product','binomial','both','matrix','det','cases','indexed-union','indexed-intersection']) {
    assert.equal(await customKey(id).count(),1,label+': missing structure '+id);
   }
-  const upper=customKey('sup');
+  for(const id of ['negation','conjunction','implication','powerset','set','builder','pair','tuple','floor','ceil','map','mod','forall','exists','inverse','factorial','gcd','lcm']) {
+    assert.equal(await customKey(id).count(),0,label+': redundant linear notation '+id);
+   }
+   assert.equal(await customGrid.locator('[data-slot-direction]').count(),0);
+   const upper=customKey('sup');
   assert.equal(await upper.getAttribute('aria-label'),'Superscript');
   await upper.focus();
   await page.evaluate(()=>window.DMateI18n.setLanguage('zh-CN',false));
