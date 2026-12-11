@@ -23518,7 +23518,10 @@ function syncMobileVisualViewport() {
             0,
             layoutHeight - visibleHeight - viewportTop
         );
-        const keyboardOpen = keyboardInset > 110;
+        const composerHost = document.getElementById("text")?.parentElement;
+        const composerFocused = Boolean(composerHost?.contains(document.activeElement));
+        const keyboardOpen = keyboardInset > 110
+            || (composerFocused && viewport && viewportTop > 80 && layoutHeight - visibleHeight > 110);
         const renameModal = document.getElementById("sessionRenameModal");
         const renameInput = document.getElementById("sessionRenameInput");
         const renameModalOpen = Boolean(
@@ -23568,7 +23571,7 @@ function syncMobileVisualViewport() {
         if (keyboardOpen) {
             const text = document.getElementById("text");
             const chat = document.getElementById("chat");
-            if (text && document.activeElement === text && chat) {
+            if (text && text.parentElement?.contains(document.activeElement) && chat) {
                 chat.scrollTop = chat.scrollHeight;
             }
         }
@@ -23632,14 +23635,15 @@ function installMobileVisualViewportFix() {
 
     const text = document.getElementById("text");
     if (text) {
-        text.addEventListener("focus", () => {
+        const composerHost = text.parentElement;
+        composerHost?.addEventListener("focusin", () => {
             // 安卓键盘动画并非一次完成；几个轻量同步点覆盖首轮打开键盘。
             syncMobileVisualViewport();
             [60, 160, 320].forEach(delay => {
                 window.setTimeout(syncMobileVisualViewport, delay);
             });
         });
-        text.addEventListener("blur", () => {
+        composerHost?.addEventListener("focusout", () => {
             [0, 120].forEach(delay => {
                 window.setTimeout(syncMobileVisualViewport, delay);
             });

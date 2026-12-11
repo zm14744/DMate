@@ -278,7 +278,10 @@
             part.textContent = text;
             textRanges.set(part,[text.length,text.length]);
             for (const event of ['focus','pointerup','keyup','blur']) part.addEventListener(event,() => {
-                if (event !== 'blur') activePart = part;
+                if (event !== 'blur') {
+                    activePart = part;
+                    if (event === 'focus') win.mathVirtualKeyboard?.hide();
+                }
                 saveTextRange(part);
             });
             part.addEventListener('compositionstart',() => { richComposing = true; });
@@ -321,15 +324,27 @@
             const field = createMathfield(doc,latex);
             field.className = 'dmate-draft-formula';
             field.setAttribute('aria-label',uiText('数学符号'));
-            field.addEventListener('focus',() => { activePart = field; });
-            field.addEventListener('pointerdown',() => { activePart = field; });
+            // MathLive 0.108.1 uses an open shadow-root keyboard sink with
+            // inputmode=none. Enable the OS keyboard before its pointer handler
+            // focuses that sink. Do not open a second, full-screen keyboard.
+            function enableNativeKeyboard() {
+                const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
+                if (sink) sink.setAttribute('inputmode','text');
+            }
+            field.addEventListener('focus',() => { activePart = field; enableNativeKeyboard(); });
+            field.addEventListener('pointerdown',() => {
+                activePart = field; enableNativeKeyboard();
+            },true);
             field.addEventListener('click',() => {
-                // Only a deliberate tap into a formula opens its input keyboard.
-                if (compact() && !input.disabled && !input.readOnly) {
-                    setOpen(false);
-                    win.mathVirtualKeyboard?.show();
+                if (input.disabled || input.readOnly) return;
+                enableNativeKeyboard();
+                if (compact()) {
+                    win.mathVirtualKeyboard?.hide();
+                    focusSafely(field);
                 }
             });
+            field.addEventListener('mount',enableNativeKeyboard);
+            win.queueMicrotask(enableNativeKeyboard);
             field.addEventListener('input',event => {
                 event.stopPropagation(); activePart = field; syncDraft();
             });
@@ -357,6 +372,8 @@
             rich.className = 'dmate-math-draft';
             rich.setAttribute('role','group');
             rich.setAttribute('aria-label',uiText('消息输入'));
+            lastSource = source;
+            input.value = source;
             host.insertBefore(rich,input.nextSibling);
             host.classList.add('dmate-math-draft-active');
             input.setAttribute('aria-hidden','true');
@@ -479,11 +496,14 @@
             }
             if (!field) return;
             activePart = field;
-            if (!compact()) focusSafely(field);
-            // Move the internal selection, not the native textarea focus.
+            // Commit the draft before moving focus: the application's focus
+            // listeners can synchronously refresh the composer.
+            syncDraft();
+            const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
+            if (sink) sink.setAttribute('inputmode','text');
             field.position = 0;
             field.executeCommand('moveToNextPlaceholder');
-            syncDraft();
+            if (!compact()) focusSafely(field);
         }
         function renderTemplates() {
             const keys = [];
@@ -681,7 +701,7 @@
                 focusSafely(tabs.querySelector('[data-symbol-category="' + activeGroup + '"]'));
                 return;
             }
-            const template = event.target.closest?.('[data-math-template]');
+            const template = event.composedPath().find(node => node?.matches?.('button[data-math-template]'));
             if (template && grid.contains(template)) { insertTemplate(templateById.get(template.dataset.mathTemplate)); return; }
             const key = event.target.closest?.('[data-symbol-value]');
             if (key && panel.contains(key)) {
@@ -696,6 +716,11 @@
             }
         }
 
+        function preserveEditorFocus(event) {
+            // Keep the active text or formula selection while pressing a key.
+            // Prevent only mouse default focus; touch scrolling remains native.
+            if (event.target.closest?.('[data-symbol-value],[data-math-template]')) event.preventDefault();
+        }
         function onOutsidePointer(event) {
             if (!opened) return;
             if (panel.contains(event.target) || toggle.contains(event.target)) return;
@@ -716,6 +741,7 @@
         toggle.addEventListener('click', onToggleClick);
         toggle.addEventListener('keydown', onEscape);
         panel.addEventListener('click', onPanelClick);
+        panel.addEventListener('mousedown', preserveEditorFocus);
         panel.addEventListener('keydown', onEscape);
         input.addEventListener('keydown', onEscape);
         doc.addEventListener('pointerdown', onOutsidePointer);
@@ -738,6 +764,7 @@
                 toggle.removeEventListener('click', onToggleClick);
                 toggle.removeEventListener('keydown', onEscape);
                 panel.removeEventListener('click', onPanelClick);
+                panel.removeEventListener('mousedown', preserveEditorFocus);
                 panel.removeEventListener('keydown', onEscape);
                 input.removeEventListener('keydown', onEscape);
                 doc.removeEventListener('pointerdown', onOutsidePointer);

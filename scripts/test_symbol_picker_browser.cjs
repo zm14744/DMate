@@ -140,9 +140,22 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await page.locator('#text').isVisible(),false);
   assert.equal(await formula.evaluate(el=>typeof el.insert),'function');
   assert.equal(await formula.evaluate(el=>el.mathVirtualKeyboardPolicy),'manual');
-  if(size.compact) assert.equal(await formula.evaluate(el=>document.activeElement===el),false);
+  assert.equal(await formula.evaluate(el=>el.shadowRoot.querySelector('[part~="keyboard-sink"]')?.getAttribute('inputmode')),'text','OS keyboard must be enabled for the MathLive sink');
+  await formula.click();
+  assert.equal(await formula.evaluate(el=>el.hasFocus()),true,'Tapping a formula must focus its real editor');
+  await page.keyboard.type('7');
+  assert.match(await formula.evaluate(el=>el.getValue('latex')),/7/,'Physical/OS keyboard input must reach the selected formula');
+  assert.equal(await formula.evaluate(el=>Boolean(window.mathVirtualKeyboard?.visible)),false,'No competing MathLive keyboard may open');
   assert.equal(await draft.locator('.dmate-draft-text').first().textContent(),'证明 ');
   assert.match(await formula.evaluate(el=>el.getValue('latex')),/A\^/);
+  if(size.compact){
+   await page.evaluate(()=>document.body.classList.add('mobile-keyboard-open'));
+   await page.setViewportSize({width:size.width,height:Math.max(300,Math.floor(size.height*.55))});
+   const bounds=await page.locator('.input').boundingBox();
+   assert.ok(bounds && bounds.y>=0 && bounds.y+bounds.height<=Math.max(300,Math.floor(size.height*.55))+1,'Composer must stay visible above the OS keyboard');
+   await page.setViewportSize({width:size.width,height:size.height});
+   await page.evaluate(()=>document.body.classList.remove('mobile-keyboard-open'));
+  }
   await formula.evaluate(el=>{
    el.value='A^{n+1}';
    el.dispatchEvent(new Event('input',{bubbles:true}));

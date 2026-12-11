@@ -783,3 +783,16 @@ body[data-appearance-theme] .dmate-math-draft {
 .dmate-draft-text:empty::before { content:'\200b'; }
 .dmate-draft-formula { max-width:100%; font-size:1.08em; }
 .dmate-draft-formula:focus-within { outline:0; }
+
+/* Keep the entire capsule above the OS keyboard, including enlarged inline formulas. */
+@media(max-width:1100px) {
+    body[data-appearance-theme].mobile-keyboard-open .center.chat-empty > .input-wrap:not([hidden]) {
+        top:auto !important; bottom:8px !important; transform:none !important;
+        z-index:6; padding:0 !important;
+    }
+    body[data-appearance-theme].mobile-keyboard-open .center > .input-wrap:not([hidden]) .dmate-math-draft {
+        max-height:min(120px,35dvh) !important; overflow-y:auto !important;
+    }
+}
+.dmate-draft-text:empty { min-width:20px; }
+.dmate-draft-formula::part(keyboard-sink) { scroll-margin:0; }
