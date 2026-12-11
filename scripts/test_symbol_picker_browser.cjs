@@ -199,6 +199,7 @@ async function verify(browser,engine,size){
   assert.equal(hit,true,label+': key covered by another layer');
   await key.click();
   assert.equal(await page.locator('#text').inputValue(),'A∈B',label+': click did not insert');
+  if(size.compact) assert.equal(await page.locator('#text').evaluate(el=>el===document.activeElement),false,label+': symbol must not focus mobile textarea');
   await page.locator('.dmate-symbol-tab[data-symbol-category="custom"]').click();
   const customLayout=await page.locator('.dmate-symbol-grid').evaluate(el=>({
     keys:el.querySelectorAll('.dmate-symbol-key').length,
@@ -206,7 +207,7 @@ async function verify(browser,engine,size){
     overflow:el.scrollWidth>el.clientWidth+1,
     display:getComputedStyle(el).display
   }));
-  assert.ok(customLayout.keys>30,label+': custom symbol keyboard is populated');
+  assert.ok(customLayout.keys>24,label+': discrete math structures and slot navigation are available');
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
   assert.equal(customLayout.display,'grid',label+': custom uses the ordinary symbol grid');
@@ -356,41 +357,43 @@ async function verifyTranslations(browser,engine,size){
   const customGrid=panel.locator('.dmate-symbol-grid');
   assert.equal(await customGrid.locator('input,textarea,.dmate-symbol-custom-card').count(),0,label+': no separate editor');
   assert.equal(await customGrid.getAttribute('aria-label'),'Custom math formatting');
-  const customKey=value=>customGrid.locator('[data-symbol-value="'+value+'"]');
-  for(const value of '⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉ⁿᵢ⁺₊') {
-   assert.equal(await customKey(value).count(),1,label+': missing custom glyph '+value);
+  const customKey=id=>customGrid.locator('[data-math-template="'+id+'"]');
+  assert.equal(await customGrid.locator('[data-math-template]').count(),26);
+  for(const id of ['sup','sub','overline','fraction','sqrt','root','sum','product','binomial','matrix','builder','pair','forall','exists','mod']) {
+   assert.equal(await customKey(id).count(),1,label+': missing structure '+id);
   }
-  const upper=customKey('ⁿ');
-  assert.equal(await upper.getAttribute('aria-label'),'Superscript: ⁿ');
+  const upper=customKey('sup');
+  assert.equal(await upper.getAttribute('aria-label'),'Superscript');
   await upper.focus();
   await page.evaluate(()=>window.DMateI18n.setLanguage('zh-CN',false));
-  assert.equal(await upper.getAttribute('aria-label'),'上标：ⁿ');
-  assert.equal(await upper.evaluate(node=>node===document.activeElement),true,label+': language switch keeps focused key');
-  async function direct(draft,start,end,keys,expected,caret){
-   await page.locator('#text').click();
-   assert.equal(await panel.getAttribute('hidden'),null,label+': composer remains editable while custom keyboard is open');
+  assert.equal(await upper.getAttribute('aria-label'),'上标');
+  assert.equal(await upper.evaluate(node=>node===document.activeElement),true);
+  async function direct(draft,start,end,id,expected,selection){
    await page.locator('#text').evaluate((input,args)=>{
     input.value=args.draft;input.setSelectionRange(args.start,args.end);window.lastSymbolInput=null;
    },{draft,start,end});
-   for(const value of keys) await customKey(value).click();
+   await customKey(id).click();
    const result=await page.locator('#text').evaluate(input=>({
     value:input.value,start:input.selectionStart,end:input.selectionEnd,
     event:window.lastSymbolInput,focused:document.activeElement===input
    }));
-   assert.equal(result.value,expected,label+': direct custom insertion');
-   assert.equal(result.start,caret);
-   assert.equal(result.end,caret);
-   assert.equal(result.focused,true,label+': caret remains in composer');
+   assert.equal(result.value,expected,label+': direct template insertion '+id);
+   assert.deepEqual([result.start,result.end],selection);
+   assert.equal(result.focused,!size.compact,label+': mobile must not focus input');
    assert.equal(result.event.inputType,'insertText');
-   assert.equal(await panel.getAttribute('hidden'),null,label+': custom keyboard remains open');
+   assert.equal(await panel.getAttribute('hidden'),null);
   }
-  await direct('A',1,1,['ⁿ'],'Aⁿ',2);
-  await direct('C',1,1,['ᵢ','₊','₁'],'Cᵢ₊₁',4);
-  await direct('A∪B',0,3,['\u0305'],'A̅∪̅B̅',6);
-  await direct('Before αΓ after',7,9,['²'],'Before ² after',8);
-  await direct('AB',2,2,['\u0305'],'A̅B̅',4);
+  await direct('A',1,1,'sup','$A^{□}$',[4,5]);
+  await direct('C',1,1,'sub','$C_{□}$',[4,5]);
+  await direct('A∪B',0,3,'overline','$\\overline{A∪B}$',[16,16]);
+  await direct('',0,0,'fraction','$\\frac{□}{□}$',[7,8]);
+  await customGrid.locator('[data-slot-direction="next"]').click();
+  assert.equal(await page.locator('#text').evaluate(el=>el.selectionStart),10);
+  await direct('$x$',2,2,'sup','$x^{□}$',[4,5]);
+  await page.locator('#text').click();
+  assert.equal(await panel.getAttribute('hidden'),null,label+': direct editing keeps symbol panel open');
   assert.deepEqual(errors,[],label+': JavaScript page errors');
-  console.log('PASS '+label+' all 118 standardized symbols and direct custom Unicode keys in both languages, insertion, hover names and language switching');
+  console.log('PASS '+label+' all 118 standardized symbols and discrete-math templates in both languages, insertion, hover names and language switching');
  } finally {await context.close();}
 }
 (async()=>{

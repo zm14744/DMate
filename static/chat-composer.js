@@ -58,37 +58,43 @@
     ];
 
 
-    const SUPERSCRIPT_MAP = Object.freeze({
-        '0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹',
-        '+':'⁺','-':'⁻','−':'⁻','=':'⁼','(':'⁽',')':'⁾',
-        'a':'ᵃ','b':'ᵇ','c':'ᶜ','d':'ᵈ','e':'ᵉ','f':'ᶠ','g':'ᵍ','h':'ʰ','i':'ⁱ','j':'ʲ',
-        'k':'ᵏ','l':'ˡ','m':'ᵐ','n':'ⁿ','o':'ᵒ','p':'ᵖ','r':'ʳ','s':'ˢ','t':'ᵗ','u':'ᵘ',
-        'v':'ᵛ','w':'ʷ','x':'ˣ','y':'ʸ','z':'ᶻ',
-        'A':'ᴬ','B':'ᴮ','D':'ᴰ','E':'ᴱ','G':'ᴳ','H':'ᴴ','I':'ᴵ','J':'ᴶ','K':'ᴷ','L':'ᴸ',
-        'M':'ᴹ','N':'ᴺ','O':'ᴼ','P':'ᴾ','R':'ᴿ','T':'ᵀ','U':'ᵁ','V':'ⱽ','W':'ᵂ',
-        'β':'ᵝ','γ':'ᵞ','δ':'ᵟ','θ':'ᶿ','φ':'ᵠ','χ':'ᵡ'
-    });
-    const SUBSCRIPT_MAP = Object.freeze({
-        '0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉',
-        '+':'₊','-':'₋','−':'₋','=':'₌','(':'₍',')':'₎',
-        'a':'ₐ','e':'ₑ','h':'ₕ','i':'ᵢ','j':'ⱼ','k':'ₖ','l':'ₗ','m':'ₘ','n':'ₙ','o':'ₒ',
-        'p':'ₚ','r':'ᵣ','s':'ₛ','t':'ₜ','u':'ᵤ','v':'ᵥ','x':'ₓ',
-        'β':'ᵦ','γ':'ᵧ','ρ':'ᵨ','φ':'ᵩ','χ':'ᵪ'
-    });
-    // The custom tab is a keyboard, not a separate editor. Its keys insert
-    // actual Unicode glyphs into the same message textarea as every other tab.
-    const scriptKeys = (map, label) => [...new Set(Object.values(map))]
-        .map(value => [value, label]);
-    SYMBOL_GROUPS.find(group => group.id === 'custom').items = [
-        ['\u0305', '上横线', '◌̅'],
-        ...scriptKeys(SUPERSCRIPT_MAP, '上标'),
-        ...scriptKeys(SUBSCRIPT_MAP, '下标')
+    // Discrete-math structures: preview markup is fixed, never user-supplied.
+    const slot = '<i class="dmate-template-slot"></i>';
+    const stack = (a,b,bar=false) => '<span class="dmate-template-stack'+(bar?' has-bar':'')+'">'+a+'<span>'+b+'</span></span>';
+    const scripts = (base,upper,lower) => '<span class="dmate-template-scripts">'+base+stack(upper,lower)+'</span>';
+    const rootSign = (degree='') => '<span class="dmate-template-root">'+(degree?'<sup>'+degree+'</sup>':'')+'√<span>'+slot+'</span></span>';
+    const accent = mark => '<span class="dmate-template-accent"><span>'+mark+'</span>'+slot+'</span>';
+    const matrix = '<span class="dmate-template-matrix">'+slot+slot+slot+slot+'</span>';
+    const T = (id,zh,en,latex,preview,postfix=false) => ({id,zh,en,latex,preview,postfix});
+    const DISCRETE_TEMPLATES = [
+        T('sup','上标','Superscript','□^{□}',scripts('x',slot,''),true),
+        T('sub','下标','Subscript','□_{□}',scripts('x','',slot),true),
+        T('overline','上横线','Overline',String.raw`\overline{□}`,'<span class="dmate-template-overline">'+slot+'</span>',true),
+        T('fraction','分式','Fraction',String.raw`\frac{□}{□}`,stack(slot,slot,true)),
+        T('sqrt','平方根','Square root',String.raw`\sqrt{□}`,rootSign()),
+        T('root','多次方根','Nth root',String.raw`\sqrt[□]{□}`,rootSign(slot)),
+        T('vector','向量','Vector',String.raw`\vec{□}`,accent('→'),true),
+        T('hat','尖帽','Hat',String.raw`\hat{□}`,accent('⌃'),true),
+        T('abs','绝对值／基数','Absolute value / cardinality',String.raw`\left|□\right|`,'|'+slot+'|'),
+        T('sum','求和','Summation',String.raw`\sum_{□}^{□}□`,scripts('∑',slot,slot)),
+        T('product','连乘','Product',String.raw`\prod_{□}^{□}□`,scripts('∏',slot,slot)),
+        T('binomial','组合数','Binomial coefficient',String.raw`\binom{□}{□}`,'('+stack(slot,slot)+')'),
+        T('both','上下标','Subscript and superscript','□_{□}^{□}',scripts('x',slot,slot),true),
+        T('set','集合','Set',String.raw`\{□\}`,'{'+slot+'}'),
+        T('builder','集合构造式','Set builder',String.raw`\{□\mid □\}`,'{'+slot+'|'+slot+'}'),
+        T('pair','有序对','Ordered pair','(□,□)','('+slot+','+slot+')'),
+        T('tuple','有序三元组','Ordered triple','(□,□,□)','('+slot+','+slot+','+slot+')'),
+        T('floor','向下取整','Floor',String.raw`\lfloor □\rfloor`,'⌊'+slot+'⌋'),
+        T('ceil','向上取整','Ceiling',String.raw`\lceil □\rceil`,'⌈'+slot+'⌉'),
+        T('matrix','矩阵','Matrix',String.raw`\begin{bmatrix}□&□\\□&□\end{bmatrix}`,'['+matrix+']'),
+        T('det','行列式','Determinant',String.raw`\begin{vmatrix}□&□\\□&□\end{vmatrix}`,'|'+matrix+'|'),
+        T('cases','分段定义','Piecewise definition',String.raw`\begin{cases}□&□\\□&□\end{cases}`,'{'+matrix),
+        T('map','函数映射','Function mapping',String.raw`□:□\to □`,slot+':'+slot+'→'+slot),
+        T('mod','模同余','Modular congruence',String.raw`□\equiv □\pmod{□}`,slot+'≡'+slot+' <small>mod</small>'+slot),
+        T('forall','全称量化','Universal quantification',String.raw`\forall □\in □,\;□`,'∀'+slot+'∈'+slot),
+        T('exists','存在量化','Existential quantification',String.raw`\exists □\in □,\;□`,'∃'+slot+'∈'+slot)
     ];
-    function toOverlineText(value) {
-        return Array.from(String(value)).map(character =>
-            /\s/u.test(character) ? character : character + '\u0305'
-        ).join('');
-    }
+    const templateById = new Map(DISCRETE_TEMPLATES.map(item => [item.id,item]));
 
     function mountSymbolKeyboard(input, win) {
         const doc = input.ownerDocument;
@@ -166,6 +172,13 @@
         let opened = false;
 
         function translateSymbolKey(key) {
+            const template = templateById.get(key.dataset.mathTemplate);
+            if (template) {
+                const label = root.DMateI18n?.isEnglish?.() ? template.en : template.zh;
+                key.setAttribute('title', label);
+                key.setAttribute('aria-label', label);
+                return;
+            }
             const label = uiText(key.dataset.symbolLabel);
             const display = key.dataset.symbolDisplay || key.dataset.symbolValue;
             const visible = display === key.dataset.symbolValue ? display : uiText(display);
@@ -193,7 +206,8 @@
                 const group = SYMBOL_GROUPS.find(item => item.id === tab.dataset.symbolCategory);
                 if (group) tab.textContent = uiText(group.label);
             }
-            for (const key of grid.querySelectorAll('[data-symbol-value]')) translateSymbolKey(key);
+            for (const key of grid.querySelectorAll('[data-symbol-value],[data-math-template]')) translateSymbolKey(key);
+            refreshSlotLabels();
             const empty = grid.querySelector('.dmate-symbol-empty');
             if (empty) empty.textContent = uiText('该分类暂无符号。');
             requestPanelPosition();
@@ -204,22 +218,76 @@
             catch (_error) { element?.focus?.(); }
         }
 
-        function applyOverline() {
-            if (input.disabled || input.readOnly) return;
+        function isCompactKeyboard() {
+            return Boolean(win.matchMedia?.('(max-width:1100px), (pointer:coarse)').matches);
+        }
+
+        function insertTemplate(template) {
+            if (!template || input.disabled || input.readOnly) return;
             const source = input.value || '';
-            let start = Number.isInteger(input.selectionStart) ? input.selectionStart : source.length;
-            const end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : start;
-            if (start === end) {
-                const before = source.slice(0, start);
-                const atom = before.match(/[A-Za-z0-9\u0370-\u03ff\u0305]+$/u)?.[0]
-                    || Array.from(before).pop() || '';
-                if (!atom || /^\s+$/u.test(atom)) { focusSafely(input); return; }
-                start -= atom.length;
+            let start = input.selectionStart ?? source.length;
+            const end = input.selectionEnd ?? start;
+            let selected = source.slice(start,end);
+            if (selected === '□') selected = '';
+            if (template.postfix && start === end) {
+                const atom = source.slice(0,start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u)?.[0] || '';
+                if (atom) { start -= atom.length; selected = atom; }
             }
-            const selected = source.slice(start, end);
-            const plain = selected.replace(/\u0305/g, '');
-            if (!plain.trim()) { focusSafely(input); return; }
-            insertSymbol(toOverlineText(plain), start, end);
+            // Reuse an existing $...$ or \(...\) expression instead of nesting delimiters.
+            const before = source.slice(0,start);
+            const dollars = before.replace(/\\./g,'').match(/\$/g)?.length || 0;
+            const inMath = dollars % 2 === 1 || before.lastIndexOf('\\(') > before.lastIndexOf('\\)')
+                || before.lastIndexOf('\\[') > before.lastIndexOf('\\]');
+            const body = selected ? template.latex.replace('□',() => selected) : template.latex;
+            const value = inMath ? body : '$'+body+'$';
+            const first = value.indexOf('□');
+            insertSymbol(value,start,end,first < 0 ? null : first);
+        }
+
+        function nextSlot(backward) {
+            const value = input.value || '';
+            const start = input.selectionStart ?? value.length, end = input.selectionEnd ?? start;
+            const index = backward ? (start > 0 ? value.lastIndexOf('□',start-1) : -1) : value.indexOf('□',end);
+            if (index >= 0) {
+                if (!isCompactKeyboard()) focusSafely(input);
+                input.setSelectionRange(index,index+1);
+            }
+        }
+
+        function renderTemplates() {
+            for (const item of DISCRETE_TEMPLATES) {
+                const key = doc.createElement('button');
+                key.type = 'button';
+                key.className = 'dmate-symbol-key dmate-template-key';
+                key.dataset.mathTemplate = item.id;
+                const glyph = doc.createElement('span');
+                glyph.className = 'dmate-template-glyph';
+                glyph.setAttribute('aria-hidden','true');
+                glyph.setAttribute('translate','no');
+                glyph.innerHTML = item.preview;
+                key.append(glyph);
+                translateSymbolKey(key);
+                grid.append(key);
+            }
+            for (const [direction,display,zh,en] of [
+                ['previous','←','上一个公式空位','Previous formula slot'],
+                ['next','→','下一个公式空位','Next formula slot']
+            ]) {
+                const key = doc.createElement('button');
+                key.type = 'button';
+                key.className = 'dmate-symbol-key';
+                key.dataset.slotDirection = direction;
+                key.textContent = display;
+                key.dataset.slotZh = zh; key.dataset.slotEn = en;
+                grid.append(key);
+            }
+            refreshSlotLabels();
+        }
+        function refreshSlotLabels() {
+            for (const key of grid.querySelectorAll('[data-slot-direction]')) {
+                const label = root.DMateI18n?.isEnglish?.() ? key.dataset.slotEn : key.dataset.slotZh;
+                key.title = label; key.setAttribute('aria-label',label);
+            }
         }
 
         function renderGroup() {
@@ -250,6 +318,8 @@
 
             const selected = SYMBOL_GROUPS.find(group => group.id === activeGroup) || SYMBOL_GROUPS[0];
             grid.setAttribute('aria-label', uiText(selected.id === 'custom' ? '自定义数学格式' : '可插入的数学符号'));
+            grid.classList.toggle('is-template-grid', selected.id === 'custom');
+            if (selected.id === 'custom') { renderTemplates(); return; }
             const items = selected.items.map(normalizeItem).filter(item => item.value);
             if (!items.length) {
                 const empty = doc.createElement('div');
@@ -349,7 +419,7 @@
             }
         }
 
-        function insertSymbol(value, rangeStart, rangeEnd) {
+        function insertSymbol(value, rangeStart, rangeEnd, slotOffset = null) {
             if (input.disabled || input.readOnly || !value) return;
             const start = rangeStart ?? (Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length);
             const end = rangeEnd ?? (Number.isInteger(input.selectionEnd) ? input.selectionEnd : start);
@@ -359,9 +429,10 @@
                 input.value = input.value.slice(0, start) + value + input.value.slice(end);
             }
 
-            focusSafely(input);
-            const caret = start + value.length;
-            try { input.setSelectionRange(caret, caret); } catch (_error) {}
+            // A symbol tap is not a request to open the mobile system keyboard.
+            if (!isCompactKeyboard()) focusSafely(input);
+            const caret = start + (slotOffset === null ? value.length : slotOffset);
+            try { input.setSelectionRange(caret, caret + (slotOffset === null ? 0 : 1)); } catch (_error) {}
 
             let inputEvent;
             try {
@@ -385,18 +456,19 @@
                 focusSafely(tabs.querySelector('[data-symbol-category="' + activeGroup + '"]'));
                 return;
             }
+            const template = event.target.closest?.('[data-math-template]');
+            if (template && grid.contains(template)) { insertTemplate(templateById.get(template.dataset.mathTemplate)); return; }
+            const navigation = event.target.closest?.('[data-slot-direction]');
+            if (navigation && grid.contains(navigation)) { nextSlot(navigation.dataset.slotDirection === 'previous'); return; }
             const key = event.target.closest?.('[data-symbol-value]');
-            if (key && panel.contains(key)) {
-                if (activeGroup === 'custom' && key.dataset.symbolValue === '\u0305') applyOverline();
-                else insertSymbol(key.dataset.symbolValue || '');
-            }
+            if (key && panel.contains(key)) insertSymbol(key.dataset.symbolValue || '');
         }
 
         function onOutsidePointer(event) {
             if (!opened) return;
             if (panel.contains(event.target) || toggle.contains(event.target)) return;
             // Users can edit/select their formula directly in the composer.
-            if (activeGroup === 'custom' && input.contains(event.target)) return;
+            if (input.contains(event.target)) return;
             setOpen(false);
         }
 
