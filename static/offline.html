@@ -38,6 +38,7 @@
 <script defer src="/static/graph-editor-format.js?v=32"></script>
 <script defer src="/static/graph-editor-overlay.js?v=46"></script>
 <script defer src="/static/math-markdown.js?v=23"></script>
+<script defer src="/static/offline-math-loader.js?v=1"></script>
 <script defer src="/static/ai-answer-renderer.js?v=22"></script>
 <script defer src="/static/delete-confirm.js"></script>
 <script defer src="/static/drawing-export.js?v=39"></script>
@@ -46,7 +47,7 @@
 <script>
 window.MathJax={loader:{paths:{mathjax:'/static/vendor/mathjax-3.2.2/es5'}},tex:{inlineMath:[['\\(','\\)'],['$','$']],displayMath:[['\\[','\\]'],['$$','$$']]},svg:{fontCache:'none'},startup:{typeset:false},options:{enableMenu:false}};
 </script>
-<script defer src="/static/vendor/mathjax-3.2.2/es5/tex-svg.js"></script>
+<!-- MathJax is loaded on demand by the offline-only math loader. -->
 <script defer src="/static/vendor/marked-15.0.12/marked.umd.js"></script>
 <script defer src="/static/vendor/dompurify-3.2.6/purify.min.js"></script>
 <script defer src="/static/ui-tooltip.js?v=50"></script>
@@ -68,9 +69,9 @@ window.MathJax={loader:{paths:{mathjax:'/static/vendor/mathjax-3.2.2/es5'}},tex:
 <script defer src="/static/vendor/fflate-0.8.2/fflate.min.js"></script>
 <script defer src="/static/offline-backup.js?v=3"></script>
 <script defer src="/static/backup-download.js?v=1"></script>
-<script defer src="/static/offline-entry.js?v=51"></script>
+<script defer src="/static/offline-entry.js?v=52"></script>
 <script defer src="/static/notebook-sheet.js?v=6"></script>
-<script defer src="/static/offline.js?v=88"></script>
+<script defer src="/static/offline.js?v=89"></script>
 </head>
 <body class="offline-workspace offline-content-hidden">
 <script>document.body.dataset.appearanceTheme=document.documentElement.dataset.appearanceTheme||"dark";</script>

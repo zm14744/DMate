@@ -55,10 +55,12 @@ async function pending(page) {
 async function realNetwork(browser) {
   const {context,page,errors,packs} = await fixture(browser);
   try {
-    // Network-idle is independent of the held storage promise. It also ensures
-    // lazy MathJax files finish before the browser's network is disconnected.
+    // The Chinese workspace starts with its concept, question and graph packs.
+    // The English translation pack and MathJax are deferred until they are needed.
     await page.waitForLoadState('networkidle');
-    assert.equal(packs.size,4,'All four public study packs start before encrypted storage is ready');
+    assert.equal(packs.size,3,'Only the three Chinese study packs load before encrypted storage is ready');
+    assert.equal(await page.evaluate(() => typeof window.MathJax?.typesetPromise), 'undefined',
+      'The MathJax engine stays unloaded while the initial graph contains no formulas');
     await pending(page);
     const document = await page.evaluate(()=>window.__startupDocument);
     await context.setOffline(true);

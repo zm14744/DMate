@@ -99,6 +99,8 @@ async function openConcept(page, concept) {
 async function language(page, value) {
   await page.evaluate(value => window.DMateI18n.setLanguage(value, false), value);
   await page.waitForFunction(value => document.documentElement.dataset.uiLanguage === value, value);
+  if (value === 'en') await page.waitForFunction(() =>
+    document.documentElement.dataset.offlineTranslationsReady === 'true');
   await settle(page);
 }
 

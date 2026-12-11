@@ -25,6 +25,11 @@
   }
   async function prepareOfflineResources() {
     if (!supportsWorker) return;
+    // Ask the browser to protect this origin's Cache Storage and IndexedDB
+    // from automatic eviction when persistent storage is available.
+    try {
+      if (navigator.storage?.persist) void navigator.storage.persist().catch(() => {});
+    } catch (_) {}
     if (!preparation) preparation = navigator.serviceWorker.register(workerURL,{scope:"/"})
       .then(registration => {
         if (navigator.onLine) {
@@ -68,7 +73,6 @@
     }
     // Opening local mode never copies the signed-in account's cloud records.
     // ZIP export/import is the explicit transfer mechanism between the modes.
-    void prepareOfflineResources();
     clearPreparationNotice();
     // Draft checkpoint listeners can run before navigation; pagehide remains
     // the final synchronous checkpoint for the existing conversation state.
@@ -101,10 +105,18 @@
     void automaticallyOpenOffline();
   });
   window.addEventListener("offline",() => { void automaticallyOpenOffline(); });
-  window.addEventListener("online",() => {
+  window.addEventListener("online",async() => {
     clearPreparationNotice();
     preparation = null;
-    void prepareOfflineResources();
+    if (!supportsWorker) return;
+    if (document.documentElement.hasAttribute("data-offline-workspace")) {
+      void prepareOfflineResources();
+      return;
+    }
+    try {
+      const registration = await navigator.serviceWorker.getRegistration("/");
+      if (registration) void prepareOfflineResources();
+    } catch (_) {}
   });
   if (supportsWorker) {
     navigator.serviceWorker.addEventListener("controllerchange",() => { void automaticallyOpenOffline(); });
@@ -113,8 +125,26 @@
         void automaticallyOpenOffline();
     });
   }
-  // Start before window.load: already-open pages can lose their connection
-  // while other assets are still loading, and restored pages may start offline.
-  void prepareOfflineResources();
+  // Keep cache downloads off the critical startup path. Prepare the shell
+  // after the offline workspace is usable, or after a bounded wait if storage
+  // initialization is still pending.
+  function scheduleOfflinePreparation() {
+    if (!supportsWorker) return;
+    const start = () => {
+      const deadline = Date.now() + 30000;
+      const check = () => {
+        if (!navigator.onLine) return;
+        if (document.documentElement.dataset.offlineReady === "true" || Date.now() >= deadline) {
+          void prepareOfflineResources();
+          return;
+        }
+        setTimeout(check, 250);
+      };
+      check();
+    };
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, {once:true});
+  }
+  if (document.documentElement.hasAttribute("data-offline-workspace")) scheduleOfflinePreparation();
   void automaticallyOpenOffline();
 })();
