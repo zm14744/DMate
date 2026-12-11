@@ -385,34 +385,7 @@ async function verifyTranslations(browser,engine,size){
   }
   await direct('A',1,1,'sup','$A^{□}$',[4,5]);
   await direct('C',1,1,'sub','$C_{□}$',[4,5]);
-  await direct('A∪B',0,3,'overline','$\\overline{A∪B});
-  await direct('',0,0,'fraction','$\\frac{□}{□}$',[7,8]);
-  await customGrid.locator('[data-slot-direction="next"]').click();
-  assert.equal(await page.locator('#text').evaluate(el=>el.selectionStart),10);
-  await direct('$x$',2,2,'sup','$x^{□}$',[4,5]);
-  await page.locator('#text').click();
-  assert.equal(await panel.getAttribute('hidden'),null,label+': direct editing keeps symbol panel open');
-  assert.deepEqual(errors,[],label+': JavaScript page errors');
-  console.log('PASS '+label+' all 118 standardized symbols and discrete-math templates in both languages, insertion, hover names and language switching');
- } finally {await context.close();}
-}
-(async()=>{
- const requested=(process.env.SYMBOL_PICKER_BROWSERS||'chromium,webkit').split(',');
- assert.ok(requested.length && requested.every(name=>['chromium','webkit'].includes(name)),'Unknown SYMBOL_PICKER_BROWSERS engine');
- for(const [id,engine,type] of [['chromium','Chromium',chromium],['webkit','WebKit Safari',webkit]]){
-  if(!requested.includes(id))continue;
-  const options={headless:true};
-  if(id==='chromium' && process.env.CHROMIUM_EXECUTABLE_PATH)options.executablePath=process.env.CHROMIUM_EXECUTABLE_PATH;
-  const browser=await type.launch(options);
-  try {
-   for(const size of sizes)await verify(browser,engine,size);
-   for(const size of [sizes[0],sizes.at(-1)])await verifyTranslations(browser,engine,size);
-  }
-  finally {await browser.close();}
- }
- console.log('All browser regressions passed.');
-})().catch(error=>{console.error(error);process.exitCode=1;});
-,[15,15]);
+  await direct('A∪B',0,3,'overline','$\\overline{A∪B}$',[16,16]);
   await direct('',0,0,'fraction','$\\frac{□}{□}$',[7,8]);
   await customGrid.locator('[data-slot-direction="next"]').click();
   assert.equal(await page.locator('#text').evaluate(el=>el.selectionStart),10);
