@@ -796,3 +796,12 @@ body[data-appearance-theme] .dmate-math-draft {
 }
 .dmate-draft-text:empty { min-width:20px; }
 .dmate-draft-formula::part(keyboard-sink) { scroll-margin:0; }
+
+/* Formula keycaps are static vector shapes: the picker never waits for MathLive. */
+.dmate-template-preview { display:block; width:44px; height:36px; max-width:100%; pointer-events:none; overflow:visible; }
+.dmate-template-preview rect,.dmate-template-preview path { fill:none; stroke:currentColor; stroke-width:1.15; stroke-linecap:round; stroke-linejoin:round; }
+.dmate-template-preview text { fill:currentColor; stroke:none; font-family:serif; text-anchor:middle; }
+/* When the visual viewport is very short, scroll the complete panel instead
+   of reserving all its height for the title and tabs. */
+body[data-appearance-theme] > .dmate-symbol-panel.is-short-panel:not([hidden]) { overflow-y:auto !important; }
+.dmate-symbol-panel.is-short-panel .dmate-symbol-grid { flex:0 0 auto; overflow:visible; }

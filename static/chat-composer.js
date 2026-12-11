@@ -82,7 +82,7 @@
     const templateById = new Map(DISCRETE_TEMPLATES.map(item => [item.id,item]));
 
 
-    // MathLive is a pinned, same-origin web asset. Only load it when a formula is needed.
+    // MathLive is a pinned, same-origin asset. Warm it independently of the picker.
     let mathLiveLoading = null;
     function ensureMathLive(win) {
         const registered = win.customElements.get('math-field');
@@ -93,7 +93,7 @@
             script.src = new URL('/static/vendor/mathlive/mathlive.min.js',win.document.baseURI).href;
             script.onload = () => {
                 const Mathfield = win.customElements.get('math-field');
-                if (!Mathfield) { reject(new Error('MathLive did not register')); return; }
+                if (!Mathfield) { script.remove(); reject(new Error('MathLive did not register')); return; }
                 Mathfield.fontsDirectory = new URL('/static/vendor/mathlive/fonts/',win.document.baseURI).href;
                 Mathfield.soundsDirectory = null;
                 resolve(Mathfield);
@@ -103,11 +103,36 @@
         }).catch(error => { mathLiveLoading = null; throw error; });
         return mathLiveLoading;
     }
-    function previewLatex(template) {
-        let latex = template.latex;
-        if (['sup','sub','both'].includes(template.id)) latex = latex.replace('□','x');
-        if (['sum','product','indexed-union','indexed-intersection'].includes(template.id)) latex = latex.slice(0,-1);
-        return '\\displaystyle '+latex.replaceAll('□','\\square ');
+    function makeTemplatePreview(doc, id) {
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg','svg');
+        svg.setAttribute('viewBox','0 0 46 38');
+        svg.setAttribute('aria-hidden','true');
+        svg.setAttribute('focusable','false');
+        svg.classList.add('dmate-template-preview');
+        const box = (x,y,w=8,h=9) => '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="1"/>';
+        const line = d => '<path d="'+d+'"/>';
+        const glyph = (x,y,value,size=18) => '<text x="'+x+'" y="'+y+'" font-size="'+size+'">'+value+'</text>';
+        const two = box(12,9)+box(12,21)+box(26,9)+box(26,21);
+        const limits = sign => box(19,1,7,6)+glyph(22,26,sign,23)+box(19,31,7,6);
+        const shapes = {
+            sup:box(11,17,12,12)+box(27,7),
+            sub:box(11,8,12,12)+box(27,23),
+            overline:box(16,15,14,13)+line('M14 11H32'),
+            fraction:box(19,3)+line('M11 19H35')+box(19,25),
+            sqrt:line('M7 20L11 26L16 10H38')+box(22,15,11,11),
+            root:box(5,6,7,7)+line('M12 22L16 28L21 10H39')+box(25,15,10,11),
+            vector:box(16,16,14,13)+line('M14 10H32L28 6M32 10L28 14'),
+            hat:box(16,16,14,13)+line('M17 12L23 6L29 12'),
+            sum:limits('∑'), product:limits('∏'),
+            'indexed-union':limits('⋃'), 'indexed-intersection':limits('⋂'),
+            binomial:line('M13 4Q3 19 13 34M33 4Q43 19 33 34')+box(19,6)+box(19,23),
+            both:box(10,13,12,12)+box(27,3)+box(27,26),
+            matrix:line('M9 5H5V33H9M37 5H41V33H37')+two,
+            det:line('M6 5V33M40 5V33')+two,
+            cases:line('M11 4Q6 4 6 10V14Q6 19 2 19Q6 19 6 24V28Q6 34 11 34')+box(15,9)+box(15,21)+box(29,9,10,9)+box(29,21,10,9)
+        };
+        svg.innerHTML = shapes[id] || box(19,14);
+        return svg;
     }
     function createMathfield(doc, value, readOnly=false) {
         const field = doc.createElement('math-field');
@@ -129,6 +154,9 @@
         const doc = input.ownerDocument;
         const host = input.parentElement;
         if (!host) return null;
+        const warmMathLive = () => { if (host.isConnected) ensureMathLive(win).catch(() => {}); };
+        if (typeof win.requestIdleCallback === 'function') win.requestIdleCallback(warmMathLive,{timeout:700});
+        else win.setTimeout(warmMathLive,0);
 
         function normalizeItem(item) {
             if (Array.isArray(item)) {
@@ -254,6 +282,7 @@
         // Keep the textarea as the application's serialized message model.
         // Its visible replacement exists only for drafts containing formulas.
         let rich = null, activePart = null, lastSource = null, pendingRestore = false;
+        let nativeFormulaFallback = false;
         let richComposing = false, richCommitUntil = 0, destroyed = false;
         const textRanges = new WeakMap();
         const isMath = node => node?.localName === 'math-field';
@@ -410,12 +439,12 @@
             if (rich && input.value !== lastSource) {
                 if (/\$[^$\n]+\$/.test(input.value)) openRich(input.value);
                 else closeRich();
-            } else if (!rich && !pendingRestore && /\$[^$\n]+\$/.test(input.value)) {
+            } else if (!rich && !pendingRestore && !nativeFormulaFallback && /\$[^$\n]+\$/.test(input.value)) {
                 // Restored drafts must also use rendered formula elements.
                 const snapshot = input.value;
                 pendingRestore = true;
                 ensureMathLive(win).then(() => {
-                    if (!destroyed && !rich && input.value === snapshot) {
+                    if (!destroyed && !rich && !nativeFormulaFallback && input.value === snapshot) {
                         openRich(snapshot); input.dispatchEvent(new win.Event('input',{bubbles:true}));
                     }
                 }).catch(() => {}).finally(() => { pendingRestore = false; });
@@ -470,6 +499,25 @@
         }
         function insertTemplate(template) {
             if (!template || input.disabled || input.readOnly) return;
+            if (!win.customElements.get('math-field') || nativeFormulaFallback) {
+                // A cold or failed library must never make a visible key inert.
+                // Keep the native editor usable, with the first slot selected.
+                nativeFormulaFallback = true;
+                const source = input.value;
+                let start = input.selectionStart ?? source.length;
+                const end = input.selectionEnd ?? start;
+                let selected = source.slice(start,end);
+                if (template.postfix && start === end) {
+                    const atom = source.slice(0,start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u)?.[0] || '';
+                    if (atom) { start -= atom.length; selected = atom; }
+                }
+                const value = '$'+(selected ? template.latex.replace('□',() => selectedAsLatex(selected)) : template.latex)+'$';
+                const slot = value.indexOf('□');
+                focusSafely(input);
+                insertSymbol(value,start,end,slot < 0 ? null : slot);
+                ensureMathLive(win).catch(() => {});
+                return;
+            }
             if (rich && isMath(activePart)) { insertMathTemplate(activePart,template); return; }
             const part = rich ? (activePart || rich.lastElementChild) : null;
             const source = part ? plainText(part) : input.value;
@@ -506,35 +554,17 @@
             if (!compact()) focusSafely(field);
         }
         function renderTemplates() {
-            const keys = [];
             for (const item of DISCRETE_TEMPLATES) {
                 const key = doc.createElement('button');
                 key.type = 'button';
                 key.className = 'dmate-symbol-key dmate-template-key';
                 key.dataset.mathTemplate = item.id;
-                key.disabled = true;
                 translateSymbolKey(key);
-                grid.append(key); keys.push([key,item]);
+                key.append(makeTemplatePreview(doc,item.id));
+                grid.append(key);
             }
-            const status = doc.createElement('div');
-            status.className = 'dmate-symbol-empty';
-            status.textContent = root.DMateI18n?.isEnglish?.() ? 'Loading math editor…' : '正在加载公式编辑器…';
-            grid.append(status);
-            ensureMathLive(win).then(() => {
-                if (!status.isConnected || destroyed) return;
-                for (const [key,item] of keys) {
-                    const field = createMathfield(doc,previewLatex(item),true);
-                    field.className = 'dmate-template-render';
-                    key.append(field); key.disabled = false;
-                }
-                status.remove();
-                positionSymbolPanel();
-            }).catch(() => {
-                if (!status.isConnected) return;
-                status.textContent = root.DMateI18n?.isEnglish?.() ? 'Math editor unavailable. Reopen this tab to retry.' : '公式编辑器加载失败，请重新打开此分类重试。';
-            });
+            warmMathLive();
         }
-
         function renderGroup() {
             syncSymbolKeyTypography();
             tabs.replaceChildren();
@@ -619,16 +649,20 @@
             // Compact layouts prefer the space below the input when usable;
             // desktop browsers prefer above it. Both can fall back when
             // Safari toolbars, iPad multitasking or the keyboard move.
+            // A header plus two rows needs roughly 200px on a phone.
+            // Never prefer a cramped side just because it clears 150px.
+            const preferred = compact ? 220 : 240;
             const placeBelow = compact
-                ? (below >= 150 || below > above)
-                : (above < 160 && below > above);
+                ? (below >= preferred || (above < preferred && below > above))
+                : (above < preferred && below > above);
             const available = placeBelow ? below : above;
             const maxHeight = Math.max(0, Math.min(compact ? 320 : 380, available));
             panel.style.setProperty('--dm-symbol-width', width + 'px');
             panel.style.setProperty('--dm-symbol-max-height', maxHeight + 'px');
 
+            panel.classList.toggle('is-short-panel',maxHeight < 200);
             const measured = panel.getBoundingClientRect();
-            const panelHeight = Math.min(measured.height, maxHeight);
+            const panelHeight = measured.height;
             const rawTop = placeBelow
                 ? inputBounds.bottom + 8 : inputBounds.top - panelHeight - 8;
             const top = Math.max(topLimit, Math.min(rawTop, bottomLimit - panelHeight));
@@ -642,7 +676,7 @@
 
         let positionFrame = 0;
         function requestPanelPosition(event) {
-            if (!opened || (event?.target && panel.contains(event.target))) return;
+            if (!opened || (event?.target instanceof win.Node && panel.contains(event.target))) return;
             if (positionFrame) return;
             positionFrame = win.requestAnimationFrame(() => {
                 positionFrame = 0;
@@ -658,7 +692,8 @@
                 renderGroup();
                 positionSymbolPanel();
                 const activeTab = tabs.querySelector('[data-symbol-category="' + activeGroup + '"]');
-                focusSafely(activeTab);
+                if (!compact()) focusSafely(activeTab);
+                requestPanelPosition();
             } else if (restoreFocus) {
                 focusSafely(toggle);
             }
@@ -698,7 +733,8 @@
                 activeGroup = tab.dataset.symbolCategory;
                 renderGroup();
                 positionSymbolPanel();
-                focusSafely(tabs.querySelector('[data-symbol-category="' + activeGroup + '"]'));
+                if (!compact()) focusSafely(tabs.querySelector('[data-symbol-category="' + activeGroup + '"]'));
+                requestPanelPosition();
                 return;
             }
             const template = event.composedPath().find(node => node?.matches?.('button[data-math-template]'));
@@ -737,6 +773,19 @@
         }
 
         function onToggleClick() { setOpen(!opened, opened); }
+        function finishNativeFallback() {
+            if (!nativeFormulaFallback) return;
+            nativeFormulaFallback = false;
+            // Upgrade only after the user leaves the native field. Never
+            // replace a field while a system keyboard is typing into it.
+            refreshRich();
+        }
+        const panelAnchorObserver = typeof win.ResizeObserver === 'function'
+            ? new win.ResizeObserver(() => requestPanelPosition()) : null;
+        for (const element of [host.closest('.input'),host.closest('.center'),doc.querySelector('.mobile-topbar')]) {
+            if (element) panelAnchorObserver?.observe(element);
+        }
+        input.addEventListener('blur',finishNativeFallback);
 
         toggle.addEventListener('click', onToggleClick);
         toggle.addEventListener('keydown', onEscape);
@@ -757,10 +806,14 @@
             refresh() {
                 toggle.disabled = Boolean(input.disabled || input.readOnly);
                 if (toggle.disabled && opened) setOpen(false);
+                if (!input.value) nativeFormulaFallback = false;
+                requestPanelPosition();
                 return refreshRich();
             },
             destroy() {
                 destroyed = true; closeRich();
+                panelAnchorObserver?.disconnect();
+                input.removeEventListener('blur',finishNativeFallback);
                 toggle.removeEventListener('click', onToggleClick);
                 toggle.removeEventListener('keydown', onEscape);
                 panel.removeEventListener('click', onPanelClick);

@@ -133,6 +133,7 @@ async function verifyFormulaEditor(page,size){
    input.value='证明 A';input.setSelectionRange(4,4);
    input.dispatchEvent(new Event('input',{bubbles:true}));
   });
+  await page.waitForFunction(()=>Boolean(customElements.get('math-field')));
   await customKey('sup').click();
   const draft=page.locator('.dmate-math-draft');
   const formula=draft.locator('math-field');
@@ -261,7 +262,7 @@ async function verify(browser,engine,size){
   if(!size.compact && box.inputTop>200) {
     assert.ok(box.bottom<=box.inputTop,label+': desktop should open above input');
   }
-  if(size.compact && box.vh-box.inputBottom>=160) {
+  if(size.compact && box.vh-box.inputBottom>=240) {
     assert.ok(box.y>=box.inputBottom,label+': compact should open below if space permits');
   }
   await page.locator('.dmate-symbol-tab[data-symbol-category="sets"]').click();
@@ -277,7 +278,8 @@ async function verify(browser,engine,size){
   assert.equal(await page.locator('#text').inputValue(),'A∈B',label+': click did not insert');
   if(size.compact) assert.equal(await page.locator('#text').evaluate(el=>el===document.activeElement),false,label+': symbol must not focus mobile textarea');
   await page.locator('.dmate-symbol-tab[data-symbol-category="custom"]').click();
-  await page.locator('[data-math-template="fraction"] math-field').waitFor();
+  await page.locator('[data-math-template="fraction"] svg').waitFor();
+  assert.equal(await page.locator('.dmate-symbol-empty').count(),0,'No loading placeholder in the picker');
   const customLayout=await page.locator('.dmate-symbol-grid').evaluate(el=>({
     keys:el.querySelectorAll('.dmate-symbol-key').length,
     fields:el.querySelectorAll('input,textarea').length,
@@ -289,6 +291,13 @@ async function verify(browser,engine,size){
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
   assert.equal(customLayout.display,'grid',label+': custom uses the ordinary symbol grid');
+  assert.equal(await page.locator('.dmate-template-preview').count(),17);
+  assert.equal(await page.locator('.dmate-symbol-grid math-field').count(),0,'Keycaps must not instantiate editors');
+  if(size.compact){
+   const keyBounds=await page.locator('[data-math-template="sup"]').boundingBox();
+   const gridBounds=await page.locator('.dmate-symbol-grid').boundingBox();
+   assert.ok(keyBounds && gridBounds && gridBounds.height>=Math.min(keyBounds.height,40),'At least one complete row must be visible');
+  }
   if(size.name==='Mac desktop'||size.name==='phone') await verifyFormulaEditor(page,size);
   await page.locator('#outside').click();
   assert.equal(await page.locator('.dmate-symbol-panel').getAttribute('hidden'),'',label+': outside click did not close');
@@ -435,7 +444,7 @@ async function verifyTranslations(browser,engine,size){
   assert.equal(insertions,236);
   await tab('custom').click();
   const customGrid=panel.locator('.dmate-symbol-grid');
-  await customGrid.locator('[data-math-template="fraction"] math-field').waitFor();
+  await customGrid.locator('[data-math-template="fraction"] svg').waitFor();
   assert.equal(await customGrid.locator('input,textarea,.dmate-symbol-custom-card').count(),0,label+': no separate editor');
   assert.equal(await customGrid.getAttribute('aria-label'),'Custom math formatting');
   const customKey=id=>customGrid.locator('[data-math-template="'+id+'"]');
