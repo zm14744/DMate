@@ -40,7 +40,7 @@ const symbols=[
  ['⊇','超集或等于','Superset or equal'],['⊋','真超集','Proper superset'],
  ['∪','并集','Union'],['∩','交集','Intersection'],['∅','空集','Empty set'],
  ['∖','集合差','Set difference'],['𝒫','幂集','Power Set'],
- ['×','笛卡尔积','Cartesian product'],['∁','补集','Complement'],
+ ['×','笛卡尔积','Cartesian Product'],['∁','补集','Complement'],
  ['⊄','非子集','Not a subset'],['⊈','既非子集也不等于','Neither a subset nor equal'],
  ['⊅','非超集','Not a superset'],['⊉','既非超集也不等于','Neither a superset nor equal']
  ]},
@@ -53,7 +53,7 @@ const symbols=[
  ['≫','远大于','Much greater than'],['∝','正比于','Proportional to'],
  ['∥','平行','Parallel'],['⟂','垂直','Perpendicular'],
  ['∘','关系复合','Relation composition'],['≺','先于','Precedes'],
- ['≼','先于或等于','Precedes or equal'],
+ ['≼','先于或等于','Precedes or equal to'],
  ['∑','求和','Summation'],['∏','连乘','Product']
  ]},
  {id:'number',zh:'数论',en:'Number Theory',items:[
@@ -125,6 +125,40 @@ const sizes=[
 {name:'iPad split view',width:620,height:820,compact:true},
 {name:'phone',width:390,height:844,compact:true}
 ];
+async function verifyFormulaEditor(page,size){
+  const customKey=id=>page.locator('[data-math-template="'+id+'"]');
+  // The underlying textarea remains the send/draft model, but only the
+  // real MathLive editor is visible once a formula is inserted.
+  await page.locator('#text').evaluate(input=>{
+   input.value='证明 A';input.setSelectionRange(4,4);
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await customKey('sup').click();
+  const draft=page.locator('.dmate-math-draft');
+  const formula=draft.locator('math-field');
+  await formula.waitFor();
+  assert.equal(await page.locator('#text').isVisible(),false);
+  assert.equal(await formula.evaluate(el=>typeof el.insert),'function');
+  assert.equal(await formula.evaluate(el=>el.mathVirtualKeyboardPolicy),'manual');
+  if(size.compact) assert.equal(await formula.evaluate(el=>document.activeElement===el),false);
+  assert.equal(await draft.locator('.dmate-draft-text').first().textContent(),'证明 ');
+  assert.match(await formula.evaluate(el=>el.getValue('latex')),/A\^/);
+  await formula.evaluate(el=>{
+   el.value='A^{n+1}';
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  assert.match(await page.locator('#text').inputValue(),/^证明 \$A\^\{n\+1\}\$/);
+  // Replace the formula in the actual MathLive field, not in an exposed source editor.
+  await formula.evaluate(el=>{
+   el.value='\\frac{a}{b}';
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  assert.match(await page.locator('#text').inputValue(),/\\frac\{a\}\{b\}/);
+  await page.locator('#text').evaluate(el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  assert.equal(await draft.count(),0);
+  assert.equal(await page.locator('#text').isVisible(),true);
+}
+
 async function verify(browser,engine,size){
  const context=await browser.newContext({
    viewport:{width:size.width,height:size.height},
@@ -222,6 +256,7 @@ async function verify(browser,engine,size){
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
   assert.equal(customLayout.display,'grid',label+': custom uses the ordinary symbol grid');
+  if(size.name==='Mac desktop'||size.name==='phone') await verifyFormulaEditor(page,size);
   await page.locator('#outside').click();
   assert.equal(await page.locator('.dmate-symbol-panel').getAttribute('hidden'),'',label+': outside click did not close');
   await page.locator('.dmate-symbol-keyboard').click();
@@ -381,36 +416,6 @@ async function verifyTranslations(browser,engine,size){
   await page.evaluate(()=>window.DMateI18n.setLanguage('zh-CN',false));
   assert.equal(await upper.getAttribute('aria-label'),'上标');
   assert.equal(await upper.evaluate(node=>node===document.activeElement),true);
-  // The underlying textarea remains the send/draft model, but only the
-  // real MathLive editor is visible once a formula is inserted.
-  await page.locator('#text').evaluate(input=>{
-   input.value='证明 A';input.setSelectionRange(4,4);
-   input.dispatchEvent(new Event('input',{bubbles:true}));
-  });
-  await customKey('sup').click();
-  const draft=page.locator('.dmate-math-draft');
-  const formula=draft.locator('math-field');
-  await formula.waitFor();
-  assert.equal(await page.locator('#text').isVisible(),false);
-  assert.equal(await formula.evaluate(el=>typeof el.insert),'function');
-  assert.equal(await formula.evaluate(el=>el.mathVirtualKeyboardPolicy),'manual');
-  if(size.compact) assert.equal(await formula.evaluate(el=>document.activeElement===el),false);
-  assert.equal(await draft.locator('.dmate-draft-text').first().textContent(),'证明 ');
-  assert.match(await formula.evaluate(el=>el.getValue('latex')),/A\^/);
-  await formula.evaluate(el=>{
-   el.value='A^{n+1}';
-   el.dispatchEvent(new Event('input',{bubbles:true}));
-  });
-  assert.match(await page.locator('#text').inputValue(),/^证明 \$A\^\{n\+1\}\$/);
-  // Replace the formula in the actual MathLive field, not in an exposed source editor.
-  await formula.evaluate(el=>{
-   el.value='\\frac{a}{b}';
-   el.dispatchEvent(new Event('input',{bubbles:true}));
-  });
-  assert.match(await page.locator('#text').inputValue(),/\\frac\{a\}\{b\}/);
-  await page.locator('#text').evaluate(el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
-  assert.equal(await draft.count(),0);
-  assert.equal(await page.locator('#text').isVisible(),true);
   assert.deepEqual(errors,[],label+': JavaScript page errors');
   console.log('PASS '+label+' localized symbols and actual MathLive formula editing');
  } finally {await context.close();}

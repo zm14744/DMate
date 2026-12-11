@@ -268,7 +268,7 @@
         const textRanges = new WeakMap();
         const isMath = node => node?.localName === 'math-field';
         const compact = () => Boolean(win.matchMedia?.('(max-width:1100px), (pointer:coarse)').matches);
-        function plainText(node) { return node.innerText.replace(/\u00a0/g,' '); }
+        function plainText(node) { return (node?.innerText || '').replace(/\u00a0/g,' '); }
         function saveTextRange(part) {
             const selection = win.getSelection();
             if (!selection?.rangeCount || !part.contains(selection.anchorNode) || !part.contains(selection.focusNode)) return;
@@ -341,6 +341,7 @@
         }
         function closeRich() {
             if (!rich) return;
+            if (isMath(activePart)) win.mathVirtualKeyboard?.hide();
             rich.remove(); rich = null; activePart = null; lastSource = null;
             host.classList.remove('dmate-math-draft-active');
             input.removeAttribute('aria-hidden');
@@ -734,6 +735,7 @@
 
         return {
             refreshPosition: positionSymbolPanel,
+            canSubmit: () => !richComposing,
             refresh() {
                 toggle.disabled = Boolean(input.disabled || input.readOnly);
                 if (toggle.disabled && opened) setOpen(false);
@@ -934,7 +936,7 @@
         input.addEventListener('keydown', keydown);
         win.addEventListener('resize', refresh);
         win.visualViewport?.addEventListener('resize', refresh);
-        const api = { refresh, canSubmit: () => !composing && Date.now() >= commitUntil,
+        const api = { refresh, canSubmit: () => !composing && Date.now() >= commitUntil && (symbolKeyboard?.canSubmit() ?? true),
             refreshPosition() { symbolKeyboard?.refreshPosition(); }, destroy() {
             if (destroyed) return;
             destroyed = true; widthObserver?.disconnect();
