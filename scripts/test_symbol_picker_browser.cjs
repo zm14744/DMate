@@ -274,7 +274,7 @@ async function verifyTranslations(browser,engine,size){
   // Switch languages while a key owns the suppressed native title. This
   // catches stale tooltip caches and accidental rerenders/caret loss.
   await tab('greek').click();
-  const gamma=keyAt(23);
+  const gamma=panel.locator('[data-symbol-value="Γ"]');
   await gamma.focus();
   await page.evaluate(()=>{
    const input=document.getElementById('text');

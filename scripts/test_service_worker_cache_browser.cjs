@@ -72,7 +72,7 @@ async function disconnectWorkerNetwork(browser, workerURL) {
     assert.deepEqual(await compressedPack.body(), await plainPack.body(), 'Compressed study content decodes to the original bytes');
     const sharedAssets = await Promise.all(['/static/dmate-main.css?v=98', '/static/graph-editor.css?v=29', '/static/button-themes.css?v=72', '/static/scrollbars.css?v=27', '/static/scrollbars.js?v=27',
       '/static/select-controls.css?v=46', '/static/control-focus.js?v=1', '/static/mobile-select.js?v=27', '/static/offline.css?v=82',
-      '/static/appearance-panels.css?v=7', '/static/dmate-shared-overrides.css?v=29',
+      '/static/appearance-panels.css?v=7', '/static/dmate-shared-overrides.css?v=30',
       '/static/concept-notebook.css?v=23', '/static/notebook-sheet.js?v=6', '/static/textarea-autosize.css?v=1', '/static/textarea-autosize.js?v=1',
       '/static/drawing-workspace.css?v=61', '/static/graph-editor.js?v=56', '/static/graph-editor-overlay.js?v=43', '/static/drawing-workspace.js?v=66', '/static/drawing-export.js?v=39',
       '/static/modal-chrome.css?v=4', '/static/modal-text.js?v=53', '/static/delete-confirm.js', '/static/guest-session.js?v=54', '/static/offline-interface-state.js?v=1', '/static/language.js?v=59',
@@ -104,11 +104,11 @@ async function disconnectWorkerNetwork(browser, workerURL) {
     // changed versions and unversioned application code still come fresh.
     await page.goto(new URL('/health', baseURL).href);
     await page.evaluate(async packs => {
-      const cache = await caches.open('dmate-offline-shell-v169');
+      const cache = await caches.open('dmate-offline-shell-v170');
       await cache.put('/static/guest-session.js?v=53',new Response('/* old guest persistence */'));
       await cache.put('/static/graph-editor-model.js',new Response('/* obsolete unversioned editor model */'));
       for(const asset of packs) await cache.put(asset.path,new Response(asset.text,{headers:{'Content-Type':'application/json'}}));
-      await cache.put('/__dmate_offline_ready__/dmate-offline-shell-v169',new Response('ready'));
+      await cache.put('/__dmate_offline_ready__/dmate-offline-shell-v170',new Response('ready'));
     },reusablePacks);
     await page.goto(new URL('/offline', baseURL).href, { waitUntil: 'networkidle' });
     await page.evaluate(async () => {
@@ -125,7 +125,7 @@ async function disconnectWorkerNetwork(browser, workerURL) {
       if (canonical.length !== 1) throw new Error('Expected exactly one precached shared stylesheet');
       return { name: names[0], canonical: canonical[0].url };
     }, assetPath);
-    assert.equal(current.name, 'dmate-offline-shell-v170', 'The offline workspace uses the refreshed shell cache');
+    assert.equal(current.name, 'dmate-offline-shell-v171', 'The offline workspace uses the refreshed shell cache');
     assert.equal((await fetchAsset(page, current.canonical)).text, networkCSS,
       'The refreshed shell loads current frameless controls instead of the obsolete stylesheet');
     for (const asset of sharedAssets) {
