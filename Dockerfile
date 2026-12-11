@@ -34,6 +34,13 @@ FROM runtime-deps AS web-icons
 RUN --mount=type=bind,source=scripts/generate_icons.py,target=/opt/dmate-icon-build/scripts/generate_icons.py \
     python /opt/dmate-icon-build/scripts/generate_icons.py --web-only
 
+# Browser-only, pinned formula editor assets; never load a runtime CDN.
+FROM node:22-alpine AS web-mathlive
+RUN npm install --prefix /opt/dmate-mathlive --ignore-scripts --no-audit --no-fund mathlive@0.108.1 && \
+    mkdir -p /opt/dmate-web-mathlive && \
+    cp /opt/dmate-mathlive/node_modules/mathlive/mathlive.min.js /opt/dmate-web-mathlive/ && \
+    cp -R /opt/dmate-mathlive/node_modules/mathlive/fonts /opt/dmate-web-mathlive/
+
 # Assemble web files independently of dependencies and OCR weights.
 FROM python:3.10-slim AS app-files
 WORKDIR /app
@@ -42,6 +49,7 @@ COPY *.py ./
 RUN python -m compileall -q -l --invalidation-mode checked-hash .
 COPY . .
 COPY --link --from=web-icons /opt/dmate-icon-build/static/icons/ /app/static/icons/
+COPY --link --from=web-mathlive /opt/dmate-web-mathlive/ /app/static/vendor/mathlive/
 
 FROM runtime-deps
 # Fetch verified official Hugging Face files, with ModelScope as fallback,

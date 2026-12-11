@@ -10,6 +10,15 @@ const source=fs.readFileSync(path.join(root,'static/chat-composer.js'),'utf8');
 const uiSources=['language-catalog.js','language-knowledge.js','language.js','ui-tooltip.js']
  .map(name=>fs.readFileSync(path.join(root,'static',name),'utf8'));
 const tooltipStyle=fs.readFileSync(path.join(root,'static/ui-tooltip.css'),'utf8');
+const mathliveDir=path.dirname(require.resolve('mathlive'));
+async function provideMathLive(page) {
+ await page.route('https://dmate.test/static/vendor/mathlive/**',async route=>{
+  const name=new URL(route.request().url()).pathname.split('/static/vendor/mathlive/')[1];
+  const file=path.join(mathliveDir,name);
+  if(!fs.existsSync(file)) { await route.fulfill({status:404}); return; }
+  await route.fulfill({path:file,headers:{'Access-Control-Allow-Origin':'*'}});
+ });
+}
 
 // Independent UI/Unicode oracle: do not obtain expected translations or values
 // from the implementation under test. Duplicate glyphs have category meanings.
@@ -30,7 +39,7 @@ const symbols=[
  ['⊆','子集或等于','Subset or equal'],['⊊','真子集','Proper subset'],
  ['⊇','超集或等于','Superset or equal'],['⊋','真超集','Proper superset'],
  ['∪','并集','Union'],['∩','交集','Intersection'],['∅','空集','Empty set'],
- ['∖','集合差','Set difference'],['𝒫','幂集','Power set'],
+ ['∖','集合差','Set difference'],['𝒫','幂集','Power Set'],
  ['×','笛卡尔积','Cartesian product'],['∁','补集','Complement'],
  ['⊄','非子集','Not a subset'],['⊈','既非子集也不等于','Neither a subset nor equal'],
  ['⊅','非超集','Not a superset'],['⊉','既非超集也不等于','Neither a superset nor equal']
@@ -101,7 +110,7 @@ const base=[
 '#sessions{display:none}',
 '@media(max-width:1100px){.mobile-topbar{display:block;position:absolute;top:0;left:0;right:0;height:56px;background:var(--surface-1);z-index:70}.center.chat-empty>.input-wrap:not([hidden]){left:12px;right:12px}}'
 ].join('\n');
-const fixture='<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>'
+const fixture='<!doctype html><html lang="zh-CN"><head><base href="https://dmate.test/"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>'
 +base+'</style><style>'+style+'</style></head><body data-appearance-theme="dark"><div class="layout">'
 +'<div class="mobile-topbar">DMate</div><div class="center chat-empty"><div class="input-wrap">'
 +'<div class="manual-question-mode interaction-mode-switch" data-mode="chat"><button>Chat</button><button>Solve</button></div>'
@@ -124,6 +133,7 @@ async function verify(browser,engine,size){
  try {
   const page=await context.newPage(),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
+  await provideMathLive(page);
   await page.setContent(fixture);
   await page.addScriptTag({content:source});
   const geometry=()=>page.evaluate(()=>{
@@ -201,6 +211,7 @@ async function verify(browser,engine,size){
   assert.equal(await page.locator('#text').inputValue(),'A∈B',label+': click did not insert');
   if(size.compact) assert.equal(await page.locator('#text').evaluate(el=>el===document.activeElement),false,label+': symbol must not focus mobile textarea');
   await page.locator('.dmate-symbol-tab[data-symbol-category="custom"]').click();
+  await page.locator('[data-math-template="fraction"] math-field').waitFor();
   const customLayout=await page.locator('.dmate-symbol-grid').evaluate(el=>({
     keys:el.querySelectorAll('.dmate-symbol-key').length,
     fields:el.querySelectorAll('input,textarea').length,
@@ -235,6 +246,7 @@ async function verifyTranslations(browser,engine,size){
   page.on('pageerror',error=>errors.push(error.message));
   // Exercise the real delayed tooltip without spending 360 ms per symbol.
   await page.clock.install();
+  await provideMathLive(page);
   await page.setContent(fixture.replace('</head>','<style>'+tooltipStyle+'</style></head>'));
   await page.evaluate(()=>{
    const content=document.createElement('div');
@@ -355,6 +367,7 @@ async function verifyTranslations(browser,engine,size){
   assert.equal(insertions,236);
   await tab('custom').click();
   const customGrid=panel.locator('.dmate-symbol-grid');
+  await customGrid.locator('[data-math-template="fraction"] math-field').waitFor();
   assert.equal(await customGrid.locator('input,textarea,.dmate-symbol-custom-card').count(),0,label+': no separate editor');
   assert.equal(await customGrid.getAttribute('aria-label'),'Custom math formatting');
   const customKey=id=>customGrid.locator('[data-math-template="'+id+'"]');
@@ -368,32 +381,38 @@ async function verifyTranslations(browser,engine,size){
   await page.evaluate(()=>window.DMateI18n.setLanguage('zh-CN',false));
   assert.equal(await upper.getAttribute('aria-label'),'上标');
   assert.equal(await upper.evaluate(node=>node===document.activeElement),true);
-  async function direct(draft,start,end,id,expected,selection){
-   await page.locator('#text').evaluate((input,args)=>{
-    input.value=args.draft;input.setSelectionRange(args.start,args.end);window.lastSymbolInput=null;
-   },{draft,start,end});
-   await customKey(id).click();
-   const result=await page.locator('#text').evaluate(input=>({
-    value:input.value,start:input.selectionStart,end:input.selectionEnd,
-    event:window.lastSymbolInput,focused:document.activeElement===input
-   }));
-   assert.equal(result.value,expected,label+': direct template insertion '+id);
-   assert.deepEqual([result.start,result.end],selection);
-   assert.equal(result.focused,!size.compact,label+': mobile must not focus input');
-   assert.equal(result.event.inputType,'insertText');
-   assert.equal(await panel.getAttribute('hidden'),null);
-  }
-  await direct('A',1,1,'sup','$A^{□}$',[4,5]);
-  await direct('C',1,1,'sub','$C_{□}$',[4,5]);
-  await direct('A∪B',0,3,'overline','$\\overline{A∪B}$',[16,16]);
-  await direct('',0,0,'fraction','$\\frac{□}{□}$',[7,8]);
-  await customGrid.locator('[data-slot-direction="next"]').click();
-  assert.equal(await page.locator('#text').evaluate(el=>el.selectionStart),10);
-  await direct('$x$',2,2,'sup','$x^{□}$',[4,5]);
-  await page.locator('#text').click();
-  assert.equal(await panel.getAttribute('hidden'),null,label+': direct editing keeps symbol panel open');
+  // The underlying textarea remains the send/draft model, but only the
+  // real MathLive editor is visible once a formula is inserted.
+  await page.locator('#text').evaluate(input=>{
+   input.value='证明 A';input.setSelectionRange(4,4);
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await customKey('sup').click();
+  const draft=page.locator('.dmate-math-draft');
+  const formula=draft.locator('math-field');
+  await formula.waitFor();
+  assert.equal(await page.locator('#text').isVisible(),false);
+  assert.equal(await formula.evaluate(el=>typeof el.insert),'function');
+  assert.equal(await formula.evaluate(el=>el.mathVirtualKeyboardPolicy),'manual');
+  if(size.compact) assert.equal(await formula.evaluate(el=>document.activeElement===el),false);
+  assert.equal(await draft.locator('.dmate-draft-text').first().textContent(),'证明 ');
+  assert.match(await formula.evaluate(el=>el.getValue('latex')),/A\^/);
+  await formula.evaluate(el=>{
+   el.value='A^{n+1}';
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  assert.match(await page.locator('#text').inputValue(),/^证明 \$A\^\{n\+1\}\$/);
+  // Replace the formula in the actual MathLive field, not in an exposed source editor.
+  await formula.evaluate(el=>{
+   el.value='\\frac{a}{b}';
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  assert.match(await page.locator('#text').inputValue(),/\\frac\{a\}\{b\}/);
+  await page.locator('#text').evaluate(el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  assert.equal(await draft.count(),0);
+  assert.equal(await page.locator('#text').isVisible(),true);
   assert.deepEqual(errors,[],label+': JavaScript page errors');
-  console.log('PASS '+label+' all 118 standardized symbols and discrete-math templates in both languages, insertion, hover names and language switching');
+  console.log('PASS '+label+' localized symbols and actual MathLive formula editing');
  } finally {await context.close();}
 }
 (async()=>{

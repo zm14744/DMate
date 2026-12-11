@@ -58,45 +58,83 @@
     ];
 
 
-    // Discrete-math structures: preview markup is fixed, never user-supplied.
-    const slot = '<i class="dmate-template-slot"></i>';
-    const stack = (a,b,bar=false) => '<span class="dmate-template-stack'+(bar?' has-bar':'')+'">'+a+'<span>'+b+'</span></span>';
-    const scripts = (base,upper,lower) => '<span class="dmate-template-scripts">'+base+stack(upper,lower)+'</span>';
-    const rootSign = (degree='') => '<span class="dmate-template-root">'+(degree?'<sup>'+degree+'</sup>':'')+'√<span>'+slot+'</span></span>';
-    const accent = mark => '<span class="dmate-template-accent"><span>'+mark+'</span>'+slot+'</span>';
-    const matrix = '<span class="dmate-template-matrix">'+slot+slot+slot+slot+'</span>';
-    const T = (id,zh,en,latex,preview,postfix=false) => ({id,zh,en,latex,preview,postfix});
+    // The same LaTeX defines both the rendered keycap and the editable structure.
+    const T = (id,zh,en,latex,postfix=false) => ({id,zh,en,latex,postfix});
     const DISCRETE_TEMPLATES = [
-        T('sup','上标','Superscript','□^{□}',scripts('x',slot,''),true),
-        T('sub','下标','Subscript','□_{□}',scripts('x','',slot),true),
-        T('overline','上横线','Overline',String.raw`\overline{□}`,'<span class="dmate-template-overline">'+slot+'</span>',true),
-        T('fraction','分式','Fraction',String.raw`\frac{□}{□}`,stack(slot,slot,true)),
-        T('sqrt','平方根','Square root',String.raw`\sqrt{□}`,rootSign()),
-        T('root','多次方根','Nth root',String.raw`\sqrt[□]{□}`,rootSign(slot)),
-        T('vector','向量','Vector',String.raw`\vec{□}`,accent('→'),true),
-        T('hat','尖帽','Hat',String.raw`\hat{□}`,accent('⌃'),true),
-        T('abs','绝对值／基数','Absolute value / cardinality',String.raw`\left|□\right|`,'|'+slot+'|'),
-        T('sum','求和','Summation',String.raw`\sum_{□}^{□}□`,scripts('∑',slot,slot)),
-        T('product','连乘','Product',String.raw`\prod_{□}^{□}□`,scripts('∏',slot,slot)),
-        T('binomial','组合数','Binomial coefficient',String.raw`\binom{□}{□}`,'('+stack(slot,slot)+')'),
-        T('both','上下标','Subscript and superscript','□_{□}^{□}',scripts('x',slot,slot),true),
-        T('set','集合','Set',String.raw`\{□\}`,'{'+slot+'}'),
-        T('builder','集合构造式','Set builder',String.raw`\{□\mid □\}`,'{'+slot+'|'+slot+'}'),
-        T('pair','有序对','Ordered pair','(□,□)','('+slot+','+slot+')'),
-        T('tuple','有序三元组','Ordered triple','(□,□,□)','('+slot+','+slot+','+slot+')'),
-        T('floor','向下取整','Floor',String.raw`\lfloor □\rfloor`,'⌊'+slot+'⌋'),
-        T('ceil','向上取整','Ceiling',String.raw`\lceil □\rceil`,'⌈'+slot+'⌉'),
-        T('matrix','矩阵','Matrix',String.raw`\begin{bmatrix}□&□\\□&□\end{bmatrix}`,'['+matrix+']'),
-        T('det','行列式','Determinant',String.raw`\begin{vmatrix}□&□\\□&□\end{vmatrix}`,'|'+matrix+'|'),
-        T('cases','分段定义','Piecewise definition',String.raw`\begin{cases}□&□\\□&□\end{cases}`,'{'+matrix),
-        T('map','函数映射','Function mapping',String.raw`□:□\to □`,slot+':'+slot+'→'+slot),
-        T('mod','模同余','Modular congruence',String.raw`□\equiv □\pmod{□}`,slot+'≡'+slot+' <small>mod</small>'+slot),
-        T('forall','全称量化','Universal quantification',String.raw`\forall □\in □,\;□`,'∀'+slot+'∈'+slot),
-        T('exists','存在量化','Existential quantification',String.raw`\exists □\in □,\;□`,'∃'+slot+'∈'+slot)
+        T('sup','上标','Superscript','□^{□}',true),
+        T('sub','下标','Subscript','□_{□}',true),
+        T('overline','上横线','Overline',String.raw`\overline{□}`,true),
+        T('fraction','分式','Fraction',String.raw`\frac{□}{□}`),
+        T('sqrt','平方根','Square root',String.raw`\sqrt{□}`),
+        T('root','多次方根','Nth root',String.raw`\sqrt[□]{□}`),
+        T('vector','向量','Vector',String.raw`\vec{□}`,true),
+        T('hat','尖帽','Hat',String.raw`\hat{□}`,true),
+        T('abs','绝对值／基数','Absolute value / cardinality',String.raw`\left|□\right|`),
+        T('sum','求和','Summation',String.raw`\sum_{□}^{□}□`),
+        T('product','连乘','Product',String.raw`\prod_{□}^{□}□`),
+        T('binomial','组合数','Binomial coefficient',String.raw`\binom{□}{□}`),
+        T('both','上下标','Subscript and superscript','□_{□}^{□}',true),
+        T('set','集合','Set',String.raw`\{□\}`),
+        T('builder','集合构造式','Set builder',String.raw`\{□\mid □\}`),
+        T('pair','有序对','Ordered pair','(□,□)'),
+        T('tuple','有序三元组','Ordered triple','(□,□,□)'),
+        T('floor','向下取整','Floor',String.raw`\lfloor □\rfloor`),
+        T('ceil','向上取整','Ceiling',String.raw`\lceil □\rceil`),
+        T('matrix','矩阵','Matrix',String.raw`\begin{bmatrix}□&□\\□&□\end{bmatrix}`),
+        T('det','行列式','Determinant',String.raw`\begin{vmatrix}□&□\\□&□\end{vmatrix}`),
+        T('cases','分段定义','Piecewise definition',String.raw`\begin{cases}□&□\\□&□\end{cases}`),
+        T('map','函数映射','Function mapping',String.raw`□:□\to □`),
+        T('mod','模同余','Modular congruence',String.raw`□\equiv □\pmod{□}`),
+        T('forall','全称量化','Universal quantification',String.raw`\forall □\in □,\;□`),
+        T('exists','存在量化','Existential quantification',String.raw`\exists □\in □,\;□`)
     ];
     const templateById = new Map(DISCRETE_TEMPLATES.map(item => [item.id,item]));
 
-    function mountSymbolKeyboard(input, win) {
+
+    // MathLive is a pinned, same-origin web asset. Only load it when a formula is needed.
+    let mathLiveLoading = null;
+    function ensureMathLive(win) {
+        const registered = win.customElements.get('math-field');
+        if (registered) return Promise.resolve(registered);
+        if (mathLiveLoading) return mathLiveLoading;
+        mathLiveLoading = new Promise((resolve,reject) => {
+            const script = win.document.createElement('script');
+            script.src = new URL('/static/vendor/mathlive/mathlive.min.js',win.document.baseURI).href;
+            script.onload = () => {
+                const Mathfield = win.customElements.get('math-field');
+                if (!Mathfield) { reject(new Error('MathLive did not register')); return; }
+                Mathfield.fontsDirectory = new URL('/static/vendor/mathlive/fonts/',win.document.baseURI).href;
+                Mathfield.soundsDirectory = null;
+                resolve(Mathfield);
+            };
+            script.onerror = () => { script.remove(); reject(new Error('MathLive could not be loaded')); };
+            win.document.head.append(script);
+        }).catch(error => { mathLiveLoading = null; throw error; });
+        return mathLiveLoading;
+    }
+    function previewLatex(template) {
+        let latex = template.latex;
+        if (['sup','sub','both'].includes(template.id)) latex = latex.replace('□','x');
+        if (['sum','product'].includes(template.id)) latex = latex.slice(0,-1);
+        return '\\displaystyle '+latex.replaceAll('□','\\square ');
+    }
+    function createMathfield(doc, value, readOnly=false) {
+        const field = doc.createElement('math-field');
+        field.setAttribute('math-virtual-keyboard-policy','manual');
+        field.mathVirtualKeyboardPolicy = 'manual';
+        field.setAttribute('translate','no');
+        if (readOnly) {
+            field.setAttribute('read-only','');
+            field.readOnly = true;
+            field.tabIndex = -1;
+            field.setAttribute('aria-hidden','true');
+        }
+        field.value = value;
+        return field;
+    }
+    const formulaPattern = /\$([^$\n]+)\$/g;
+
+    function mountSymbolKeyboard(input, win, onSend) {
         const doc = input.ownerDocument;
         const host = input.parentElement;
         if (!host) return null;
@@ -222,52 +260,229 @@
             return Boolean(win.matchMedia?.('(max-width:1100px), (pointer:coarse)').matches);
         }
 
+
+        // Keep the textarea as the application's serialized message model.
+        // Its visible replacement exists only for drafts containing formulas.
+        let rich = null, activePart = null, lastSource = null, pendingRestore = false;
+        let richComposing = false, destroyed = false;
+        const textRanges = new WeakMap();
+        const isMath = node => node?.localName === 'math-field';
+        const compact = () => Boolean(win.matchMedia?.('(max-width:1100px), (pointer:coarse)').matches);
+        function plainText(node) { return node.innerText.replace(/\u00a0/g,' '); }
+        function saveTextRange(part) {
+            const selection = win.getSelection();
+            if (!selection?.rangeCount || !part.contains(selection.anchorNode) || !part.contains(selection.focusNode)) return;
+            const selected = selection.getRangeAt(0);
+            const before = doc.createRange();
+            before.selectNodeContents(part);
+            before.setEnd(selected.startContainer,selected.startOffset);
+            const start = before.toString().length;
+            textRanges.set(part,[start,start+selected.toString().length]);
+        }
+        function makeText(text) {
+            const part = doc.createElement('span');
+            part.className = 'dmate-draft-text';
+            part.contentEditable = 'plaintext-only';
+            part.setAttribute('role','textbox');
+            part.setAttribute('aria-label',uiText('消息输入'));
+            part.textContent = text;
+            textRanges.set(part,[text.length,text.length]);
+            for (const event of ['focus','pointerup','keyup','blur']) part.addEventListener(event,() => {
+                if (event !== 'blur') activePart = part;
+                saveTextRange(part);
+            });
+            part.addEventListener('compositionstart',() => { richComposing = true; });
+            part.addEventListener('compositionend',() => { richComposing = false; syncDraft(); });
+            part.addEventListener('input',event => {
+                event.stopPropagation(); activePart = part; saveTextRange(part); syncDraft();
+            });
+            part.addEventListener('keydown',event => {
+                if (event.isComposing || richComposing || event.keyCode === 229) return;
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault(); if (!input.disabled && !input.readOnly) onSend?.(); return;
+                }
+                const [start,end] = textRanges.get(part) || [0,0];
+                const adjacent = event.key === 'Backspace' && start === 0 && end === 0 ? part.previousElementSibling
+                    : event.key === 'Delete' && start === plainText(part).length && end === start ? part.nextElementSibling : null;
+                if (isMath(adjacent)) {
+                    event.preventDefault();
+                    const other = adjacent === part.previousElementSibling ? adjacent.previousElementSibling : adjacent.nextElementSibling;
+                    const combined = adjacent === part.previousElementSibling ? plainText(other)+plainText(part) : plainText(part)+plainText(other);
+                    adjacent.remove(); other.remove(); part.textContent = combined;
+                    textRanges.set(part,[combined.length,combined.length]); syncDraft();
+                }
+            });
+            return part;
+        }
+        function makeFormula(latex) {
+            const field = createMathfield(doc,latex);
+            field.className = 'dmate-draft-formula';
+            field.setAttribute('aria-label',uiText('数学符号'));
+            field.addEventListener('focus',() => { activePart = field; });
+            field.addEventListener('pointerdown',() => { activePart = field; });
+            field.addEventListener('click',() => {
+                // Only a deliberate tap into a formula opens its input keyboard.
+                if (compact() && !input.disabled && !input.readOnly) {
+                    setOpen(false);
+                    win.mathVirtualKeyboard?.show();
+                }
+            });
+            field.addEventListener('input',event => {
+                event.stopPropagation(); activePart = field; syncDraft();
+            });
+            field.addEventListener('move-out',event => {
+                const direction = event.detail?.direction;
+                const neighbor = direction === 'backward' ? field.previousElementSibling
+                    : direction === 'forward' ? field.nextElementSibling : null;
+                if (!neighbor || !field.matches(':focus-within')) return;
+                event.preventDefault(); focusSafely(neighbor);
+            });
+            return field;
+        }
+        function closeRich() {
+            if (!rich) return;
+            rich.remove(); rich = null; activePart = null; lastSource = null;
+            host.classList.remove('dmate-math-draft-active');
+            input.removeAttribute('aria-hidden');
+        }
+        function openRich(source) {
+            closeRich();
+            rich = doc.createElement('div');
+            rich.className = 'dmate-math-draft';
+            rich.setAttribute('role','group');
+            rich.setAttribute('aria-label',uiText('消息输入'));
+            host.insertBefore(rich,input.nextSibling);
+            host.classList.add('dmate-math-draft-active');
+            input.setAttribute('aria-hidden','true');
+            let offset = 0;
+            for (const match of source.matchAll(formulaPattern)) {
+                rich.append(makeText(source.slice(offset,match.index)),makeFormula(match[1].replaceAll('□','\\placeholder{}')));
+                offset = match.index + match[0].length;
+            }
+            const tail = makeText(source.slice(offset));
+            rich.append(tail); activePart = tail; lastSource = source;
+            updateRichAvailability();
+        }
+        function updateRichAvailability() {
+            if (!rich) return;
+            const locked = Boolean(input.disabled || input.readOnly);
+            for (const part of rich.children) {
+                if (isMath(part)) part.readOnly = locked;
+                else part.contentEditable = locked ? 'false' : 'plaintext-only';
+            }
+        }
+        function syncDraft() {
+            if (!rich) return;
+            const value = Array.from(rich.children,part => {
+                if (!isMath(part)) return plainText(part);
+                const latex = part.getValue('latex');
+                return latex ? '$'+latex+'$' : '';
+            }).join('');
+            lastSource = value;
+            input.value = value;
+            input.dispatchEvent(new win.Event('input',{bubbles:true}));
+            requestPanelPosition();
+        }
+        function refreshRich() {
+            if (rich && input.value !== lastSource) {
+                if (/\$[^$\n]+\$/.test(input.value)) openRich(input.value);
+                else closeRich();
+            } else if (!rich && !pendingRestore && /\$[^$\n]+\$/.test(input.value)) {
+                // Restored drafts must also use rendered formula elements.
+                const snapshot = input.value;
+                pendingRestore = true;
+                ensureMathLive(win).then(() => {
+                    if (!destroyed && !rich && input.value === snapshot) {
+                        openRich(snapshot); input.dispatchEvent(new win.Event('input',{bubbles:true}));
+                    }
+                }).catch(() => {}).finally(() => { pendingRestore = false; });
+            }
+            updateRichAvailability();
+            return rich;
+        }
+        function insertIntoText(part,value) {
+            const text = plainText(part);
+            const [start,end] = textRanges.get(part) || [text.length,text.length];
+            part.textContent = text.slice(0,start)+value+text.slice(end);
+            const caret = start+value.length;
+            textRanges.set(part,[caret,caret]);
+            if (!compact()) {
+                focusSafely(part);
+                const range = doc.createRange();
+                if (part.firstChild) range.setStart(part.firstChild,caret);
+                else range.setStart(part,0);
+                range.collapse(true);
+                const selection = win.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+            }
+            syncDraft();
+        }
+        function templateInsertString(template) {
+            let index = 0;
+            return template.latex.replaceAll('□',() => template.postfix && index++ === 0 ? '#@' : '#?');
+        }
+        function insertMathTemplate(field,template) {
+            field.insert(templateInsertString(template),{
+                format:'latex',mode:'math',selectionMode:'placeholder',focus:false,feedback:false
+            });
+            activePart = field;
+            syncDraft();
+        }
+        function selectedAsLatex(selected) {
+            // Preserve mathematical symbols and ordinary identifiers. For prose,
+            // use a text atom; never interpret arbitrary selected markup as HTML.
+            if (/^[\p{L}\p{N}+\-−=∪∩∈∉∧∨¬⊕→↔∀∃≡≤≥≠()|., ]+$/u.test(selected) && !/[\u3400-\u9fff]/u.test(selected)) return selected;
+            const escaped = selected.replace(/[\\{}%$&#_^~]/g,c => ({
+                '\\':'\\textbackslash{}','{':'\\{','}':'\\}','%':'\\%','$':'\\$','&':'\\&',
+                '#':'\\#','_':'\\_','^':'\\textasciicircum{}','~':'\\textasciitilde{}'
+            })[c]);
+            return '\\text{'+escaped+'}';
+        }
         function insertTemplate(template) {
             if (!template || input.disabled || input.readOnly) return;
-            const source = input.value || '';
-            let start = input.selectionStart ?? source.length;
-            const end = input.selectionEnd ?? start;
+            if (rich && isMath(activePart)) { insertMathTemplate(activePart,template); return; }
+            const part = rich ? (activePart || rich.lastElementChild) : null;
+            const source = part ? plainText(part) : input.value;
+            let [start,end] = part ? (textRanges.get(part)||[source.length,source.length])
+                : [input.selectionStart ?? source.length,input.selectionEnd ?? source.length];
             let selected = source.slice(start,end);
-            if (selected === '□') selected = '';
             if (template.postfix && start === end) {
                 const atom = source.slice(0,start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u)?.[0] || '';
                 if (atom) { start -= atom.length; selected = atom; }
             }
-            // Reuse an existing $...$ or \(...\) expression instead of nesting delimiters.
-            const before = source.slice(0,start);
-            const dollars = before.replace(/\\./g,'').match(/\$/g)?.length || 0;
-            const inMath = dollars % 2 === 1 || before.lastIndexOf('\\(') > before.lastIndexOf('\\)')
-                || before.lastIndexOf('\\[') > before.lastIndexOf('\\]');
-            const body = selected ? template.latex.replace('□',() => selected) : template.latex;
-            const value = inMath ? body : '$'+body+'$';
-            const first = value.indexOf('□');
-            insertSymbol(value,start,end,first < 0 ? null : first);
-        }
-
-        function nextSlot(backward) {
-            const value = input.value || '';
-            const start = input.selectionStart ?? value.length, end = input.selectionEnd ?? start;
-            const index = backward ? (start > 0 ? value.lastIndexOf('□',start-1) : -1) : value.indexOf('□',end);
-            if (index >= 0) {
-                if (!isCompactKeyboard()) focusSafely(input);
-                input.setSelectionRange(index,index+1);
+            const body = (selected ? template.latex.replace('□',() => selectedAsLatex(selected)) : template.latex)
+                .replaceAll('□','\\placeholder{}');
+            let field;
+            if (!rich) {
+                openRich(source.slice(0,start)+'$'+body+'$'+source.slice(end));
+                field = rich.querySelector('.dmate-draft-formula');
+            } else {
+                const tail = makeText(source.slice(end));
+                field = makeFormula(body);
+                part.textContent = source.slice(0,start);
+                textRanges.set(part,[start,start]);
+                part.after(field,tail);
             }
+            activePart = field;
+            if (!compact()) focusSafely(field);
+            // Move the internal selection, not the native textarea focus.
+            field.position = 0;
+            field.executeCommand('moveToNextPlaceholder');
+            syncDraft();
         }
-
+        function nextSlot(backward) {
+            if (!rich || !isMath(activePart)) return;
+            activePart.executeCommand(backward ? 'moveToPreviousPlaceholder' : 'moveToNextPlaceholder');
+        }
         function renderTemplates() {
+            const keys = [];
             for (const item of DISCRETE_TEMPLATES) {
                 const key = doc.createElement('button');
                 key.type = 'button';
                 key.className = 'dmate-symbol-key dmate-template-key';
                 key.dataset.mathTemplate = item.id;
-                const glyph = doc.createElement('span');
-                glyph.className = 'dmate-template-glyph';
-                glyph.setAttribute('aria-hidden','true');
-                glyph.setAttribute('translate','no');
-                glyph.innerHTML = item.preview;
-                key.append(glyph);
+                key.disabled = true;
                 translateSymbolKey(key);
-                grid.append(key);
+                grid.append(key); keys.push([key,item]);
             }
             for (const [direction,display,zh,en] of [
                 ['previous','←','上一个公式空位','Previous formula slot'],
@@ -281,7 +496,24 @@
                 key.dataset.slotZh = zh; key.dataset.slotEn = en;
                 grid.append(key);
             }
+            const status = doc.createElement('div');
+            status.className = 'dmate-symbol-empty';
+            status.textContent = root.DMateI18n?.isEnglish?.() ? 'Loading math editor…' : '正在加载公式编辑器…';
+            grid.append(status);
             refreshSlotLabels();
+            ensureMathLive(win).then(() => {
+                if (!status.isConnected || destroyed) return;
+                for (const [key,item] of keys) {
+                    const field = createMathfield(doc,previewLatex(item),true);
+                    field.className = 'dmate-template-render';
+                    key.append(field); key.disabled = false;
+                }
+                status.remove();
+                positionSymbolPanel();
+            }).catch(() => {
+                if (!status.isConnected) return;
+                status.textContent = root.DMateI18n?.isEnglish?.() ? 'Math editor unavailable. Reopen this tab to retry.' : '公式编辑器加载失败，请重新打开此分类重试。';
+            });
         }
         function refreshSlotLabels() {
             for (const key of grid.querySelectorAll('[data-slot-direction]')) {
@@ -461,14 +693,21 @@
             const navigation = event.target.closest?.('[data-slot-direction]');
             if (navigation && grid.contains(navigation)) { nextSlot(navigation.dataset.slotDirection === 'previous'); return; }
             const key = event.target.closest?.('[data-symbol-value]');
-            if (key && panel.contains(key)) insertSymbol(key.dataset.symbolValue || '');
+            if (key && panel.contains(key)) {
+                const value = key.dataset.symbolValue || '';
+                if (rich && isMath(activePart)) {
+                    activePart.insert(value,{format:'latex',mode:'math',selectionMode:'after',focus:false,feedback:false});
+                    syncDraft();
+                } else if (rich) insertIntoText(activePart || rich.lastElementChild,value);
+                else insertSymbol(value);
+            }
         }
 
         function onOutsidePointer(event) {
             if (!opened) return;
             if (panel.contains(event.target) || toggle.contains(event.target)) return;
             // Users can edit/select their formula directly in the composer.
-            if (input.contains(event.target)) return;
+            if (input.contains(event.target) || rich?.contains(event.target)) return;
             setOpen(false);
         }
 
@@ -498,8 +737,10 @@
             refresh() {
                 toggle.disabled = Boolean(input.disabled || input.readOnly);
                 if (toggle.disabled && opened) setOpen(false);
+                return refreshRich();
             },
             destroy() {
+                destroyed = true; closeRich();
                 toggle.removeEventListener('click', onToggleClick);
                 toggle.removeEventListener('keydown', onEscape);
                 panel.removeEventListener('click', onPanelClick);
@@ -654,23 +895,23 @@
         if (instances.has(input)) return instances.get(input);
         const win = input.ownerDocument.defaultView || root;
         const composer = input.closest('.input');
-        const symbolKeyboard = mountSymbolKeyboard(input, win);
+        const symbolKeyboard = mountSymbolKeyboard(input, win, options.onSend);
         let composing = false, commitUntil = 0, destroyed = false, previousWidth = -1;
         function refresh() {
             if (destroyed) return;
-            symbolKeyboard?.refresh();
+            const visibleInput = symbolKeyboard?.refresh() || input;
             const style = win.getComputedStyle(input);
             const line = Number.parseFloat(style.lineHeight) || 24;
             const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
             const minimum = Math.max(Number.parseFloat(style.minHeight) || 0, line + padding);
             const viewport = win.visualViewport?.height || win.innerHeight || 700;
             const maximum = Math.max(minimum, Math.min(line * 6 + padding, Math.max(96, viewport * .3)));
-            input.style.setProperty('max-height', maximum + 'px', 'important');
-            input.style.setProperty('height', 'auto', 'important');
-            const measured = input.scrollHeight || minimum;
+            visibleInput.style.setProperty('max-height', maximum + 'px', 'important');
+            visibleInput.style.setProperty('height', 'auto', 'important');
+            const measured = visibleInput.scrollHeight || minimum;
             const height = Math.max(minimum, Math.min(maximum, measured));
-            input.style.setProperty('height', height + 'px', 'important');
-            input.style.setProperty('overflow-y', measured > maximum + 1 ? 'auto' : 'hidden', 'important');
+            visibleInput.style.setProperty('height', height + 'px', 'important');
+            visibleInput.style.setProperty('overflow-y', measured > maximum + 1 ? 'auto' : 'hidden', 'important');
             composer?.classList.toggle('composer-expanded', height > minimum + 2);
         }
         const compositionStart = () => { composing = true; };
