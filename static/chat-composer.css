@@ -748,3 +748,35 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:focus-visibl
 body[data-appearance-theme] .center.chat-empty > .input-wrap:not([hidden]) > .dmate-disclaimer {
     display:none !important;
 }
+
+/* Discrete-math template keys: miniature formula structures, not text fields. */
+body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-grid.is-template-grid {
+    grid-auto-rows:42px;
+}
+body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-grid .dmate-template-key {
+    height:42px!important; min-height:42px!important; max-height:42px!important;
+    padding:2px!important; border-color:transparent!important;
+    background:transparent!important;
+}
+body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-grid .dmate-template-key:hover {
+    background:var(--dm-control-hover-bg,var(--surface-3))!important;
+}
+.dmate-template-glyph { display:inline-flex; align-items:center; justify-content:center; gap:1px; font:19px/1.05 Georgia,"Times New Roman",serif; white-space:nowrap; }
+.dmate-template-slot { display:inline-block; width:.57em; height:.57em; box-sizing:border-box; border:1px solid currentColor; font-style:normal; flex:none; }
+.dmate-template-stack { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; line-height:1; }
+.dmate-template-stack>span { display:flex; align-items:center; justify-content:center; }
+.dmate-template-stack.has-bar>span { padding-top:2px; border-top:1px solid currentColor; width:100%; }
+.dmate-template-scripts { display:inline-flex; align-items:center; gap:1px; }
+.dmate-template-scripts>.dmate-template-stack { font-size:.7em; min-height:1.9em; justify-content:space-between; }
+.dmate-template-scripts>.dmate-template-stack>span { min-height:.65em; }
+.dmate-template-overline { display:inline-flex; border-top:1px solid currentColor; padding:2px 2px 0; }
+.dmate-template-accent { display:inline-flex; flex-direction:column; align-items:center; gap:0; }
+.dmate-template-accent>span { font-size:.8em; line-height:.8; }
+.dmate-template-root { display:inline-flex; align-items:center; }
+.dmate-template-root>sup { font-size:.58em; align-self:flex-start; }
+.dmate-template-root>span { display:flex; border-top:1px solid currentColor; padding:2px 1px 0; }
+.dmate-template-matrix { display:grid; grid-template-columns:repeat(2,auto); gap:2px; font-size:.72em; }
+.dmate-template-glyph small { font-size:.55em; }
+.dmate-template-key[data-math-template="map"] .dmate-template-glyph,
+.dmate-template-key[data-math-template="mod"] .dmate-template-glyph,
+.dmate-template-key[data-math-template="tuple"] .dmate-template-glyph { font-size:13px; }
