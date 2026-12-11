@@ -86,7 +86,25 @@
         T('map','函数映射','Function mapping',String.raw`□:□\to □`),
         T('mod','模同余','Modular congruence',String.raw`□\equiv □\pmod{□}`),
         T('forall','全称量化','Universal quantification',String.raw`\forall □\in □,\;□`),
-        T('exists','存在量化','Existential quantification',String.raw`\exists □\in □,\;□`)
+        T('exists','存在量化','Existential quantification',String.raw`\exists □\in □,\;□`),
+        T('negation','否定','Negation',String.raw`\neg □`),
+        T('conjunction','合取式','Conjunction',String.raw`□\land □`),
+        T('disjunction','析取式','Disjunction',String.raw`□\lor □`),
+        T('xor','异或式','Exclusive or',String.raw`□\oplus □`),
+        T('implication','条件式','Implication',String.raw`□\to □`),
+        T('biconditional','双条件式','Biconditional',String.raw`□\leftrightarrow □`),
+        T('unique-exists','唯一存在','Unique existence',String.raw`\exists!□,\;□`),
+        T('powerset','幂集','Power set',String.raw`\mathcal{P}(□)`),
+        T('complement','集合补集','Set complement',String.raw`□^{\complement}`,true),
+        T('set-difference','集合差','Set difference',String.raw`□\setminus □`),
+        T('cartesian-product','笛卡尔积','Cartesian product',String.raw`□\times □`),
+        T('indexed-union','带指标的并集','Indexed union',String.raw`\bigcup_{□}^{□}□`),
+        T('indexed-intersection','带指标的交集','Indexed intersection',String.raw`\bigcap_{□}^{□}□`),
+        T('inverse','逆关系／逆函数','Inverse relation / function',String.raw`□^{-1}`,true),
+        T('composition','复合函数／关系','Composition',String.raw`□\circ □`),
+        T('factorial','阶乘','Factorial',String.raw`□!`,true),
+        T('gcd','最大公约数','Greatest common divisor',String.raw`\gcd(□,□)`),
+        T('lcm','最小公倍数','Least common multiple',String.raw`\operatorname{lcm}(□,□)`)
     ];
     const templateById = new Map(DISCRETE_TEMPLATES.map(item => [item.id,item]));
 
@@ -245,7 +263,6 @@
                 if (group) tab.textContent = uiText(group.label);
             }
             for (const key of grid.querySelectorAll('[data-symbol-value],[data-math-template]')) translateSymbolKey(key);
-            refreshSlotLabels();
             const empty = grid.querySelector('.dmate-symbol-empty');
             if (empty) empty.textContent = uiText('该分类暂无符号。');
             requestPanelPosition();
@@ -264,7 +281,7 @@
         // Keep the textarea as the application's serialized message model.
         // Its visible replacement exists only for drafts containing formulas.
         let rich = null, activePart = null, lastSource = null, pendingRestore = false;
-        let richComposing = false, destroyed = false;
+        let richComposing = false, richCommitUntil = 0, destroyed = false;
         const textRanges = new WeakMap();
         const isMath = node => node?.localName === 'math-field';
         const compact = () => Boolean(win.matchMedia?.('(max-width:1100px), (pointer:coarse)').matches);
@@ -292,13 +309,15 @@
                 saveTextRange(part);
             });
             part.addEventListener('compositionstart',() => { richComposing = true; });
-            part.addEventListener('compositionend',() => { richComposing = false; syncDraft(); });
+            part.addEventListener('compositionend',() => {
+                richComposing = false; richCommitUntil = Date.now() + 40; syncDraft();
+            });
             part.addEventListener('input',event => {
                 event.stopPropagation(); activePart = part; saveTextRange(part); syncDraft();
             });
             part.addEventListener('keydown',event => {
-                if (event.isComposing || richComposing || event.keyCode === 229) return;
-                if (event.key === 'Enter' && !event.shiftKey) {
+                if (event.isComposing || richComposing || event.keyCode === 229 || Date.now() < richCommitUntil) return;
+                if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
                     event.preventDefault(); if (!input.disabled && !input.readOnly) onSend?.(); return;
                 }
                 const [start,end] = textRanges.get(part) || [0,0];
@@ -306,10 +325,21 @@
                     : event.key === 'Delete' && start === plainText(part).length && end === start ? part.nextElementSibling : null;
                 if (isMath(adjacent)) {
                     event.preventDefault();
-                    const other = adjacent === part.previousElementSibling ? adjacent.previousElementSibling : adjacent.nextElementSibling;
-                    const combined = adjacent === part.previousElementSibling ? plainText(other)+plainText(part) : plainText(part)+plainText(other);
-                    adjacent.remove(); other.remove(); part.textContent = combined;
-                    textRanges.set(part,[combined.length,combined.length]); syncDraft();
+                    const backward = adjacent === part.previousElementSibling;
+                    const other = backward ? adjacent.previousElementSibling : adjacent.nextElementSibling;
+                    const left = backward ? plainText(other) : plainText(part);
+                    const right = backward ? plainText(part) : plainText(other);
+                    adjacent.remove(); other?.remove(); part.textContent = left+right;
+                    if (rich.querySelector('math-field')) {
+                        placeTextCaret(part,left.length);
+                        syncDraft();
+                    } else {
+                        syncDraft();
+                        closeRich();
+                        focusSafely(input);
+                        input.setSelectionRange(left.length,left.length);
+                        input.dispatchEvent(new win.Event('input',{bubbles:true}));
+                    }
                 }
             });
             return part;
@@ -335,7 +365,9 @@
                 const neighbor = direction === 'backward' ? field.previousElementSibling
                     : direction === 'forward' ? field.nextElementSibling : null;
                 if (!neighbor || !field.matches(':focus-within')) return;
-                event.preventDefault(); focusSafely(neighbor);
+                event.preventDefault();
+                win.mathVirtualKeyboard?.hide();
+                placeTextCaret(neighbor,direction === 'backward' ? plainText(neighbor).length : 0);
             });
             return field;
         }
@@ -401,20 +433,27 @@
             updateRichAvailability();
             return rich;
         }
+        function placeTextCaret(part,offset) {
+            focusSafely(part);
+            const range = doc.createRange();
+            const walker = doc.createTreeWalker(part,win.NodeFilter.SHOW_TEXT);
+            let remaining = offset, node;
+            while ((node = walker.nextNode())) {
+                if (remaining <= node.length) { range.setStart(node,remaining); break; }
+                remaining -= node.length;
+            }
+            if (!node) { range.selectNodeContents(part); range.collapse(false); }
+            else range.collapse(true);
+            const selection = win.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+            textRanges.set(part,[offset,offset]);
+        }
         function insertIntoText(part,value) {
             const text = plainText(part);
             const [start,end] = textRanges.get(part) || [text.length,text.length];
             part.textContent = text.slice(0,start)+value+text.slice(end);
             const caret = start+value.length;
             textRanges.set(part,[caret,caret]);
-            if (!compact()) {
-                focusSafely(part);
-                const range = doc.createRange();
-                if (part.firstChild) range.setStart(part.firstChild,caret);
-                else range.setStart(part,0);
-                range.collapse(true);
-                const selection = win.getSelection(); selection.removeAllRanges(); selection.addRange(range);
-            }
+            if (!compact()) placeTextCaret(part,caret);
             syncDraft();
         }
         function templateInsertString(template) {
@@ -422,6 +461,7 @@
             return template.latex.replaceAll('□',() => template.postfix && index++ === 0 ? '#@' : '#?');
         }
         function insertMathTemplate(field,template) {
+            if (!compact()) focusSafely(field);
             field.insert(templateInsertString(template),{
                 format:'latex',mode:'math',selectionMode:'placeholder',focus:false,feedback:false
             });
@@ -454,8 +494,9 @@
                 .replaceAll('□','\\placeholder{}');
             let field;
             if (!rich) {
+                const precedingFormulas = Array.from(source.slice(0,start).matchAll(formulaPattern)).length;
                 openRich(source.slice(0,start)+'$'+body+'$'+source.slice(end));
-                field = rich.querySelector('.dmate-draft-formula');
+                field = rich.querySelectorAll('.dmate-draft-formula')[precedingFormulas];
             } else {
                 const tail = makeText(source.slice(end));
                 field = makeFormula(body);
@@ -463,16 +504,13 @@
                 textRanges.set(part,[start,start]);
                 part.after(field,tail);
             }
+            if (!field) return;
             activePart = field;
             if (!compact()) focusSafely(field);
             // Move the internal selection, not the native textarea focus.
             field.position = 0;
             field.executeCommand('moveToNextPlaceholder');
             syncDraft();
-        }
-        function nextSlot(backward) {
-            if (!rich || !isMath(activePart)) return;
-            activePart.executeCommand(backward ? 'moveToPreviousPlaceholder' : 'moveToNextPlaceholder');
         }
         function renderTemplates() {
             const keys = [];
@@ -485,23 +523,10 @@
                 translateSymbolKey(key);
                 grid.append(key); keys.push([key,item]);
             }
-            for (const [direction,display,zh,en] of [
-                ['previous','←','上一个公式空位','Previous formula slot'],
-                ['next','→','下一个公式空位','Next formula slot']
-            ]) {
-                const key = doc.createElement('button');
-                key.type = 'button';
-                key.className = 'dmate-symbol-key';
-                key.dataset.slotDirection = direction;
-                key.textContent = display;
-                key.dataset.slotZh = zh; key.dataset.slotEn = en;
-                grid.append(key);
-            }
             const status = doc.createElement('div');
             status.className = 'dmate-symbol-empty';
             status.textContent = root.DMateI18n?.isEnglish?.() ? 'Loading math editor…' : '正在加载公式编辑器…';
             grid.append(status);
-            refreshSlotLabels();
             ensureMathLive(win).then(() => {
                 if (!status.isConnected || destroyed) return;
                 for (const [key,item] of keys) {
@@ -515,12 +540,6 @@
                 if (!status.isConnected) return;
                 status.textContent = root.DMateI18n?.isEnglish?.() ? 'Math editor unavailable. Reopen this tab to retry.' : '公式编辑器加载失败，请重新打开此分类重试。';
             });
-        }
-        function refreshSlotLabels() {
-            for (const key of grid.querySelectorAll('[data-slot-direction]')) {
-                const label = root.DMateI18n?.isEnglish?.() ? key.dataset.slotEn : key.dataset.slotZh;
-                key.title = label; key.setAttribute('aria-label',label);
-            }
         }
 
         function renderGroup() {
@@ -691,12 +710,12 @@
             }
             const template = event.target.closest?.('[data-math-template]');
             if (template && grid.contains(template)) { insertTemplate(templateById.get(template.dataset.mathTemplate)); return; }
-            const navigation = event.target.closest?.('[data-slot-direction]');
-            if (navigation && grid.contains(navigation)) { nextSlot(navigation.dataset.slotDirection === 'previous'); return; }
             const key = event.target.closest?.('[data-symbol-value]');
             if (key && panel.contains(key)) {
                 const value = key.dataset.symbolValue || '';
                 if (rich && isMath(activePart)) {
+                    if (input.disabled || input.readOnly) return;
+                    if (!compact()) focusSafely(activePart);
                     activePart.insert(value,{format:'latex',mode:'math',selectionMode:'after',focus:false,feedback:false});
                     syncDraft();
                 } else if (rich) insertIntoText(activePart || rich.lastElementChild,value);
@@ -735,7 +754,7 @@
 
         return {
             refreshPosition: positionSymbolPanel,
-            canSubmit: () => !richComposing,
+            canSubmit: () => !richComposing && Date.now() >= richCommitUntil,
             refresh() {
                 toggle.disabled = Boolean(input.disabled || input.readOnly);
                 if (toggle.disabled && opened) setOpen(false);

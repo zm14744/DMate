@@ -154,9 +154,28 @@ async function verifyFormulaEditor(page,size){
    el.dispatchEvent(new Event('input',{bubbles:true}));
   });
   assert.match(await page.locator('#text').inputValue(),/\\frac\{a\}\{b\}/);
+  // Type ordinary prose after an inline formula using the actual visible editor.
+  const tail=draft.locator('.dmate-draft-text').last();
+  await tail.click();
+  await page.keyboard.type(' next');
+  assert.ok((await page.locator('#text').inputValue()).endsWith(' next'),'Plain typing after a formula must update the message');
+  await tail.evaluate(el=>{
+   el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+   el.textContent=' next 中文';
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+   el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'中文'}));
+  });
+  assert.ok((await page.locator('#text').inputValue()).endsWith(' next 中文'),'IME text must be serialized after a formula');
+  await tail.click();
+  await customKey('powerset').click();
+  assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
+  assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/mathcal/);
   await page.locator('#text').evaluate(el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
   assert.equal(await draft.count(),0);
   assert.equal(await page.locator('#text').isVisible(),true);
+  await page.locator('#text').click();
+  await page.keyboard.type('normal text');
+  assert.equal(await page.locator('#text').inputValue(),'normal text','Native input must work again after clearing formulas');
 }
 
 async function verify(browser,engine,size){
@@ -252,7 +271,8 @@ async function verify(browser,engine,size){
     overflow:el.scrollWidth>el.clientWidth+1,
     display:getComputedStyle(el).display
   }));
-  assert.ok(customLayout.keys>24,label+': discrete math structures and slot navigation are available');
+  assert.equal(customLayout.keys,44,label+': all discrete math structures must be present without navigation buttons');
+  assert.equal(await page.locator('[data-slot-direction]').count(),0,label+': custom cursor arrows must be removed');
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
   assert.equal(customLayout.display,'grid',label+': custom uses the ordinary symbol grid');
@@ -406,8 +426,8 @@ async function verifyTranslations(browser,engine,size){
   assert.equal(await customGrid.locator('input,textarea,.dmate-symbol-custom-card').count(),0,label+': no separate editor');
   assert.equal(await customGrid.getAttribute('aria-label'),'Custom math formatting');
   const customKey=id=>customGrid.locator('[data-math-template="'+id+'"]');
-  assert.equal(await customGrid.locator('[data-math-template]').count(),26);
-  for(const id of ['sup','sub','overline','fraction','sqrt','root','sum','product','binomial','matrix','builder','pair','forall','exists','mod']) {
+  assert.equal(await customGrid.locator('[data-math-template]').count(),44);
+  for(const id of ['sup','sub','overline','fraction','sqrt','root','sum','product','binomial','matrix','builder','pair','forall','exists','mod','negation','conjunction','disjunction','xor','implication','biconditional','unique-exists','powerset','complement','set-difference','cartesian-product','indexed-union','indexed-intersection','inverse','composition','factorial','gcd','lcm']) {
    assert.equal(await customKey(id).count(),1,label+': missing structure '+id);
   }
   const upper=customKey('sup');
