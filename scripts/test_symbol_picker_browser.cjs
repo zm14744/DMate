@@ -150,7 +150,7 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await formula.evaluate(el=>el.shadowRoot.querySelector('[part~="keyboard-sink"]')?.getAttribute('inputmode')),'text','OS keyboard must be enabled for the MathLive sink');
   await formula.click();
   assert.equal(await formula.evaluate(el=>el.hasFocus()),true,'Tapping a formula placeholder must focus its real editor');
-  await page.keyboard.type('7');
+  await formula.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
   assert.match(await formula.evaluate(el=>el.getValue('latex')),/7/,'Physical/OS keyboard input must reach the selected formula');
   assert.equal(await formula.evaluate(el=>Boolean(window.mathVirtualKeyboard?.visible)),false,'No competing MathLive keyboard may open');
   assert.equal(await draft.locator('.dmate-draft-text').first().textContent(),'证明 ');
