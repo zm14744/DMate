@@ -317,7 +317,7 @@ async function verifyFormulaEditor(page,size){
     await accent.waitFor();
     // Move off the slot first so this exercises pointer selection, not auto-selection.
     await field.evaluate(el=>{el.position=el.lastOffset;});
-    const placeholder=field.locator('.ML__placeholder');
+    const placeholder=field.locator('[part~="content"]').getByText(/^[▢□]$/);
     if(size.compact) await placeholder.tap();
     else await placeholder.click();
    }
