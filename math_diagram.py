@@ -270,6 +270,7 @@ _ASSISTANT_PROMPT = """你是 DMate 画板里的离散数学助手。先理解�
 
 _ERRORS_EN = {
     "请描述需要生成的数学图。": "Describe the mathematical diagram you want to generate.",
+    "绘图 AI 的上游账户暂时不可用，需要管理员检查账户状态。": "The drawing AI provider's account is unavailable. An administrator needs to check its status.",
     "AI没有返回有效答复，请重试。": "The assistant returned no valid reply. Try again.",
     "绘图要求不能超过2000字。": "The drawing request cannot exceed 2,000 characters.",
     "数学图生成服务繁忙，请稍后重试。": "The diagram generator is busy. Please try again later.",
@@ -352,6 +353,11 @@ def _normalize_request(payload):
 
 def _parse_model_result(response, *, conversational=False):
     if not isinstance(response, dict) or response.get("ok") is not True:
+        if conversational and isinstance(response, dict) and response.get("status_code") == 402:
+            raise MathDiagramError(
+                "math_diagram_provider_account", "绘图 AI 的上游账户暂时不可用，需要管理员检查账户状态。",
+                status=503,
+            )
         raise MathDiagramError("math_diagram_unavailable", "数学图生成暂时不可用，请稍后重试。", status=503)
     choice = response.get("choice")
     if isinstance(choice, dict) and choice.get("finish_reason") == "length":
@@ -1078,16 +1084,47 @@ def _normalize_model_vertex_ids(spec):
     return normalized
 
 
-def _draw_example(category, requirement, language, conversational, explanation=""):
-    spec, answer = sample_example(category, language)
-    if explanation:
-        answer += "\n\n" + explanation
+def _diagram_result(spec, requirement, language, conversational, answer=""):
     document, kind = build_document(spec, language=language)
     _validate_requirement_constraints(requirement, spec, document)
     result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
     if conversational:
-        result.update(action="generate", answer=answer)
+        result["action"] = "generate"
+        if answer:
+            result["answer"] = answer
     return result
+
+
+def _draw_example(category, requirement, language, conversational, explanation=""):
+    spec, answer = sample_example(category, language)
+    if explanation:
+        answer += "\n\n" + explanation
+    return _diagram_result(spec, requirement, language, conversational, answer)
+
+
+def _named_diagram_spec(requirement):
+    """Use existing constructors when the requested structure is fully determined."""
+    constraints = _explicit_requirement_constraints(requirement)
+    if constraints is None:
+        return None
+    kind = constraints["kind"]
+    if kind == "graph":
+        family = constraints["family"]
+        if family not in ("complete", "complete_bipartite", "cycle", "path"):
+            return None
+        structure = {"family": family}
+        if "parts" in constraints:
+            structure["parts"] = list(constraints["parts"])
+        else:
+            structure["order"] = constraints["vertices"]
+        constraints = {"kind": "standard_graph", "structure": structure}
+    elif kind not in (
+        "standard_graph", "standard_lattice", "cyclic_subgroup_lattice", "finite_subgroup_lattice",
+        "ideal_lattice_zn", "zero_divisor_graph", "finite_ideal_lattice", "finite_zero_divisor_graph",
+    ):
+        return None
+    title = " ".join((drawing_subject(requirement) or requirement).split()).strip(".。!！?？")
+    return {**constraints, "title": title[:80]}
 
 
 def _guidance_only_request(requirement):
@@ -1133,6 +1170,12 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 if _guidance_only_request(requirement):
                     result = guide_drawing(guidance_payload, completion=completion)
                     return {"ok": True, "action": "guidance", "answer": result["answer"]}
+                spec = _named_diagram_spec(requirement)
+                if spec is not None:
+                    return _diagram_result(spec, requirement, language, conversational)
+                category = example_type(requirement, independent=True)
+                if category is not None:
+                    return _draw_example(category, requirement, language, conversational)
                 source, _ = normalize_request(guidance_payload)
             except DrawingGuidanceError as error:
                 raise MathDiagramError(error.code, error.message, status=error.status) from error
@@ -1195,14 +1238,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 raise MathDiagramError("math_diagram_timeout", "数学图生成暂时不可用，请稍后重试。", status=504) from exc
             except requests.RequestException as exc:
                 raise MathDiagramError("math_diagram_connection_failed", "数学图生成暂时不可用，请稍后重试。", status=502) from exc
-            try:
-                outcome = _parse_model_result(response, conversational=conversational)
-            except MathDiagramError as error:
-                if conversational and not history and error.code == "math_diagram_unavailable":
-                    category = example_type(requirement)
-                    if category is not None:
-                        return _draw_example(category, requirement, language, conversational)
-                raise
+            outcome = _parse_model_result(response, conversational=conversational)
             if conversational and outcome["kind"] in ("guidance", "clarification"):
                 answer = outcome["answer"].strip()
                 if not answer:
@@ -1215,14 +1251,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                                      explanation=outcome.get("answer", "").strip())
             answer = outcome.pop("answer", "").strip()
             spec = _normalize_model_vertex_ids(outcome)
-            document, kind = build_document(spec, language=language)
-            _validate_requirement_constraints(requirement, spec, document)
-            result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
-            if conversational:
-                result["action"] = "generate"
-                if answer:
-                    result["answer"] = answer
-            return result
+            return _diagram_result(spec, requirement, language, conversational, answer)
         finally:
             _ACTIVE.release()
     except MathDiagramError as error:

@@ -130,7 +130,7 @@
         // MathLive overlaps two strokes by default. Move one stroke and suppress the other.
         style.textContent = `
             :host .overline .overline-line::before { position:relative; top:-.25em; }
-            :host .overline .overline-line::after { content:none; }
+            :host .overline .overline-line::after { display:none !important; }
         `;
         field.shadowRoot.append(style);
         field.style.setProperty('--selection-background-color','#053ca9','important');

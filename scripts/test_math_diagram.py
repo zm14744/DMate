@@ -184,12 +184,9 @@ class DrawingConversationTests(unittest.TestCase):
                           for seed in range(10)}
                 self.assertGreater(len(titles), 1)
 
-    def test_known_examples_remain_available_during_an_ai_outage(self):
-        def unavailable(*args, **kwargs):
-            return {"ok": False}
-
+    def test_known_examples_use_the_constructors_without_a_model(self):
         def unexpected(*args, **kwargs):
-            self.fail("The legacy request or catalogue overview should not need a model")
+            self.fail("A known example type or catalogue overview should not need a model")
         for requirement, kinds in (
             ("随便画一个群啊", {"finite_group_cayley"}),
             ("随机画一个环", {"hasse", "zero_divisor_graph"}),
@@ -199,13 +196,13 @@ class DrawingConversationTests(unittest.TestCase):
             ("Randomly draw a directed graph", {"graph"}),
         ):
             with self.subTest(requirement=requirement):
-                result = generate_diagram({"requirement": requirement}, conversational=True, completion=unavailable)
+                result = generate_diagram({"requirement": requirement}, conversational=True, completion=unexpected)
                 self.assertEqual(result["action"], "generate")
                 self.assertIn(result["kind"], kinds)
         ring = generate_diagram({"requirement": "随机画一个环"}, completion=unexpected)
         self.assertIn(ring["kind"], {"hasse", "zero_divisor_graph"})
 
-        cycle = generate_diagram({"requirement": "随机画一个环图"}, conversational=True, completion=unavailable)
+        cycle = generate_diagram({"requirement": "随机画一个环图"}, conversational=True, completion=unexpected)
         graph = cycle["document"]["graphs"][0]
         self.assertIn("环图 C", graph["name"])
         self.assertEqual(len(graph["vertices"]), len(graph["edges"]))
@@ -216,9 +213,54 @@ class DrawingConversationTests(unittest.TestCase):
         for label in ("完全二部图", "环图", "群", "零因子图", "布尔格"):
             self.assertIn(label, overview["answer"])
 
+    def test_account_outage_still_allows_capabilities_and_new_examples(self):
+        def unavailable(*args, **kwargs):
+            return {"ok": False, "status_code": 402}
+
+        def unexpected(*args, **kwargs):
+            self.fail("A question about capabilities should not call the AI service")
+
+        result = generate_diagram({"requirement": "你能画图吗"}, conversational=True, completion=unexpected)
+        self.assertEqual(result["action"], "guidance")
+        self.assertNotIn("document", result)
+
+        history = [{"role": "user", "content": "画一个带权有向图"},
+                   {"role": "assistant", "content": "已画好带权有向图。"}]
+        for requirement in ("画一个群", "随便画画", "画一个群，随便选"):
+            with self.subTest(requirement=requirement):
+                result = generate_diagram({"requirement": requirement, "history": history},
+                                          conversational=True, completion=unexpected)
+                self.assertEqual(result["action"], "generate")
+                self.assertTrue(result["document"]["graphs"][0]["vertices"])
+
+        with self.assertRaises(MathDiagramError) as caught:
+            generate_diagram({"requirement": "帮我再画一个图", "history": history},
+                             conversational=True, completion=unavailable)
+        self.assertEqual(caught.exception.code, "math_diagram_provider_account")
+
+    def test_fixed_names_use_the_local_constructors(self):
+        def unexpected(*args, **kwargs):
+            self.fail("A fully specified mathematical diagram should not call the AI service")
+
+        for requirement, vertices, edges in (("给我画个 K5 吧", 5, 10), ("画布尔格 B3", 8, 12)):
+            with self.subTest(requirement=requirement):
+                result = generate_diagram({"requirement": requirement}, conversational=True, completion=unexpected)
+                graph = result["document"]["graphs"][0]
+                self.assertEqual(len(graph["vertices"]), vertices)
+                self.assertEqual(len(graph["edges"]), edges)
+
+    def test_non_drawing_outcome_remains_read_only(self):
+        requirement = {"requirement": "Cayley 图跟直接写运算有什么区别？"}
+        result = generate_diagram(requirement, conversational=True,
+                                  completion=self.reply({"kind": "guidance", "answer": "先说明一下群的表示法。"}))
+        self.assertEqual(result["action"], "guidance")
+        self.assertNotIn("document", result)
+        with self.assertRaises(MathDiagramError):
+            generate_diagram(requirement, conversational=True,
+                             completion=lambda *args, **kwargs: {"ok": False, "status_code": 200})
+
     def test_model_interprets_open_requests_before_sampling(self):
         for requirement, category, kind in (
-            ("画一个群", "group", "finite_group_cayley"),
             ("两边各站几个，左边的人跟右边每个人握手，同一边就不握，人数你定", "complete_bipartite", "graph"),
             ("想看看一个有最大和最小元素、每对元素都能找上下确界的例子，你自己选", "lattice", "hasse"),
         ):

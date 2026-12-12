@@ -90,12 +90,25 @@ _ORDERED_GRAPH_TYPES = {
 }
 
 _DRAW_REQUESTS = (
-    re.compile(r"(?:(?:请(?:你)?|能不能|可以|帮我|给我|麻烦|再|重新|随便|随机(?:地)?|任选|任意)\s*)*"
+    re.compile(r"(?P<lead>(?:(?:请(?:你)?|能不能|可以|帮我|给我|麻烦|再|重新|随便|随机(?:地)?|任选|任意)\s*)*)"
                r"(?:画出?|绘制|生成|构造|来)\s*(?:(?:随机|随便|任选|任意)(?:的)?\s*|一[个张幅种棵条]\s*|个\s*)*"
-               r"(.+?)[\s啊呀吧呢。！!？?]*"),
-    re.compile(r"(?:随机|随便|任选|任意)\s*(?:一[个张幅种棵条]\s*)?(.+?)[\s啊呀吧呢。！!？?]*"),
+               r"(?P<subject>.+?)[\s啊呀吧呢。！!？?]*"),
+    re.compile(r"(?:随机|随便|任选|任意)\s*(?:一[个张幅种棵条]\s*)?(?P<subject>.+?)[\s啊呀吧呢。！!？?]*"),
     re.compile(r"(?:(?:please|randomly|can you|could you)\s+)*(?:draw|generate|create|plot|show|sketch)\s+(?:me\s+)?"
-               r"(?:(?:an example of|a|an|any|random|randomly|small)\s+)*(.+?)[\s.!?]*", re.I),
+               r"(?:(?:an example of|a|an|any|random|randomly|small)\s+)*(?P<subject>.+?)[\s.!?]*", re.I),
+)
+_OPEN_SKETCH = re.compile(
+    r"(?:(?:请(?:你)?|能不能|可以|帮我|给我|麻烦)\s*)*(?:随便|随机(?:地)?|任意)\s*"
+    r"(?:画(?:画|一下|点什么)?|绘制|生成)[\s啊呀吧呢。！!？?]*"
+)
+_DELEGATED_DETAILS = re.compile(
+    r"[,，。;；]\s*(?:随便(?:画(?:画|一下|一个)?|选(?:一个)?)?|你(?:决定|看着办|来定))[\s啊呀吧呢。！!？?]*$"
+)
+_CAPABILITY_REQUESTS = (
+    re.compile(r"(?:(?:你|这里|这儿|DMate)\s*)?(?:能不能|可不可以|可以|能|会|支持)\s*"
+               r"(?:(?:帮我|给我)\s*)?(?:画图|绘图|生图|画(?:数学|离散数学)图)[\s吗么嘛？?。]*", re.I),
+    re.compile(r"(?:can|could)\s+(?:you|DMate)\s+(?:draw|generate)\s+(?:math(?:ematical)?\s+)?"
+               r"(?:graphs|diagrams)[\s.!?]*", re.I),
 )
 _LIST_REQUEST = (
     re.compile(r"(?:(?:请|你|现在|目前|DMate|随机画图|随机生图|绘图|随机绘图|AI生图)\s*)*"
@@ -108,19 +121,24 @@ _LIST_REQUEST = (
 )
 
 
-def drawing_subject(requirement):
+def drawing_subject(requirement, *, independent=False):
     """Strip drawing instructions and conversational particles from a whole request."""
     text = unicodedata.normalize("NFKC", requirement).strip()
     for pattern in _DRAW_REQUESTS:
         match = pattern.fullmatch(text)
         if match:
-            return match[1].strip()
+            if independent and re.search(r"再|重新", match.groupdict().get("lead", "")):
+                return None
+            return match["subject"].strip()
     return None
 
 
-def example_type(requirement):
+def example_type(requirement, *, independent=False):
     """Recognize a drawing request for an open type, with no specified parameters."""
-    subject = drawing_subject(requirement)
+    text = unicodedata.normalize("NFKC", requirement).strip()
+    if _OPEN_SKETCH.fullmatch(text):
+        return "graph"
+    subject = drawing_subject(_DELEGATED_DETAILS.sub("", text), independent=independent)
     return _ALIASES.get(re.sub(r"\s+", "", subject.casefold())) if subject else None
 
 
@@ -136,6 +154,14 @@ def example_type_options(language):
 
 def example_type_list(requirement, language):
     text = unicodedata.normalize("NFKC", requirement).strip()
+    if any(pattern.fullmatch(text) for pattern in _CAPABILITY_REQUESTS):
+        return localized(
+            "可以画离散数学里的有限结构，例如图、树、群的 Cayley 图、环的理想格和偏序的哈斯图。"
+            "你可以说想看哪种结构，也可以让我任选一个。",
+            "I can draw finite structures from discrete mathematics, including graphs, trees, Cayley graphs, "
+            "ideal lattices and Hasse diagrams. Describe what you want to see, or ask me to choose an example.",
+            language,
+        )
     if not any(pattern.fullmatch(text) for pattern in _LIST_REQUEST):
         return None
     groups = (

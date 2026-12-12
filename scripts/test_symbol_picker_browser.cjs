@@ -319,7 +319,7 @@ async function verifyFormulaEditor(page,size){
       offset:parseFloat(before.top),
       fontSize:parseFloat(before.fontSize),
       border:parseFloat(before.borderBottomWidth),
-      secondStroke:getComputedStyle(el,'::after').content
+      secondStroke:getComputedStyle(el,'::after').display
      };
     });
     assert.ok(rule.offset<=-rule.fontSize*0.24,'The upper rule should have a visible gap above the editable slot');
