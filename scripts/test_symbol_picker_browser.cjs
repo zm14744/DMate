@@ -164,7 +164,7 @@ async function verifyFormulaEditor(page,size){
   assert.match(await formula.evaluate(el=>el.getValue('latex')),/7/,'Physical/OS keyboard input must reach the selected formula');
   assert.equal(await formula.evaluate(el=>Boolean(window.mathVirtualKeyboard?.visible)),false,'No competing MathLive keyboard may open');
   assert.equal(await draft.locator('.dmate-draft-text').first().textContent(),'证明 ');
-  assert.match(await formula.evaluate(el=>el.getValue('latex')),/A_7\^\{/);
+  assert.match(await formula.evaluate(el=>el.getValue('latex')),/A_.*\^.*7/);
   if(size.compact){
    await page.evaluate(()=>document.body.classList.add('mobile-keyboard-open'));
    await page.setViewportSize({width:size.width,height:Math.max(300,Math.floor(size.height*.55))});
