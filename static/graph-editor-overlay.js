@@ -772,7 +772,22 @@ function mount(host,o){
     active={kind:'node',pointer:e.pointerId,id:node,drawingGraphId:g?.id,
       origin:index>=0?pos(g.vertices[index],index,g,false):p,start:p,end:p};
    }
-  else if(s.mode==='select'&&edge){const item=g?.edges.find(e=>e.id===edge);if(item)active={kind:'edge',pointer:e.pointerId,id:edge,drawingGraphId:g.id,from:item.from,to:item.to,start:p,end:p};}
+  else if(s.mode==='select'&&edge){
+   const item=g?.edges.find(e=>e.id===edge);
+   if(item){
+    const renderedPath=paintedEdges.get(g.id)?.get(edge)?.map(point=>[...point])||null;
+    const from=g.vertices.find(vertex=>vertex.id===item.from),to=g.vertices.find(vertex=>vertex.id===item.to);
+    const start=from&&finite(from.x)&&finite(from.y)?[from.x,from.y]:coords.get(item.from);
+    const end=to&&finite(to.x)&&finite(to.y)?[to.x,to.y]:coords.get(item.to);
+    const sourcePath=renderedPath||item.path;
+    const route=item.from===item.to
+     ? sourcePath?o.model.singleLoopPath(sourcePath,start,end):[start,[start[0],start[1]-.08],end]
+     : sourcePath?o.model.singleBendPath(sourcePath,start,end):[start,end];
+    const origin=route.length===3?route[1]:[(start[0]+end[0])/2,(start[1]+end[1])/2];
+    active={kind:'edge',pointer:e.pointerId,id:edge,drawingGraphId:g.id,
+     from:item.from,to:item.to,start:p,end:p,origin,basePath:renderedPath};
+   }
+  }
   else if(s.mode==='select')active={kind:'pan',pointer:e.pointerId,start:[e.clientX,e.clientY],sx:scroll.scrollLeft,sy:scroll.scrollTop,graphId,textId};
   if(active){e.preventDefault();svg.setPointerCapture?.(e.pointerId);}
  });
@@ -805,7 +820,10 @@ function mount(host,o){
     draw();return;
   }
   if(active.kind==='bounds'){const a=regionPoint(active.start),b=regionPoint(active.end);previewRegion([[Math.min(a[0],b[0]),Math.min(a[1],b[1])],[Math.max(a[0],b[0]),Math.min(a[1],b[1])],[Math.max(a[0],b[0]),Math.max(a[1],b[1])],[Math.min(a[0],b[0]),Math.max(a[1],b[1])]]);}
-  ghost=active.kind==='node'?{vertex:active.id,drawingGraphId:active.drawingGraphId,pos:active.end,origin:active.origin}:active.kind==='handle'?{edge:active.id,drawingGraphId:active.drawingGraphId,pos:active.end}:null;draw();
+  ghost=active.kind==='node'?{vertex:active.id,drawingGraphId:active.drawingGraphId,pos:active.end,origin:active.origin}
+   :active.kind==='handle'?{edge:active.id,drawingGraphId:active.drawingGraphId,pos:active.end}
+   :active.kind==='edge'?{edge:active.id,drawingGraphId:active.drawingGraphId,
+     pos:[active.origin[0]+active.end[0]-active.start[0],active.origin[1]+active.end[1]-active.start[1]]}:null;draw();
  });
  function release(e,cancel=false){
   cancelResizePreview();
@@ -834,7 +852,7 @@ function mount(host,o){
    }
    if(op.kind==='pan'&&Math.hypot(e.clientX-op.start[0],e.clientY-op.start[1])<4){if(op.graphId||op.textId)choose();else o.clearSelection?.();}
    if(op.kind==='edge'&&g){const dx=op.end[0]-op.start[0],dy=op.end[1]-op.start[1];
-     if(Math.hypot(dx,dy)>.004)change(()=>o.model.moveEdge(g.id,op.id,dx,dy),'geometry');o.selectEdge?.(op.id,g.id);}
+     if(Math.hypot(dx,dy)>.004)change(()=>o.model.moveEdge(g.id,op.id,dx,dy,op.basePath),'geometry');o.selectEdge?.(op.id,g.id);}
    if(op.kind==='node'&&g){if(Math.hypot(op.start[0]-op.end[0],op.start[1]-op.end[1])>.004)change(()=>o.model.moveVertex(g.id,op.id,...op.end,op.origin),'geometry');o.selectNode?.(op.id,g.id);}
    if(op.kind==='bounds'||op.kind==='text_bounds'){
      const a=regionPoint(op.start),b=regionPoint(op.end),box=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
