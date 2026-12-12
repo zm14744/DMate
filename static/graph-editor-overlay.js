@@ -499,12 +499,22 @@ function mount(host,o){
    }else if(preview?.edge===e.id){
     center=px(preview.pos);drawPoints=[a,center,b];curvePath=smoothPath(drawPoints);
    }else if(pts){
-    const vertex=e.from===e.to?g.vertices.find(v=>v.id===e.from):null;
-    const shift=vertex&&finite(vertex.x)&&finite(vertex.y)?[a[0]/w-vertex.x,a[1]/h-vertex.y]:
-      drag?.kind==='edge'&&drag.id===e.id?[drag.end[0]-drag.start[0],drag.end[1]-drag.start[1]]:[0,0];
-    drawPoints=pts.map(p=>px([p[0]+shift[0],p[1]+shift[1]]));drawPoints[0]=a;drawPoints[drawPoints.length-1]=b;
+    const movedIndex=preview?.vertex?g.vertices.findIndex(v=>v.id===preview.vertex):-1;
+    const movedVertex=movedIndex>=0?g.vertices[movedIndex]:null;
+    const moveFrom=Boolean(movedVertex&&e.from===movedVertex.id),moveTo=Boolean(movedVertex&&e.to===movedVertex.id);
+    if((moveFrom||moveTo)&&typeof o.model.deformPathForVertexMove==='function'){
+     const origin=Array.isArray(preview.origin)?preview.origin:pos(movedVertex,movedIndex,g,false);
+     const previewPath=o.model.deformPathForVertexMove(pts,moveFrom,moveTo,preview.pos[0]-origin[0],preview.pos[1]-origin[1]);
+     drawPoints=previewPath.map(px);
+    }else{
+     const vertex=e.from===e.to?g.vertices.find(v=>v.id===e.from):null;
+     const shift=vertex&&finite(vertex.x)&&finite(vertex.y)?[a[0]/w-vertex.x,a[1]/h-vertex.y]:
+       drag?.kind==='edge'&&drag.id===e.id?[drag.end[0]-drag.start[0],drag.end[1]-drag.start[1]]:[0,0];
+     drawPoints=pts.map(p=>px([p[0]+shift[0],p[1]+shift[1]]));
+    }
+    drawPoints[0]=a;drawPoints[drawPoints.length-1]=b;
     center=e.from===e.to?drawPoints.reduce((best,p)=>Math.hypot(p[0]-a[0],p[1]-a[1])>Math.hypot(best[0]-a[0],best[1]-a[1])?p:best,drawPoints[0]):drawPoints[Math.floor(drawPoints.length/2)];
-     curvePath=smoothPath(drawPoints);
+    curvePath=smoothPath(drawPoints);
    }else{
     const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],
           len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,
@@ -772,7 +782,11 @@ function mount(host,o){
   else if(s.mode==='pan'||(s.mode==='select'&&e.shiftKey))active={kind:'pan',pointer:e.pointerId,start:[e.clientX,e.clientY],sx:scroll.scrollLeft,sy:scroll.scrollTop};
   else if(s.mode==='bounds')active={kind:'bounds',pointer:e.pointerId,start:p,end:p,graphId};
   else if(s.mode==='select'&&handle)active={kind:'handle',pointer:e.pointerId,id:handle,drawingGraphId:g?.id,start:p,end:p};
-  else if(s.mode==='select'&&node)active={kind:'node',pointer:e.pointerId,id:node,drawingGraphId:g?.id,start:p,end:p};
+  else if(s.mode==='select'&&node){
+    const index=g?.vertices.findIndex(v=>v.id===node)??-1;
+    active={kind:'node',pointer:e.pointerId,id:node,drawingGraphId:g?.id,
+      origin:index>=0?pos(g.vertices[index],index,g,false):p,start:p,end:p};
+   }
   else if(s.mode==='select'&&edge){const item=g?.edges.find(e=>e.id===edge);if(item)active={kind:'edge',pointer:e.pointerId,id:edge,drawingGraphId:g.id,from:item.from,to:item.to,start:p,end:p};}
   else if(s.mode==='select')active={kind:'pan',pointer:e.pointerId,start:[e.clientX,e.clientY],sx:scroll.scrollLeft,sy:scroll.scrollTop,graphId,textId};
   if(active){e.preventDefault();svg.setPointerCapture?.(e.pointerId);}
@@ -806,7 +820,7 @@ function mount(host,o){
     draw();return;
   }
   if(active.kind==='bounds'){const a=regionPoint(active.start),b=regionPoint(active.end);previewRegion([[Math.min(a[0],b[0]),Math.min(a[1],b[1])],[Math.max(a[0],b[0]),Math.min(a[1],b[1])],[Math.max(a[0],b[0]),Math.max(a[1],b[1])],[Math.min(a[0],b[0]),Math.max(a[1],b[1])]]);}
-  ghost=active.kind==='node'?{vertex:active.id,drawingGraphId:active.drawingGraphId,pos:active.end}:active.kind==='handle'?{edge:active.id,drawingGraphId:active.drawingGraphId,pos:active.end}:null;draw();
+  ghost=active.kind==='node'?{vertex:active.id,drawingGraphId:active.drawingGraphId,pos:active.end,origin:active.origin}:active.kind==='handle'?{edge:active.id,drawingGraphId:active.drawingGraphId,pos:active.end}:null;draw();
  });
  function release(e,cancel=false){
   cancelResizePreview();
@@ -836,7 +850,7 @@ function mount(host,o){
    if(op.kind==='pan'&&Math.hypot(e.clientX-op.start[0],e.clientY-op.start[1])<4){if(op.graphId||op.textId)choose();else o.clearSelection?.();}
    if(op.kind==='edge'&&g){const dx=op.end[0]-op.start[0],dy=op.end[1]-op.start[1];
      if(Math.hypot(dx,dy)>.004)change(()=>o.model.moveEdge(g.id,op.id,dx,dy),'geometry');o.selectEdge?.(op.id,g.id);}
-   if(op.kind==='node'&&g){if(Math.hypot(op.start[0]-op.end[0],op.start[1]-op.end[1])>.004)change(()=>o.model.moveVertex(g.id,op.id,...op.end),'geometry');o.selectNode?.(op.id,g.id);}
+   if(op.kind==='node'&&g){if(Math.hypot(op.start[0]-op.end[0],op.start[1]-op.end[1])>.004)change(()=>o.model.moveVertex(g.id,op.id,...op.end,op.origin),'geometry');o.selectNode?.(op.id,g.id);}
    if(op.kind==='bounds'||op.kind==='text_bounds'){
      const a=regionPoint(op.start),b=regionPoint(op.end),box=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
      if(box[2]-box[0]>.01 && box[3]-box[1]>.01){
