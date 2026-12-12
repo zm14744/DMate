@@ -211,7 +211,11 @@
         grid.setAttribute('role', 'group');
         grid.setAttribute('aria-label', uiText('可插入的数学符号'));
 
-        panel.append(header, tabs, grid);
+        const templateStatus = doc.createElement('div');
+        templateStatus.className = 'dmate-template-status';
+        templateStatus.setAttribute('role','status');
+        templateStatus.hidden = true;
+        panel.append(header, tabs, grid, templateStatus);
         doc.body.append(panel);
 
         function syncSymbolKeyTypography() {
@@ -228,6 +232,21 @@
 
         let activeGroup = 'logic';
         let opened = false;
+        let pendingTemplate = null;
+
+        function showTemplateError() {
+            templateStatus.hidden = false;
+            templateStatus.textContent = root.DMateI18n?.isEnglish?.()
+                ? 'Could not load the formula editor. Try again.'
+                : '公式编辑器加载失败，请重试。';
+            requestPanelPosition();
+        }
+
+        function cancelTemplateInsertion() {
+            if (!pendingTemplate) return;
+            pendingTemplate = null;
+            grid.removeAttribute('aria-busy');
+        }
 
         function translateSymbolKey(key) {
             const template = templateById.get(key.dataset.mathTemplate);
@@ -265,6 +284,7 @@
                 if (group) tab.textContent = uiText(group.label);
             }
             for (const key of grid.querySelectorAll('[data-symbol-value],[data-math-template]')) translateSymbolKey(key);
+            if (!templateStatus.hidden) showTemplateError();
             const empty = grid.querySelector('.dmate-symbol-empty');
             if (empty) empty.textContent = uiText('该分类暂无符号。');
             requestPanelPosition();
@@ -283,7 +303,6 @@
         // Keep the textarea as the application's serialized message model.
         // Its visible replacement exists only for drafts containing formulas.
         let rich = null, activePart = null, lastSource = null, pendingRestore = false;
-        let nativeFormulaFallback = false;
         let richComposing = false, richCommitUntil = 0, destroyed = false;
         const textRanges = new WeakMap();
         const formulaDeletionCleanups = new WeakMap();
@@ -336,6 +355,8 @@
                 const other = candidate && !isMath(candidate) ? candidate : null;
                 const left = backward ? plainText(other) : text;
                 const right = backward ? text : plainText(other);
+                formulaDeletionCleanups.get(adjacent)?.();
+                formulaDeletionCleanups.delete(adjacent);
                 adjacent.remove(); other?.remove();
                 part.textContent = left+right;
                 const caret = left.length;
@@ -436,7 +457,7 @@
             }
             function handleFormulaDeletion(event) {
                 if (!event.composedPath?.().includes(field)) return;
-                if (event.isComposing || event.keyCode === 229) return;
+                if (event.isComposing || event.keyCode === 229 || input.disabled || input.readOnly) return;
                 const direction = event.type === 'keydown'
                     ? (event.key === 'Backspace' ? 'backward' : event.key === 'Delete' ? 'forward' : null)
                     : (event.inputType?.endsWith('Backward') ? 'backward' : event.inputType?.endsWith('Forward') ? 'forward' : null);
@@ -461,13 +482,29 @@
                 event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
                 removeFormulaAtBoundary(direction);
             }
+            function handleNativeDeletion(event) {
+                if (event.defaultPrevented || event.isComposing || input.disabled || input.readOnly) return;
+                const command = event.inputType === 'deleteContentBackward' ? 'deleteBackward'
+                    : event.inputType === 'deleteContentForward' ? 'deleteForward' : null;
+                if (!command) return;
+                // Some OS keyboards send beforeinput without a Backspace or Delete keydown.
+                event.preventDefault();
+                field.executeCommand(command);
+            }
             let keyboardSink = null;
             function bindKeyboardSink() {
                 const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
                 if (!sink || sink === keyboardSink) return;
+                unbindKeyboardSink();
                 keyboardSink = sink;
                 sink.addEventListener('keydown',handleFormulaDeletion,true);
                 sink.addEventListener('beforeinput',handleFormulaDeletion,true);
+                sink.addEventListener('beforeinput',handleNativeDeletion,true);
+            }
+            function unbindKeyboardSink() {
+                keyboardSink?.removeEventListener('keydown',handleFormulaDeletion,true);
+                keyboardSink?.removeEventListener('beforeinput',handleFormulaDeletion,true);
+                keyboardSink?.removeEventListener('beforeinput',handleNativeDeletion,true);
             }
             field.addEventListener('keydown',handleFormulaDeletion,true);
             field.addEventListener('beforeinput',handleFormulaDeletion,true);
@@ -478,10 +515,7 @@
                 doc.removeEventListener('beforeinput',handleFormulaDeletion,true);
                 field.removeEventListener('keydown',handleFormulaDeletion,true);
                 field.removeEventListener('beforeinput',handleFormulaDeletion,true);
-                if (keyboardSink) {
-                    keyboardSink.removeEventListener('keydown',handleFormulaDeletion,true);
-                    keyboardSink.removeEventListener('beforeinput',handleFormulaDeletion,true);
-                }
+                unbindKeyboardSink();
             });
             field.addEventListener('move-out',event => {
                 const direction = event.detail?.direction;
@@ -549,12 +583,12 @@
             if (rich && input.value !== lastSource) {
                 if (/\$[^$\n]+\$/.test(input.value)) openRich(input.value);
                 else closeRich();
-            } else if (!rich && !pendingRestore && !nativeFormulaFallback && /\$[^$\n]+\$/.test(input.value)) {
+            } else if (!rich && !pendingRestore && /\$[^$\n]+\$/.test(input.value)) {
                 // Restored drafts must also use rendered formula elements.
                 const snapshot = input.value;
                 pendingRestore = true;
                 ensureMathLive(win).then(() => {
-                    if (!destroyed && !rich && !nativeFormulaFallback && input.value === snapshot) {
+                    if (!destroyed && !rich && !pendingTemplate && input.value === snapshot) {
                         openRich(snapshot); input.dispatchEvent(new win.Event('input',{bubbles:true}));
                     }
                 }).catch(() => {}).finally(() => { pendingRestore = false; });
@@ -585,15 +619,15 @@
             if (!compact()) placeTextCaret(part,caret);
             syncDraft();
         }
-        function templateInsertString(template) {
-            let index = 0;
-            return template.latex.replaceAll('□',() => {
-                const marker = template.postfix && index++ === 0 ? '#@' : '#?';
-                return '\\displaystyle' + marker;
-            });
-        }
         function insertMathTemplate(field,template) {
-            field.insert(templateInsertString(template),{
+            const selectedSlot = template.id === 'root' ? 1 : 0;
+            let index = 0;
+            const structure = template.latex.replaceAll('□',() => {
+                if (index++ !== selectedSlot) return '#?';
+                if (template.postfix || template.id === 'fraction') return '#@';
+                return field.selectionIsCollapsed ? '#?' : '#0';
+            });
+            field.insert(structure,{
                 format:'latex',mode:'math',selectionMode:'placeholder',focus:false,feedback:false
             });
             activePart = field;
@@ -610,37 +644,16 @@
             })[c]);
             return '\\text{'+escaped+'}';
         }
-        function templateLatex(template,selected='',placeholder='\\placeholder{}') {
-            let selectedUsed = false;
-            return template.latex.replaceAll('□',() => {
-                if (selected && !selectedUsed) {
-                    selectedUsed = true;
-                    return '\\displaystyle' + selectedAsLatex(selected);
-                }
-                return '\\displaystyle' + placeholder;
-            });
+        function templateLatex(template,selected) {
+            const selectedSlot = template.id === 'root' ? 1 : 0;
+            let index = 0;
+            const structure = template.latex.replaceAll('□',() =>
+                index++ === selectedSlot && selected ? selectedAsLatex(selected) : '\\placeholder{}'
+            );
+            return '\\displaystyle' + structure;
         }
         function insertTemplate(template) {
             if (!template || input.disabled || input.readOnly) return;
-            if (!win.customElements.get('math-field') || nativeFormulaFallback) {
-                // A cold or failed library must never make a visible key inert.
-                // Keep the native editor usable, with the first slot selected.
-                nativeFormulaFallback = true;
-                const source = input.value;
-                let start = input.selectionStart ?? source.length;
-                const end = input.selectionEnd ?? start;
-                let selected = source.slice(start,end);
-                if (template.postfix && start === end) {
-                    const atom = source.slice(0,start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u)?.[0] || '';
-                    if (atom) { start -= atom.length; selected = atom; }
-                }
-                const value = '$'+templateLatex(template,selected,'□')+'$';
-                const slot = value.indexOf('□');
-                focusSafely(input);
-                insertSymbol(value,start,end,slot < 0 ? null : slot);
-                ensureMathLive(win).catch(() => {});
-                return;
-            }
             if (rich && isMath(activePart)) { insertMathTemplate(activePart,template); return; }
             const part = rich ? (activePart || rich.lastElementChild) : null;
             const source = part ? plainText(part) : input.value;
@@ -674,6 +687,30 @@
             field.position = 0;
             field.executeCommand('moveToNextPlaceholder');
             focusSafely(field);
+        }
+        function requestTemplate(template) {
+            if (!template || pendingTemplate || input.disabled || input.readOnly) return;
+            templateStatus.hidden = true;
+            if (win.customElements.get('math-field')) {
+                insertTemplate(template);
+                return;
+            }
+            const request = {
+                value:input.value, start:input.selectionStart, end:input.selectionEnd
+            };
+            pendingTemplate = request;
+            grid.setAttribute('aria-busy','true');
+            ensureMathLive(win).then(() => {
+                if (pendingTemplate !== request) return;
+                cancelTemplateInsertion();
+                if (input.value !== request.value || input.selectionStart !== request.start
+                    || input.selectionEnd !== request.end) return;
+                insertTemplate(template);
+            },() => {
+                if (pendingTemplate !== request) return;
+                cancelTemplateInsertion();
+                showTemplateError();
+            });
         }
         function renderTemplates() {
             for (const item of DISCRETE_TEMPLATES) {
@@ -816,15 +853,17 @@
                 const activeTab = tabs.querySelector('[data-symbol-category="' + activeGroup + '"]');
                 if (!compact()) focusSafely(activeTab);
                 requestPanelPosition();
-            } else if (restoreFocus) {
-                focusSafely(toggle);
+            } else {
+                cancelTemplateInsertion();
+                templateStatus.hidden = true;
+                if (restoreFocus) focusSafely(toggle);
             }
         }
 
-        function insertSymbol(value, rangeStart, rangeEnd, slotOffset = null) {
+        function insertSymbol(value) {
             if (input.disabled || input.readOnly || !value) return;
-            const start = rangeStart ?? (Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length);
-            const end = rangeEnd ?? (Number.isInteger(input.selectionEnd) ? input.selectionEnd : start);
+            const start = input.selectionStart ?? input.value.length;
+            const end = input.selectionEnd ?? start;
             if (typeof input.setRangeText === 'function') {
                 input.setRangeText(value, start, end, 'end');
             } else {
@@ -833,8 +872,8 @@
 
             // A symbol tap is not a request to open the mobile system keyboard.
             if (!isCompactKeyboard()) focusSafely(input);
-            const caret = start + (slotOffset === null ? value.length : slotOffset);
-            try { input.setSelectionRange(caret, caret + (slotOffset === null ? 0 : 1)); } catch (_error) {}
+            const caret = start + value.length;
+            try { input.setSelectionRange(caret,caret); } catch (_error) {}
 
             let inputEvent;
             try {
@@ -852,6 +891,8 @@
         function onPanelClick(event) {
             const tab = event.target.closest?.('[data-symbol-category]');
             if (tab && panel.contains(tab)) {
+                cancelTemplateInsertion();
+                templateStatus.hidden = true;
                 activeGroup = tab.dataset.symbolCategory;
                 renderGroup();
                 positionSymbolPanel();
@@ -860,7 +901,7 @@
                 return;
             }
             const template = event.composedPath().find(node => node?.matches?.('button[data-math-template]'));
-            if (template && grid.contains(template)) { insertTemplate(templateById.get(template.dataset.mathTemplate)); return; }
+            if (template && grid.contains(template)) { requestTemplate(templateById.get(template.dataset.mathTemplate)); return; }
             const key = event.target.closest?.('[data-symbol-value]');
             if (key && panel.contains(key)) {
                 const value = key.dataset.symbolValue || '';
@@ -882,6 +923,7 @@
         function onOutsidePointer(event) {
             if (!opened) return;
             if (panel.contains(event.target) || toggle.contains(event.target)) return;
+            cancelTemplateInsertion();
             // Users can edit/select their formula directly in the composer.
             if (input.contains(event.target) || rich?.contains(event.target)) return;
             setOpen(false);
@@ -895,19 +937,12 @@
         }
 
         function onToggleClick() { setOpen(!opened, opened); }
-        function finishNativeFallback() {
-            if (!nativeFormulaFallback) return;
-            nativeFormulaFallback = false;
-            // Upgrade only after the user leaves the native field. Never
-            // replace a field while a system keyboard is typing into it.
-            refreshRich();
-        }
         const panelAnchorObserver = typeof win.ResizeObserver === 'function'
             ? new win.ResizeObserver(() => requestPanelPosition()) : null;
         for (const element of [host.closest('.input'),host.closest('.center'),doc.querySelector('.mobile-topbar')]) {
             if (element) panelAnchorObserver?.observe(element);
         }
-        input.addEventListener('blur',finishNativeFallback);
+        input.addEventListener('input',cancelTemplateInsertion);
 
         toggle.addEventListener('click', onToggleClick);
         toggle.addEventListener('keydown', onEscape);
@@ -928,14 +963,14 @@
             refresh() {
                 toggle.disabled = Boolean(input.disabled || input.readOnly);
                 if (toggle.disabled && opened) setOpen(false);
-                if (!input.value) nativeFormulaFallback = false;
                 requestPanelPosition();
                 return refreshRich();
             },
             destroy() {
                 destroyed = true; closeRich();
                 panelAnchorObserver?.disconnect();
-                input.removeEventListener('blur',finishNativeFallback);
+                cancelTemplateInsertion();
+                input.removeEventListener('input',cancelTemplateInsertion);
                 toggle.removeEventListener('click', onToggleClick);
                 toggle.removeEventListener('keydown', onEscape);
                 panel.removeEventListener('click', onPanelClick);

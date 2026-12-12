@@ -203,15 +203,22 @@ async function verifyFormulaEditor(page,size){
   await customKey('root').click();
   assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
   assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
-  // Deleting one empty slot must not remove its surrounding structure or sibling slots.
   await customKey('fraction').click();
   const nestedFormula=draft.locator('math-field').last();
+  await page.keyboard.type('x');
+  assert.match(await nestedFormula.evaluate(el=>el.getValue('latex')),/\{x\}/);
   await page.keyboard.press('Backspace');
-  assert.equal(await draft.locator('math-field').count(),2,'Deleting one placeholder must not remove the formula or another formula');
+  await nestedFormula.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
+  await page.keyboard.type('y');
+  assert.match(await nestedFormula.evaluate(el=>el.getValue('latex')),/\{y\}/);
+  await nestedFormula.evaluate(el=>{
+   const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
+   sink.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentBackward',bubbles:true,cancelable:true}));
+  });
   const nestedLatex=await nestedFormula.evaluate(el=>el.getValue('latex'));
-  assert.match(nestedLatex,/\\sqrt/,'The outer root structure must remain');
-  assert.match(nestedLatex,/\\frac/,'The nested fraction structure must remain');
-  assert.ok((nestedLatex.match(/\\placeholder/g)||[]).length>=2,'The other editable slots must remain after deleting one slot');
+  assert.match(nestedLatex,/\\sqrt.*\\frac/,'Backspace must preserve the nested structures');
+  assert.doesNotMatch(nestedLatex,/\{[xy]\}/,'Physical and OS Backspace must remove the active character');
+  assert.equal(await draft.locator('math-field').count(),2);
 
   // Backspace at the start of a completed formula removes only that formula object.
   await nestedFormula.evaluate(el=>{
@@ -249,7 +256,7 @@ async function verifyFormulaEditor(page,size){
    await field.waitFor();
    assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': newly inserted structure must own keyboard focus');
    const initial=await field.evaluate(el=>el.getValue('latex'));
-   assert.match(initial,/\\displaystyle\\placeholder/,id+': empty slots must retain full-size display style');
+   assert.match(initial,/^\\displaystyle/,id+': the complete structure must use display style');
    for(let slot=0;slot<slots;slot++){
     if(slot>0) await field.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
     await page.keyboard.type(String.fromCharCode(97+slot));
