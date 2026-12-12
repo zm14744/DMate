@@ -947,6 +947,10 @@ def _normalize_model_vertex_ids(spec):
 
 def _diagram_result(spec, requirement, language, conversational, answer=""):
     document, kind = build_document(spec, language=language)
+    for graph in document["graphs"]:
+        for index, edge in enumerate(graph["edges"], 1):
+            annotation = str(edge.get("edge_label") or "").strip()
+            edge["edge_label"] = f"e{index}" + (f" · {annotation}" if annotation else "")
     _validate_requirement_constraints(requirement, spec, document)
     result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
     if conversational:
@@ -1035,14 +1039,13 @@ def generate_diagram(payload, *, completion=None, conversational=False):
     try:
         requirement, language, history, current_document = _normalize_request(payload)
         if conversational:
-            from drawing_guidance import DrawingGuidanceError, guide_drawing, normalize_request
+            from drawing_guidance import DrawingGuidanceError, guide_drawing
             guidance_payload = {
                 "document": current_document if current_document is not None else
                     _document("Drawing", False, False, [], []),
                 "requirement": requirement, "history": history, "language": language,
             }
             try:
-                normalize_request(guidance_payload)
                 overview = example_type_list(requirement, language)
                 if overview is not None:
                     return {"ok": True, "action": "guidance", "answer": overview}

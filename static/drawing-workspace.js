@@ -472,27 +472,36 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   function applyGeneratedDocument(documentValue,pageName,requestText=''){
    if(!goodDocument(documentValue)||documentValue.graphs.length!==1||!documentValue.graphs[0].vertices.length)throw new Error('生成的数学图结构无效，未修改当前画板。');
-   const normalized=root.DMateGraphEditor.importDocument(documentValue);
-   const existingGraphId=currentDocument().graphs[0]?.id;
-   if(existingGraphId)normalized.graphs[0].id=existingGraphId;
-   const issues=root.DMateGraphEditor.validateDocument(normalized);
-   if(issues.length)throw new Error(issues[0]);
    const page=active();if(!page)throw new Error('当前画板已关闭，未应用生成结果。');
    collect();
-   const title=caption(pageName||normalized.graphs[0].name||uiText('数学图','Math diagram'));
-   if(editor?.replaceDocument){
-    applyingAiDocument=true;
-    try{editor.replaceDocument(normalized);}
-    finally{applyingAiDocument=false;}
-   }else{
-    page.document=clone(normalized);
-    mountPage();
+   const current=clone(currentDocument()),incoming=root.DMateGraphEditor.importDocument(documentValue).graphs[0];
+   const emptyInitial=current.graphs.length===1&&!current.graphs[0].vertices.length&&!current.graphs[0].edges.length
+    &&!current.graphs[0].bbox&&!current.graphs[0].region_polygon;
+   const existing=emptyInitial?[]:current.graphs;
+   const identifiers=new Set(existing.map(graph=>graph.id));let index=1;
+   while(identifiers.has('G'+index))index++;
+   incoming.id=emptyInitial?current.graphs[0].id:'G'+index;
+   const names=incoming.edges.map(edge=>String(edge.edge_label||'').trim());
+   if(names.some(value=>!value)||new Set(names).size!==names.length){
+    for(const [index,edge]of incoming.edges.entries()){
+     const annotation=String(edge.edge_label||'').trim();
+     edge.edge_label='e'+(index+1)+(annotation?' · '+annotation:'');
+     edge.edge_label_is_explicit=true;
+    }
    }
+   if(typeof editor?.placeDrawingGraph!=='function')throw new Error(uiText('画板尚未准备完成，请稍后重试。'));
+   const positioned=editor.placeDrawingGraph(incoming);
+   const merged={...current,graphs:[...existing,positioned]};
+   const issues=root.DMateGraphEditor.validateDocument(merged);
+   if(issues.length)throw new Error(issues[0]);
+   nameFollowsGraph=false;
+   applyingAiDocument=true;
+   try{editor.replaceDocument(merged,{currentGraphId:positioned.id});}
+   finally{applyingAiDocument=false;}
    page.document=clone(currentDocument());
    page.requirement=String(requestText||'').slice(0,2000);page.updatedAt=Date.now();
-   if(!page.name||/^绘图\s*\d+$/.test(page.name)||page.name==='我的图形')page.name=title;
    name.value=page.name;nameFollowsGraph=false;requirement=page.requirement;
-   persist();syncChrome();
+   persist();syncChrome();editor.fitView?.();
    return page.id;
   }
   async function sendAiMessage(value){
@@ -605,10 +614,6 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   // Older blank pages kept the generic graph title after receiving a page number.
   if(restoredGallery)for(const p of pages)if(/^绘图\s*\d+$/.test(p.name)&&p.document.graphs.length===1&&p.document.graphs[0].name==='我的图形')p.document.graphs[0].name=p.name;
-  // Older drawing documents could contain several subgraphs. Every graph
-  // becomes its own accessible page now that subgraph management is removed.
-  pages=pages.flatMap(p=>p.document.graphs.length===1?[p]:p.document.graphs.map((graph,index)=>({...p,id:index?id():p.id,
-   name:caption(graph.name||p.name+' '+(index+1)),document:{...clone(p.document),graphs:[clone(graph)]}})));
   if(!pages.length&&options.createBlankIfEmpty===true)newPage();
   else{mountPage();persist();}
   // Attach external chrome only after the editor mounted successfully, so a

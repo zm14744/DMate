@@ -347,7 +347,7 @@ const response = await fetch("/chat", {
 
 ## 画板接口
 
-画板对话使用 `POST /drawing/assist`，发送 `requirement`、`language`、同页 `history` 和 `current_document`。生图使用本地识别及数学构造器，无法确定结构时返回澄清。仅显式文字指导会调用文字服务。接口返回 `action`。`guidance` 和 `clarification` 返回文字 `answer`。`generate` 返回 `kind`、`title` 和通过校验的 `document`，可附带 `answer`。浏览器用本域 Graphviz 计算布局，再更新当前画板。
+画板对话使用 `POST /drawing/assist`，发送 `requirement`、`language`、同页 `history` 和 `current_document`。生图使用本地识别及数学构造器，无法确定结构时返回澄清。仅显式文字指导会调用文字服务。接口返回 `action`。`guidance` 和 `clarification` 返回文字 `answer`。`generate` 返回 `kind`、`title` 和通过校验的 `document`，可附带 `answer`。浏览器用本域 Graphviz 计算布局，将新图追加到当前画板的空余位置。每幅生成图的边名在图内唯一，包含原有生成元标注时以 `eN · 标注` 显示。已有图形和当前画板名称保留。
 
 `POST /drawing/generate` 是本地直接生图接口，接收同样的请求字段，成功时返回 `ok`、`kind`、`title` 和 `document`。不调用模型；无法确定结构时返回 HTTP 422 和 `drawing_request_needs_definition`。绘图要求最多 2,000 字符，请求体最多 450,000 字节，生成图最多 80 个顶点、240 条边。
 

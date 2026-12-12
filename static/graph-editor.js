@@ -566,12 +566,22 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                     },
                     disabled: () => saving || destroyed,
                     ensureGraph:()=>{if(!model.getDocument().graphs.length)currentGraph=model.addGraph();return currentGraph;},
+                    activateDrawingGraph: id => {
+                        currentGraph=id; selectedNodes.clear(); selectedEdge=null; selectedGraph=false;
+                        overlayState.start=null; closeFloatingPanels(); render();
+                    },
                     selectGraph:id=>{closeFloatingPanels();propertiesVisible=true;currentGraph=id;selectedNodes.clear();selectedEdge=null;selectedGraph=true;render();},
                     clearSelection:()=>{selectedNodes.clear();selectedEdge=null;selectedGraph=false;render();},
                     edgeSelected: () => selectedEdge,
                     nodeSelected: () => selectedNodes,
-                    selectEdge: id => { closeFloatingPanels();propertiesVisible=true;selectedGraph=false;selectedEdge = id; selectedNodes.clear(); render(); },
-                    selectNode: id => { closeFloatingPanels();propertiesVisible=true;selectedGraph=false;selectedNodes = new Set([id]); selectedEdge = null; render(); },
+                    selectEdge: (id, graphId) => {
+                        if (options.drawingOnly && graphId !== undefined) currentGraph=graphId;
+                        closeFloatingPanels();propertiesVisible=true;selectedGraph=false;selectedEdge=id;selectedNodes.clear();render();
+                    },
+                    selectNode: (id, graphId) => {
+                        if (options.drawingOnly && graphId !== undefined) currentGraph=graphId;
+                        closeFloatingPanels();propertiesVisible=true;selectedGraph=false;selectedNodes=new Set([id]);selectedEdge=null;render();
+                    },
                     changed: kind => {
                         if (kind === 'vertex') refreshCanvasVertex();
                         else if (kind === 'geometry') refreshDraftViews();
@@ -632,8 +642,13 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
             if (options.structureOnly && !graph) toolbar.append(button('添加图形结构', () => {
                 currentGraph = model.addGraph();
             }));
+            if (document.graphs.length && (!options.drawingOnly || document.graphs.length > 1)) {
+                toolbar.append(field('当前子图', select(Object.assign(document.graphs.map((row, index) => [row.id, row.name || '图 ' + (index + 1)]),{contentLabels:true}), currentGraph, '当前子图', value => {
+                    currentGraph=value; selectedNodes.clear(); selectedEdge=null; selectedGraph=false;
+                    overlayState.start=null; render();
+                })));
+            }
             if (document.graphs.length && !options.drawingOnly) {
-                toolbar.append(field('当前子图', select(Object.assign(document.graphs.map((row, index) => [row.id, row.name || '图 ' + (index + 1)]),{contentLabels:true}), currentGraph, '当前子图', value => { currentGraph = value; selectedNodes.clear(); selectedEdge = null; render(); })));
                 // Metadata only. This summary is never converted into guessed
                 // vertices, arrows, edge weights, or drawing paths.
                 if (graph) {
@@ -777,22 +792,39 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                 scroller.scrollLeft = left;
             }
         }
-        unsubscribe = model.subscribe(document => { refreshReview(document); options.onChange?.(document); });
+        unsubscribe = model.subscribe(document => {
+            if (options.drawingOnly && !document.graphs.some(graph => graph.id === currentGraph)) {
+                currentGraph=document.graphs[0]?.id;
+                selectedNodes.clear(); selectedEdge=null; selectedGraph=false; overlayState.start=null;
+                refreshDraftViews();
+            } else refreshReview(document);
+            options.onChange?.(document);
+        });
         render();
         return { getDocument: model.getDocument, getIsQuestion: () => isQuestion,
             validate: model.validate,
-            replaceDocument: value => {
+            replaceDocument: (value, {currentGraphId} = {}) => {
                 const normalized = importDocument(value);
                 const issues = validateDocument(normalized);
                 if (issues.length) throw new Error(issues[0]);
-                const result = model.replaceDocument(normalized);
-                currentGraph = result.graphs[0]?.id;
+                const selected = options.drawingOnly ? currentGraphId ?? currentGraph : undefined;
+                const nextGraphId = normalized.graphs.find(graph => graph.id === selected)?.id ?? normalized.graphs[0]?.id;
+                const refreshControls = options.drawingOnly &&
+                    (nextGraphId !== currentGraph || normalized.graphs.length !== model.getDocument().graphs.length);
+                currentGraph = nextGraphId;
                 selectedNodes.clear();
                 selectedEdge = null;
                 selectedGraph = false;
+                overlayState.start = null;
+                const result = model.replaceDocument(normalized);
                 closeFloatingPanels();
-                refreshDraftViews();
+                if (refreshControls) render();
+                else refreshDraftViews();
                 return result;
+            },
+            placeDrawingGraph: graph => {
+                if (!options.drawingOnly || !overlay) throw new Error(uiText('画板尚未准备好。','The drawing canvas is not ready.'));
+                return overlay.placeDrawingGraph(graph);
             },
             model, refresh: refreshDraftViews, getDrawingSvg: () => overlay?.getDrawingSvg?.() || null,
             fitView: () => overlay?.fitView?.(),

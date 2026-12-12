@@ -200,6 +200,21 @@ class DrawingConversationTests(unittest.TestCase):
                         self.assertTrue(graph["directed"] and graph["weighted"])
                         self.assertTrue(all(edge["weight"] > 0 for edge in graph["edges"]))
 
+    def test_generated_edge_names_are_unique_inside_each_graph(self):
+        for requirement in ("画 K5", "画一个循环群", "画 S3 的 Cayley 图"):
+            for conversational in (False, True):
+                with self.subTest(requirement=requirement, conversational=conversational):
+                    result = generate_diagram({"requirement": requirement}, conversational=conversational,
+                                              completion=self.unexpected)
+                    graph = result["document"]["graphs"][0]
+                    labels = [edge["edge_label"] for edge in graph["edges"]]
+                    self.assertTrue(all(labels))
+                    self.assertEqual(len(labels), len(set(labels)))
+                    self.assertEqual([label.split(" · ")[0] for label in labels],
+                                     [f"e{index}" for index in range(1, len(labels) + 1)])
+                    if graph["directed"]:
+                        self.assertTrue(all(" · " in label for label in labels))
+
     def test_capability_and_type_questions_need_no_model(self):
         for requirement in ("你能画图吗", "支持哪些类型的图？"):
             result = generate_diagram({"requirement": requirement}, conversational=True, completion=self.unexpected)

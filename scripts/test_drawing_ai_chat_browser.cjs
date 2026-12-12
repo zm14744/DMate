@@ -6,11 +6,14 @@ const baseURL = process.env.DMATE_TEST_BASE_URL || 'http://127.0.0.1:5000';
 const settle = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
-function graph(title, labels, pairs, directed = false) {
+function graph(title, labels, pairs, directed = false, annotation = '') {
   const vertices = labels.map((label, index) => ({ id: 'v' + index, label }));
   return { ok:true, action:'generate', kind:'graph', title, document:{ body_text:'', graphs:[{
     id:'G1', name:title, directed, weighted:false, vertices,
-    edges:pairs.map(([from,to], index)=>({id:'e'+index,from:'v'+from,to:'v'+to,direction:directed?'forward':'undirected'}))
+    edges:pairs.map(([from,to], index)=>({
+      id:'e'+index,from:'v'+from,to:'v'+to,direction:directed?'forward':'undirected',
+      edge_label:'e'+(index+1)+(annotation?' · '+annotation:'')
+    }))
   }] } };
 }
 
@@ -56,6 +59,122 @@ async function drawingState(page) {
   }));
 }
 
+function assertSamePage(state, original) {
+  assert.deepEqual(state.pages.map(item=>item.id),original.pages.map(item=>item.id));
+  assert.equal(state.name,original.name,'Generating a graph must preserve the visible page title');
+  assert.equal(state.pages[0].name,original.pages[0].name,'The saved page title must also stay unchanged');
+}
+
+async function assertVisibleSeparatedGraphs(page, document) {
+  await settle(page);
+  const visible=await page.locator('.dge-overlay [data-drawing-graph-id]').evaluateAll(graphs=>graphs.map(graph=>{
+    const shapes=Array.from(graph.querySelectorAll(
+      '.dge-overlay-dot,.dge-overlay-node text,.dge-overlay-stroke,.dge-overlay-label'
+    ));
+    const boxes=shapes.map(shape=>shape.getBBox());
+    return {
+      id:graph.dataset.drawingGraphId,
+      vertices:graph.querySelectorAll('.dge-overlay-node').length,
+      edges:graph.querySelectorAll('.dge-overlay-edge').length,
+      names:Array.from(graph.querySelectorAll('.dge-overlay-edge .dge-overlay-label'),label=>label.textContent),
+      left:Math.min(...boxes.map(box=>box.x)),
+      right:Math.max(...boxes.map(box=>box.x+box.width))
+    };
+  }));
+  assert.equal(visible.length,document.graphs.length,'All graphs are drawn on the active canvas');
+  const byId=new Map(visible.map(graph=>[graph.id,graph]));
+  let right=-Infinity;
+  for(const graph of document.graphs){
+    const actual=byId.get(graph.id);
+    assert.ok(actual,'Each saved graph must have a visible SVG group');
+    assert.equal(actual.vertices,graph.vertices.length);
+    assert.equal(actual.edges,graph.edges.length);
+    assert.ok(Number.isFinite(actual.left)&&Number.isFinite(actual.right));
+    assert.ok(actual.left>right,'Each appended graph, including its visible labels and routed edges, must sit beside the previous graphs');
+    right=actual.right;
+    const names=graph.edges.map(edge=>String(edge.edge_label??'').trim());
+    assert.ok(names.every(Boolean),'Generated edge names must be visible and nonempty');
+    assert.equal(new Set(names).size,names.length,'Edge names are unique within each graph');
+    assert.deepEqual([...actual.names].sort(),[...names].sort(),'The editor renders every generated edge name');
+  }
+}
+
+async function assertExportedCanvas(page, original) {
+  await page.evaluate(()=>{
+    const exporter=window.DMateDrawingExport;
+    const documentForImage=exporter.documentForImage, save=exporter.save;
+    const capture={};
+    window.__drawingExport=capture;
+    exporter.documentForImage=(model,svg)=>{
+      capture.document=documentForImage(model,svg);
+      capture.svg={
+        nodes:svg.querySelectorAll('.dge-overlay-node').length,
+        edges:svg.querySelectorAll('.dge-overlay-edge').length,
+        viewBox:svg.getAttribute('viewBox').trim().split(/\s+/).map(Number),
+        sourceWidth:Number(svg.getAttribute('data-source-width')),
+        sourceHeight:Number(svg.getAttribute('data-source-height'))
+      };
+      return capture.document;
+    };
+    // Keep real SVG construction, document normalization and PNG rasterization.
+    // Inspect the resulting Blob before handing it to a platform save dialog.
+    exporter.save=async (blob,name)=>{
+      try{
+        const bitmap=await createImageBitmap(blob);
+        const canvas=document.createElement('canvas');
+        canvas.width=bitmap.width;
+        canvas.height=bitmap.height;
+        const context=canvas.getContext('2d');
+        context.drawImage(bitmap,0,0);
+        const verticesOnPng=capture.document.graphs.map(graph=>graph.vertices.map(vertex=>{
+          const x=Math.round(vertex.x*(canvas.width-1)),y=Math.round(vertex.y*(canvas.height-1));
+          const pixels=context.getImageData(x-2,y-2,5,5).data;
+          for(let i=0;i<pixels.length;i+=4){
+            if(pixels[i+3]>240&&pixels[i]<180&&pixels[i+1]<180&&pixels[i+2]<180)return true;
+          }
+          return false;
+        }));
+        bitmap.close();
+        capture.png={name,type:blob.type,size:blob.size,width:canvas.width,height:canvas.height,verticesOnPng};
+        return {filename:exporter.pngFilename(name)};
+      }catch(error){
+        capture.error=error.message;
+        throw error;
+      }finally{
+        exporter.documentForImage=documentForImage;
+        exporter.save=save;
+      }
+    };
+  });
+  await page.locator('[data-drawing-export]').click();
+  await page.waitForFunction(()=>window.__drawingExport?.png||window.__drawingExport?.error);
+  const {svg,document,png,error}=await page.evaluate(()=>window.__drawingExport);
+  assert.equal(error,undefined);
+  assert.equal(png.name,original.name,'The image uses the existing page title');
+  assert.equal(png.type,'image/png');
+  assert.ok(png.size>0&&png.width>0&&png.height>0,'The real exporter returns a decodable image');
+  const graphIds=original.document.graphs.map(graph=>graph.id);
+  assert.deepEqual(document.graphs.map(graph=>graph.id),graphIds,'Image metadata includes all appended graphs');
+  assert.equal(svg.nodes,original.document.graphs.reduce((sum,graph)=>sum+graph.vertices.length,0));
+  assert.equal(svg.edges,original.document.graphs.reduce((sum,graph)=>sum+graph.edges.length,0));
+  const [left,top,width,height]=svg.viewBox;
+  assert.ok(svg.sourceWidth>0&&svg.sourceHeight>0&&width>0&&height>0);
+  for(const [index,graph] of original.document.graphs.entries()){
+    const exported=document.graphs[index];
+    assert.deepEqual(exported.vertices.map(vertex=>[vertex.id,vertex.label]),
+      graph.vertices.map(vertex=>[vertex.id,vertex.label]));
+    const edges=edges=>edges.map(edge=>[edge.id,edge.from,edge.to,edge.direction,edge.edge_label]);
+    assert.deepEqual(edges(exported.edges),edges(graph.edges),'Export metadata retains topology and edge names');
+    for(const [vertexIndex,vertex] of graph.vertices.entries()){
+      const exportedVertex=exported.vertices[vertexIndex];
+      assert.ok(Math.abs(exportedVertex.x-(vertex.x*svg.sourceWidth-left)/width)<1e-8);
+      assert.ok(Math.abs(exportedVertex.y-(vertex.y*svg.sourceHeight-top)/height)<1e-8);
+      assert.equal(png.verticesOnPng[index][vertexIndex],true,'Every normalized vertex lands on actual drawing ink');
+    }
+  }
+  assert.deepEqual((await drawingState(page)).document,original.document,'Export does not change the canvas');
+}
+
 async function send(page, text) {
   const input = page.locator('.ddw-ai-input');
   await input.fill(text);
@@ -86,7 +205,7 @@ async function run(width) {
     await openDrawing(page);
     const initial=await drawingState(page);
     assert.equal(initial.pages.length,1);
-    const pageId=initial.pages[0].id;
+    assert.equal(initial.document.graphs[0].vertices.length,0,'The first request starts on a blank page');
     const entry=page.locator('[data-drawing-ai-assistant]');
     assert.equal(await entry.count(),1);
     await entry.click();
@@ -97,7 +216,7 @@ async function run(width) {
 
     const example='随机画一个群';
     const exampleAnswer='这次随机选了「循环群 Z₃ 的 Cayley 图」。';
-    assist.enqueue({...graph('循环群 Z₃ 的 Cayley 图',['0','1','2'],[[0,1],[1,2],[2,0]],true),
+    assist.enqueue({...graph('循环群 Z₃ 的 Cayley 图',['0','1','2'],[[0,1],[1,2],[2,0]],true,'+1'),
       kind:'cyclic_cayley',answer:exampleAnswer});
     await page.evaluate(()=>{window.__drawingCanvasBefore=document.querySelector('.dge-overlay-viewport');});
     await send(page,example);
@@ -105,10 +224,11 @@ async function run(width) {
     assert.deepEqual(assist.requests[0].current_document,initial.document);
     assert.deepEqual(assist.requests[0].history,[]);
     const generated=await drawingState(page);
-    assert.equal(generated.pages.length,1);
-    assert.equal(generated.pages[0].id,pageId);
-    assert.equal(generated.document.graphs[0].id,initial.document.graphs[0].id);
+    assertSamePage(generated,initial);
+    assert.equal(generated.document.graphs.length,1,'Use the initially blank canvas without adding an empty graph');
     assert.equal(generated.document.graphs[0].vertices.length,3);
+    assert.ok(generated.document.graphs[0].edges.every(edge=>edge.edge_label.endsWith(' · +1')),
+      'The unique edge names must retain the original Cayley generator');
     assert.equal(await page.evaluate(()=>window.__drawingCanvasBefore===document.querySelector('.dge-overlay-viewport')),true);
 
     const unclear='画一张课本里的蓝星关系图';
@@ -130,7 +250,14 @@ async function run(width) {
       {role:'user',content:unclear},{role:'assistant',content:clarify}
     ]);
     const afterDefinition=await drawingState(page);
-    assert.equal(afterDefinition.document.graphs[0].edges.length,2);
+    assertSamePage(afterDefinition,initial);
+    assert.equal(afterDefinition.document.graphs.length,2);
+    assert.deepEqual(afterDefinition.document.graphs[0],generated.document.graphs[0],
+      'Appending the Hasse diagram must preserve the entire Cayley graph');
+    assert.equal(afterDefinition.document.graphs[1].edges.length,2);
+    assert.equal(afterDefinition.document.graphs[0].edges[0].edge_label.split(' · ')[0],
+      afterDefinition.document.graphs[1].edges[0].edge_label,
+      'Independent graphs may use the same edge name');
 
     const explanation='别帮我画，只告诉我怎么画';
     const answer='先确定顶点，再按照定义连接。';
@@ -139,15 +266,45 @@ async function run(width) {
     await lastAnswer(page,answer);
     assert.deepEqual((await drawingState(page)).document,afterDefinition.document,'Guidance is read only');
 
+    const triangle='再画一个完全图 K3';
+    const triangleAnswer='已在当前画板添加 K3。';
+    assist.enqueue({...graph('K3',['A','B','C'],[[0,1],[1,2],[2,0]]),answer:triangleAnswer});
+    await send(page,triangle);
+    await lastAnswer(page,triangleAnswer);
+    assert.deepEqual(assist.requests[4].current_document,afterDefinition.document,
+      'A later request receives all existing graphs and their positions');
+    const appended=await drawingState(page);
+    assertSamePage(appended,initial);
+    assert.equal(appended.document.graphs.length,3);
+    assert.deepEqual(appended.document.graphs.slice(0,2),afterDefinition.document.graphs,
+      'Appending again must preserve original labels, geometry and topology');
+
     await dialog.getByRole('button',{name:'关闭',exact:true}).click();
     await dialog.waitFor({state:'hidden'});
+    await assertVisibleSeparatedGraphs(page,appended.document);
+    await page.locator('[data-editor-undo]').click();
+    const undone=await drawingState(page);
+    assertSamePage(undone,initial);
+    assert.deepEqual(undone.document,afterDefinition.document,'One undo removes only the most recent graph');
+    await page.locator('[data-editor-redo]').click();
+    assert.deepEqual((await drawingState(page)).document,appended.document,
+      'Redo restores the graph with the same names and placement');
+
+    await page.locator('#graphEditorClose').click();
+    await page.locator('#graphEditorDialog').waitFor({state:'hidden'});
+    await openDrawing(page);
+    const reopened=await drawingState(page);
+    assertSamePage(reopened,initial);
+    assert.deepEqual(reopened.document,appended.document,'Reopening must retain all graphs on this page');
+    await assertVisibleSeparatedGraphs(page,reopened.document);
+    await assertExportedCanvas(page,reopened);
     await entry.click();
-    await lastAnswer(page,answer);
-    assert.equal(await page.locator('.ddw-ai-transcript > .msg.ai').count(),4,'The same canvas retains its transcript');
-    assert.equal(assist.requests.length,4);
+    await lastAnswer(page,triangleAnswer);
+    assert.equal(await page.locator('.ddw-ai-transcript > .msg.ai').count(),5,'The same canvas retains its transcript');
+    assert.equal(assist.requests.length,5);
     assert.deepEqual(assist.unexpected,[]);
     assert.deepEqual(errors,[],'No browser runtime errors');
-    console.log('PASS drawing assistant at width '+width+': example, clarification, read-only guidance, and current canvas context');
+    console.log('PASS drawing assistant at width '+width+': appended graphs, separate bounds, undo, persistence, and read-only guidance');
   } catch(error) {
     console.error('Drawing state at failure:',JSON.stringify(await drawingState(page).catch(()=>null)));
     throw error;

@@ -280,9 +280,12 @@ function mount(host,o){
   }
   return out;
  };
- const pos=(v,i,g)=>{
-  if(active?.kind==='edge' && [active.from,active.to].includes(v.id)&&finite(v.x)&&finite(v.y))return [v.x+active.end[0]-active.start[0],v.y+active.end[1]-active.start[1]];
-  if(ghost?.vertex===v.id)return ghost.pos;
+ const drawingGraphs=()=>o.model.getDocument().graphs;
+ const graphById=id=>drawingGraphs().find(graph=>graph.id===id);
+ const pos=(v,i,g,interactive=true)=>{
+  if(interactive&&active?.kind==='edge'&&(!o.drawingOnly||active.drawingGraphId===g.id)
+      &&[active.from,active.to].includes(v.id)&&finite(v.x)&&finite(v.y))return [v.x+active.end[0]-active.start[0],v.y+active.end[1]-active.start[1]];
+  if(interactive&&ghost?.vertex===v.id&&(!o.drawingOnly||ghost.drawingGraphId===g.id))return ghost.pos;
   if(finite(v.x)&&finite(v.y))return [v.x,v.y];
   const b=g.bbox?.length===4?g.bbox:[0,0,1,1],a=i*Math.PI*2/Math.max(1,g.vertices.length)-Math.PI/2;
   return [clamp((b[0]+b[2])/2+(b[2]-b[0])*.34*Math.cos(a)),clamp((b[1]+b[3])/2+(b[3]-b[1])*.34*Math.sin(a))];
@@ -395,25 +398,17 @@ function mount(host,o){
   regionMode.hidden=Boolean(o.scanOnly&&!['bounds','graph_poly','text_rect','text_poly'].includes(s.mode));
   for(const b of bar.querySelectorAll('[data-overlay-tool]')){const key=b.dataset.overlayTool,active=Boolean(key===s.mode||o.scanOnly&&(key==='bounds'&&s.mode==='graph_poly'||key==='text_rect'&&s.mode==='text_poly'));b.classList.toggle('is-active',active);if(['select','pan','vertex','edge','bounds','text_rect'].includes(key))b.setAttribute('aria-pressed',String(active));}
   if(!scroll.clientWidth)return;
-  const g=o.textOnly||o.scanOnly?{id:o.graph?.()?.id,vertices:[],edges:[]}:o.graph()||{vertices:[],edges:[]};
-  if(g)for(const v of g.vertices)if(finite(v.x)&&finite(v.y))expandWorld(v.x,v.y);
-  if(o.drawingOnly)for(const edge of g.edges)if(edge.from===edge.to&&Array.isArray(edge.path))
-   for(const point of edge.path)if(Array.isArray(point)&&point.length===2&&point.every(finite))expandWorld(point[0],point[1]);
-  svg.replaceChildren();paintedEdges.clear();if(!g||!s.visible)return;
-  // The mathematical path is in original-image coordinates. Input targets
-  // and labels instead use a constant on-screen size, including at 400% zoom.
-  const radius=Math.max(5,Math.min(w,h)*.008);
-  const scale=Math.max(.0001,svg.getBoundingClientRect().width/((world.right-world.left)*w));
+  const activeGraph=o.graph?.();
+  const graphs=o.textOnly||o.scanOnly?[]:o.drawingOnly?drawingGraphs().filter(graph=>graph.vertices.length):activeGraph?[activeGraph]:[];
+  for(const graph of graphs){
+   for(const v of graph.vertices)if(finite(v.x)&&finite(v.y)&&(v.x<world.left||v.x>world.right||v.y<world.top||v.y>world.bottom))expandWorld(v.x,v.y);
+   if(o.drawingOnly)for(const edge of graph.edges)if(Array.isArray(edge.path))
+    for(const [x,y] of edge.path)if(finite(x)&&finite(y)&&(x<world.left||x>world.right||y<world.top||y>world.bottom))expandWorld(x,y);
+  }
+  svg.replaceChildren();paintedEdges.clear();if(!s.visible)return;
+  const scale=renderScale(),labelSize=labelFontSize(scale);
   if(active&&['resize','move-region'].includes(active.kind))active.labelScale=scale;
-  const browser = d.defaultView;
-  const touch=Boolean(browser?.navigator?.maxTouchPoints
-      || browser?.matchMedia?.('(pointer: coarse)')?.matches);
-  const endpointTarget=touch?32:28;
-  const hitRadius=s.mode==='edge'?endpointTarget/scale:Math.max(radius*2.6,(touch?22:12)/scale);
-  const dotRadius=Math.max(1.5,4.5/scale);
-  const handleRadius=Math.max(radius*1.1,(touch?15:8)/scale);
-  const labelSize=Math.max(3,Math.min(80,13/scale));
-  const labelOffset=Math.max(radius*1.25,11/scale);
+  const touch=usesTouch();
   const defs=E(d,'defs');
   for(const [name,fill,stroke] of [['dark','#111827','#ffffff'],['light','#ffffff','#111827']]){
    const mark=E(d,'marker',{id:o.instance+'-arrow-'+name,viewBox:'0 0 10 10',
@@ -422,7 +417,6 @@ function mount(host,o){
       'stroke-linejoin':'round'}));defs.append(mark);
   }
   svg.append(defs);
-  const coords=new Map(g.vertices.map((v,i)=>[v.id,pos(v,i,g)]));
   const frame=(points,css,id,isText,current,irregular)=>{
     const preview=['resize','move-region'].includes(active?.kind)&&active.id===id&&active.isText===isText?regionPreviewPoints(active):points;
     const shape=E(d,'polygon',{points:preview.map(p=>px(p).join(',')).join(' '),class:css+' dge-frame-hit'+(current?' is-current':''),'vector-effect':'non-scaling-stroke'});
@@ -438,7 +432,7 @@ function mount(host,o){
   };
   for(const region of o.textOnly||o.drawingOnly?[]:o.model.getDocument().graphs){
     const points=graphPoints(region);if(!points)continue;
-    const preview=frame(points,region.region_polygon?.length>=3?'dge-overlay-polygon':'dge-overlay-bbox',region.id,false,region.id===g.id,region.region_polygon?.length>=3);
+    const preview=frame(points,region.region_polygon?.length>=3?'dge-overlay-polygon':'dge-overlay-bbox',region.id,false,region.id===activeGraph?.id,region.region_polygon?.length>=3);
     if(o.scanOnly){const b=boxOf(preview),label=E(d,'text',{x:b[0]*w+6/scale,y:b[1]*h+17/scale,class:'dge-text-frame-number dge-graph-frame-number','data-frame-label-id':region.id});
       label.dataset.frameLabelKind='graph';label.textContent=uiText('图形 '+String(region.id).replace(/^g/,''),'Graph '+String(region.id).replace(/^g/,''));label.style.fontSize=labelSize+'px';label.style.strokeWidth=4/scale+'px';svg.append(label);}
   }
@@ -447,16 +441,51 @@ function mount(host,o){
     const b=boxOf(points),label=E(d,'text',{x:b[0]*w+6/scale,y:b[1]*h+17/scale,class:'dge-text-frame-number'});
     label.dataset.frameLabelId=String(region.id);label.dataset.frameLabelKind='text';label.textContent=String(region.id);label.style.fontSize=labelSize+'px';label.style.strokeWidth=4/scale+'px';svg.append(label);
   }
+  for(const graph of graphs){
+   const target=o.drawingOnly?E(d,'g',{'data-drawing-graph-id':graph.id}):svg;
+   if(target!==svg)svg.append(target);
+   paintGraph(graph,target,scale,graph.id===activeGraph?.id);
+  }
+  if(o.drawingOnly&&graphs.length){
+   const bounds=drawingBounds();
+   if(bounds&&(bounds.x/w<world.left||bounds.y/h<world.top))expandWorld(bounds.x/w,bounds.y/h);
+   if(bounds&&((bounds.x+bounds.width)/w>world.right||(bounds.y+bounds.height)/h>world.bottom))
+    expandWorld((bounds.x+bounds.width)/w,(bounds.y+bounds.height)/h);
+  }
+  if(active?.kind==='freehand')svg.append(E(d,'polyline',{
+    points:active.points.map(p=>px(p).join(',')).join(' '),class:'dge-freehand-draft','vector-effect':'non-scaling-stroke'}));
+  if(active?.kind==='bounds'||active?.kind==='text_bounds'){
+    const a=active.start,b=active.end;
+    svg.append(E(d,'rect',{x:Math.min(a[0],b[0])*w,y:Math.min(a[1],b[1])*h,
+      width:Math.abs(a[0]-b[0])*w,height:Math.abs(a[1]-b[1])*h,
+      class:active.kind==='text_bounds'?'dge-overlay-text-region':'dge-overlay-selection'}));
+  }
+ }
+ const renderScale=()=>Math.max(.0001,svg.getBoundingClientRect().width/((world.right-world.left)*w));
+ const labelFontSize=scale=>Math.max(3,Math.min(80,13/scale));
+ const usesTouch=()=>Boolean(d.defaultView?.navigator?.maxTouchPoints||d.defaultView?.matchMedia?.('(pointer: coarse)')?.matches);
+ function paintGraph(g,target,scale,isSelectedGraph,interactive=true){
+  const radius=Math.max(5,Math.min(w,h)*.008);
+  const touch=usesTouch(),endpointTarget=touch?32:28;
+  const hitRadius=s.mode==='edge'?endpointTarget/scale:Math.max(radius*2.6,(touch?22:12)/scale);
+  const dotRadius=Math.max(1.5,4.5/scale);
+  const handleRadius=Math.max(radius*1.1,(touch?15:8)/scale);
+  const labelSize=labelFontSize(scale),labelOffset=Math.max(radius*1.25,11/scale);
+  const drag=interactive&&(!o.drawingOnly||active?.drawingGraphId===g.id)?active:null;
+  const preview=interactive&&(!o.drawingOnly||ghost?.drawingGraphId===g.id)?ghost:null;
+  const coords=new Map(g.vertices.map((v,i)=>[v.id,pos(v,i,g,interactive)]));
+  const edgePaths=new Map();
+  if(interactive)paintedEdges.set(g.id,edgePaths);
   const editHandles=[];
   const pairs=new Map();for(const e of g.edges){const key=[e.from,e.to].sort().join('/');if(!pairs.has(key))pairs.set(key,[]);pairs.get(key).push(e);}
   for(const edges of pairs.values())for(const [i,e] of edges.entries()){
    if(!coords.has(e.from)||!coords.has(e.to))continue;
    const a=px(coords.get(e.from)),b=px(coords.get(e.to)),pts=Array.isArray(e.path)&&e.path.length>=2&&e.path.every(p=>Array.isArray(p)&&p.length===2&&p.every(finite))?e.path:null;
    let line,center,drawPoints,curvePath=null;
-   if(e.from===e.to&&(!pts||pts.length===3||ghost?.edge===e.id)){
+   if(e.from===e.to&&(!pts||pts.length===3||preview?.edge===e.id)){
     const vertex=g.vertices.find(v=>v.id===e.from),shift=vertex&&finite(vertex.x)&&finite(vertex.y)?[a[0]-vertex.x*w,a[1]-vertex.y*h]:[0,0];
     const length=Math.max(radius*7.5,44/scale)+i*Math.max(radius*3,18/scale);
-    center=ghost?.edge===e.id?px(ghost.pos):pts?
+    center=preview?.edge===e.id?px(preview.pos):pts?
       [pts[1][0]*w+shift[0],pts[1][1]*h+shift[1]]:[a[0],a[1]-length];
     let dx=center[0]-a[0],dy=center[1]-a[1],distance=Math.hypot(dx,dy);
     if(distance<8/scale){dx=0;dy=-8/scale;distance=-dy;center=[a[0],a[1]+dy];}
@@ -467,12 +496,12 @@ function mount(host,o){
     const p0=point(attach,attach),p1=point(pull,width),p2=point(pull,-width),p3=point(attach,-attach);
     drawPoints=cubicPoints(p0,p1,p2,p3,48);
     curvePath='M '+p0.join(' ')+' C '+p1.join(' ')+' '+p2.join(' ')+' '+p3.join(' ');
-   }else if(ghost?.edge===e.id){
-    center=px(ghost.pos);drawPoints=[a,center,b];curvePath=smoothPath(drawPoints);
+   }else if(preview?.edge===e.id){
+    center=px(preview.pos);drawPoints=[a,center,b];curvePath=smoothPath(drawPoints);
    }else if(pts){
     const vertex=e.from===e.to?g.vertices.find(v=>v.id===e.from):null;
     const shift=vertex&&finite(vertex.x)&&finite(vertex.y)?[a[0]/w-vertex.x,a[1]/h-vertex.y]:
-      active?.kind==='edge'&&active.id===e.id?[active.end[0]-active.start[0],active.end[1]-active.start[1]]:[0,0];
+      drag?.kind==='edge'&&drag.id===e.id?[drag.end[0]-drag.start[0],drag.end[1]-drag.start[1]]:[0,0];
     drawPoints=pts.map(p=>px([p[0]+shift[0],p[1]+shift[1]]));drawPoints[0]=a;drawPoints[drawPoints.length-1]=b;
     center=e.from===e.to?drawPoints.reduce((best,p)=>Math.hypot(p[0]-a[0],p[1]-a[1])>Math.hypot(best[0]-a[0],best[1]-a[1])?p:best,drawPoints[0]):drawPoints[Math.floor(drawPoints.length/2)];
      curvePath=smoothPath(drawPoints);
@@ -486,8 +515,8 @@ function mount(host,o){
     curvePath=Math.abs(k)<1e-9?'M '+a.join(' ')+' L '+b.join(' '):'M '+a.join(' ')+' Q '+c.join(' ')+' '+b.join(' ');
    }
    line=curvePath||pointsPath(drawPoints);
-   paintedEdges.set(e.id,drawPoints.map(point=>[point[0]/w,point[1]/h]));
-   const chosen=o.edgeSelected?.()===e.id,
+   edgePaths.set(e.id,drawPoints.map(point=>[point[0]/w,point[1]/h]));
+   const chosen=isSelectedGraph&&o.edgeSelected?.()===e.id,
          group=E(d,'g',{'data-edge-id':e.id,class:'dge-overlay-edge'+(chosen?' is-selected':'')+(e.direction==='unknown'?' is-uncertain':'')});
    const hit=E(d,'path',{d:line,class:'dge-overlay-hit'});
    hit.style.strokeWidth=(touch?44:18)/scale+'px';group.append(hit);
@@ -531,54 +560,46 @@ function mount(host,o){
      t.style.fill=labelInk;t.style.stroke=oppositeInk(labelInk);t.style.strokeWidth=(4/scale)+'px';
      group.append(t);
    }
-   if(chosen&&s.mode==='select'){const handle=E(d,'circle',{cx:center[0],cy:center[1],r:handleRadius,class:'dge-overlay-handle','data-handle-id':e.id});handle.style.fill='transparent';editHandles.push(handle);}svg.append(group);
+   if(chosen&&s.mode==='select'){const handle=E(d,'circle',{cx:center[0],cy:center[1],r:handleRadius,class:'dge-overlay-handle','data-handle-id':e.id});handle.style.fill='transparent';editHandles.push(handle);}target.append(group);
   }
   for(const [i,v] of g.vertices.entries()){
    const p=px(coords.get(v.id)),normalized=[p[0]/w,p[1]/h],ink=inkAt(normalized),
          haloInk=oppositeInk(ink),
-         gNode=E(d,'g',{'data-vertex-id':v.id,class:'dge-overlay-node'+(!finite(v.x)||!finite(v.y)?' is-estimated':'')+(o.nodeSelected?.().has(v.id)?' is-selected':'')});
-   if(s.mode==='edge'){
+         gNode=E(d,'g',{'data-vertex-id':v.id,class:'dge-overlay-node'+(!finite(v.x)||!finite(v.y)?' is-estimated':'')+(isSelectedGraph&&o.nodeSelected?.().has(v.id)?' is-selected':'')});
+   if(interactive&&isSelectedGraph&&s.mode==='edge'){
     const pending=s.start===v.id,ring=E(d,'circle',{cx:p[0],cy:p[1],r:endpointTarget/scale,
       class:'dge-overlay-endpoint-target'+(pending?' is-pending':''),'data-endpoint-id':v.id});
     ring.style.fill=pending?'rgba(59,130,246,.14)':'rgba(59,130,246,.04)';
     ring.style.stroke='var(--accent,#2563eb)';ring.style.strokeWidth=(pending?2.5:1.5)/scale+'px';
-    ring.style.pointerEvents='none';svg.append(ring);
+    ring.style.pointerEvents='none';target.append(ring);
    }
    gNode.append(E(d,'circle',{cx:p[0],cy:p[1],r:hitRadius,class:'dge-overlay-node-hit'}));
    const halo=E(d,'circle',{cx:p[0],cy:p[1],r:dotRadius+2/scale,class:'dge-overlay-dot-halo'});
    halo.style.fill='none';halo.style.stroke=o.drawingOnly?'none':haloInk;halo.style.strokeWidth=(3/scale)+'px';gNode.append(halo);
    const dot=E(d,'circle',{cx:p[0],cy:p[1],r:dotRadius,class:'dge-overlay-dot'});
    dot.dataset.ink=ink;dot.style.fill=ink;dot.style.stroke=o.drawingOnly?'none':haloInk;
-   dot.style.strokeWidth=(o.nodeSelected?.().has(v.id)?3:2)/scale+'px';gNode.append(dot);
+   dot.style.strokeWidth=(isSelectedGraph&&o.nodeSelected?.().has(v.id)?3:2)/scale+'px';gNode.append(dot);
    const t=E(d,'text',{x:p[0]+labelOffset,y:p[1]-labelOffset,class:'dge-overlay-label'});
    t.setAttribute('data-i18n-content','');t.textContent=v.label||v.display_label||'未命名'+(i+1);t.style.fontSize=labelSize+'px';
    t.style.fill=ink;t.style.stroke=haloInk;t.style.strokeWidth=(4/scale)+'px';
-   gNode.append(t);svg.append(gNode);
+   gNode.append(t);target.append(gNode);
   }
   // Selected geometry controls must remain reachable even when a small loop
   // apex is close to its vertex's larger, invisible input target.
-  svg.append(...editHandles);
-  if(s.mode!=='edge'&&s.start&&coords.has(s.start)){const p=px(coords.get(s.start));svg.append(E(d,'circle',{cx:p[0],cy:p[1],r:radius*1.8,class:'dge-overlay-pending'}));}
-  if(active?.kind==='freehand')svg.append(E(d,'polyline',{
-    points:active.points.map(p=>px(p).join(',')).join(' '),class:'dge-freehand-draft','vector-effect':'non-scaling-stroke'}));
-  if(active?.kind==='bounds'||active?.kind==='text_bounds'){
-    const a=active.start,b=active.end;
-    svg.append(E(d,'rect',{x:Math.min(a[0],b[0])*w,y:Math.min(a[1],b[1])*h,
-      width:Math.abs(a[0]-b[0])*w,height:Math.abs(a[1]-b[1])*h,
-      class:active.kind==='text_bounds'?'dge-overlay-text-region':'dge-overlay-selection'}));
-  }
+  target.append(...editHandles);
+  if(interactive&&isSelectedGraph&&s.mode!=='edge'&&s.start&&coords.has(s.start)){const p=px(coords.get(s.start));target.append(E(d,'circle',{cx:p[0],cy:p[1],r:radius*1.8,class:'dge-overlay-pending'}));}
  }
- function drawingBounds(){
+ function drawingBounds(layer=svg,measureHidden=false){
   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
   const include=(x,y,pad=0)=>{left=Math.min(left,x-pad);top=Math.min(top,y-pad);right=Math.max(right,x+pad);bottom=Math.max(bottom,y+pad);};
   // Opening dialogs hide their whole subtree while the decoded drawing is
   // fitted. Visibility does not affect SVG geometry; measure that drawing
   // before revealing it, while still excluding individually hidden shapes.
-  const hiddenDrawing=d.defaultView.getComputedStyle(svg).visibility==='hidden';
+  const hiddenDrawing=measureHidden||d.defaultView.getComputedStyle(svg).visibility==='hidden';
   // Invisible hit targets and editing controls are deliberately excluded.
   // SVG getBBox already measures the true extrema of curves and text, but
   // Chromium does not include strokes or marker heads in those bounds.
-  for(const shape of svg.querySelectorAll('.dge-overlay-stroke,.dge-overlay-dot,.dge-overlay-label')){
+  for(const shape of layer.querySelectorAll('.dge-overlay-stroke,.dge-overlay-contrast-halo,.dge-overlay-dot,.dge-overlay-dot-halo,.dge-overlay-label')){
    const style=d.defaultView.getComputedStyle(shape);
    if(style.display==='none'||style.visibility==='hidden'&&!hiddenDrawing||Number(style.opacity)===0)continue;
    const box=shape.getBBox(),stroke=style.stroke==='none'?0:parseFloat(style.strokeWidth)||0;
@@ -591,6 +612,29 @@ function mount(host,o){
    }
   }
   return [left,top,right,bottom].every(finite)?{x:left,y:top,width:right-left,height:bottom-top}:null;
+ }
+ function placeDrawingGraph(graph){
+  const existing=drawingGraphs().filter(row=>row.vertices.length);
+  if(!existing.length)return graph;
+  const scale=Math.min(scroll.clientWidth||320,320)*MIN_ZOOM/100/w;
+  const scratch=E(d,'g',{visibility:'hidden','pointer-events':'none','aria-hidden':'true'});
+  svg.append(scratch);
+  const measure=graphs=>{
+   scratch.replaceChildren();
+   for(const row of graphs)paintGraph(row,scratch,scale,true,false);
+   return drawingBounds(scratch,true);
+  };
+  try{
+   const previous=measure(existing),incoming=measure([graph]);
+   if(!previous||!incoming)throw new Error(uiText('无法测量画板图形，请重新打开后重试。','The drawings could not be measured. Reopen the canvas and try again.'));
+   const dx=(previous.x+previous.width-incoming.x+24/scale)/w;
+   const dy=(previous.y+previous.height/2-incoming.y-incoming.height/2)/h;
+   return {...graph,vertices:graph.vertices.map((vertex,index)=>{
+    const [x,y]=pos(vertex,index,graph,false);
+    return {...vertex,x:x+dx,y:y+dy};
+   }),edges:graph.edges.map(edge=>Array.isArray(edge.path)?
+    {...edge,path:edge.path.map(([x,y])=>[x+dx,y+dy])}:edge)};
+  }finally{scratch.remove();}
  }
  function centerDrawing(bounds){
   const cx=bounds.x+bounds.width/2,cy=bounds.y+bounds.height/2;
@@ -607,7 +651,7 @@ function mount(host,o){
   }
  }
  function fitGraph(){
-  if(!o.graph?.()?.vertices.length)return false;
+  if(!drawingGraphs().some(graph=>graph.vertices.length))return false;
   autoFitted=true;
   // A fixed starting zoom makes repeated fits independent of the previous
   // camera. Labels, dots and default loops have screen-sized components, so
@@ -637,12 +681,14 @@ function mount(host,o){
   if(pointers.size===2){e.preventDefault();svg.setPointerCapture?.(e.pointerId);cancelResizePreview();const a=[...pointers.values()];base={distance:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]),zoom:s.zoom};active=null;ghost=null;draw();return;}if(pointers.size>2)return;
   let node=e.target.closest('[data-vertex-id]')?.dataset.vertexId;
   let edge=e.target.closest('[data-edge-id]')?.dataset.edgeId;
-  const handle=e.target.closest('[data-handle-id]')?.dataset.handleId,p=mouse(e),g=o.graph();
+  const handle=e.target.closest('[data-handle-id]')?.dataset.handleId,p=mouse(e),current=o.graph();
+  const drawingGraphId=o.drawingOnly?e.target.closest('[data-drawing-graph-id]')?.dataset.drawingGraphId:null;
+  const g=(drawingGraphId?graphById(drawingGraphId):null)||current;
   if(s.mode==='select'&&edge&&!node&&!handle){
    // Wide touch strokes can overlap, especially for nested self-loops. Pick
    // the nearest painted centreline instead of the last SVG hit in DOM order.
    const at=screenPoint(p);let closest=null;
-   for(const [id,points]of paintedEdges)for(let i=1;i<points.length;i++){
+   for(const [id,points]of paintedEdges.get(g?.id)||[])for(let i=1;i<points.length;i++){
     const a=screenPoint(points[i-1]),b=screenPoint(points[i]),dx=b[0]-a[0],dy=b[1]-a[1],length=dx*dx+dy*dy,
       t=length?Math.max(0,Math.min(1,((at[0]-a[0])*dx+(at[1]-a[1])*dy)/length)):0,
       gap=Math.hypot(at[0]-a[0]-t*dx,at[1]-a[1]-t*dy);
@@ -711,14 +757,23 @@ function mount(host,o){
     active={kind:'freehand',pointer:e.pointerId,start:p,end:p,points:[regionPoint(p)],graphId,textId};
     e.preventDefault();svg.setPointerCapture?.(e.pointerId);draw();return;
   }
-  if(s.mode==='vertex'&&g&&!node){e.preventDefault();change(()=>o.model.addVertex(g.id,'',...p),'vertex');return;}
-  if(s.mode==='edge'&&g&&node){if(!s.start){s.start=node;draw();}else{const from=s.start;s.start=null;change(()=>o.model.addEdge(g.id,{from,to:node,direction:g.directed===true?'forward':'undirected'}));}return;}
+  if(s.mode==='vertex'&&g&&!node){
+   e.preventDefault();
+   if(o.drawingOnly&&g.id!==current?.id)o.activateDrawingGraph?.(g.id);
+   change(()=>o.model.addVertex(g.id,'',...p),'vertex');return;
+  }
+  if(s.mode==='edge'&&g&&node){
+   if(o.drawingOnly&&g.id!==current?.id){s.start=null;o.activateDrawingGraph?.(g.id);}
+   if(!s.start){s.start=node;draw();}
+   else{const from=s.start;s.start=null;change(()=>o.model.addEdge(g.id,{from,to:node,direction:g.directed===true?'forward':'undirected'}));}
+   return;
+  }
   if(s.mode==='text_rect')active={kind:'text_bounds',pointer:e.pointerId,start:p,end:p,textId};
   else if(s.mode==='pan'||(s.mode==='select'&&e.shiftKey))active={kind:'pan',pointer:e.pointerId,start:[e.clientX,e.clientY],sx:scroll.scrollLeft,sy:scroll.scrollTop};
   else if(s.mode==='bounds')active={kind:'bounds',pointer:e.pointerId,start:p,end:p,graphId};
-  else if(s.mode==='select'&&handle)active={kind:'handle',pointer:e.pointerId,id:handle,start:p,end:p};
-  else if(s.mode==='select'&&node)active={kind:'node',pointer:e.pointerId,id:node,start:p,end:p};
-  else if(s.mode==='select'&&edge){const item=g.edges.find(e=>e.id===edge);active={kind:'edge',pointer:e.pointerId,id:edge,from:item.from,to:item.to,start:p,end:p};}
+  else if(s.mode==='select'&&handle)active={kind:'handle',pointer:e.pointerId,id:handle,drawingGraphId:g?.id,start:p,end:p};
+  else if(s.mode==='select'&&node)active={kind:'node',pointer:e.pointerId,id:node,drawingGraphId:g?.id,start:p,end:p};
+  else if(s.mode==='select'&&edge){const item=g?.edges.find(e=>e.id===edge);if(item)active={kind:'edge',pointer:e.pointerId,id:edge,drawingGraphId:g.id,from:item.from,to:item.to,start:p,end:p};}
   else if(s.mode==='select')active={kind:'pan',pointer:e.pointerId,start:[e.clientX,e.clientY],sx:scroll.scrollLeft,sy:scroll.scrollTop,graphId,textId};
   if(active){e.preventDefault();svg.setPointerCapture?.(e.pointerId);}
  });
@@ -751,14 +806,14 @@ function mount(host,o){
     draw();return;
   }
   if(active.kind==='bounds'){const a=regionPoint(active.start),b=regionPoint(active.end);previewRegion([[Math.min(a[0],b[0]),Math.min(a[1],b[1])],[Math.max(a[0],b[0]),Math.min(a[1],b[1])],[Math.max(a[0],b[0]),Math.max(a[1],b[1])],[Math.min(a[0],b[0]),Math.max(a[1],b[1])]]);}
-  ghost=active.kind==='node'?{vertex:active.id,pos:active.end}:active.kind==='handle'?{edge:active.id,pos:active.end}:null;draw();
+  ghost=active.kind==='node'?{vertex:active.id,drawingGraphId:active.drawingGraphId,pos:active.end}:active.kind==='handle'?{edge:active.id,drawingGraphId:active.drawingGraphId,pos:active.end}:null;draw();
  });
  function release(e,cancel=false){
   cancelResizePreview();
   pointers.delete(e.pointerId);if(pointers.size<2)base=null;
   if(!active||active.pointer!==e.pointerId)return;const op=active;
   if(!cancel&&['resize','move-region'].includes(op.kind))op.end=regionPointerEnd(op,e);
-  active=null;ghost=null;const g=o.graph();
+  active=null;ghost=null;const g=o.drawingOnly&&op.drawingGraphId?graphById(op.drawingGraphId):o.graph();
   if(!cancel){
    const choose=()=>{if(op.graphId)o.selectGraph?.(op.graphId);else if(op.textId)o.selectTextRegion?.(Number(op.textId));};
    if(['resize','move-region'].includes(op.kind)){
@@ -780,8 +835,8 @@ function mount(host,o){
    }
    if(op.kind==='pan'&&Math.hypot(e.clientX-op.start[0],e.clientY-op.start[1])<4){if(op.graphId||op.textId)choose();else o.clearSelection?.();}
    if(op.kind==='edge'&&g){const dx=op.end[0]-op.start[0],dy=op.end[1]-op.start[1];
-     if(Math.hypot(dx,dy)>.004)change(()=>o.model.moveEdge(g.id,op.id,dx,dy),'geometry');o.selectEdge?.(op.id);}
-   if(op.kind==='node'&&g){if(Math.hypot(op.start[0]-op.end[0],op.start[1]-op.end[1])>.004)change(()=>o.model.moveVertex(g.id,op.id,...op.end),'geometry');o.selectNode?.(op.id);}
+     if(Math.hypot(dx,dy)>.004)change(()=>o.model.moveEdge(g.id,op.id,dx,dy),'geometry');o.selectEdge?.(op.id,g.id);}
+   if(op.kind==='node'&&g){if(Math.hypot(op.start[0]-op.end[0],op.start[1]-op.end[1])>.004)change(()=>o.model.moveVertex(g.id,op.id,...op.end),'geometry');o.selectNode?.(op.id,g.id);}
    if(op.kind==='bounds'||op.kind==='text_bounds'){
      const a=regionPoint(op.start),b=regionPoint(op.end),box=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
      if(box[2]-box[0]>.01 && box[3]-box[1]>.01){
@@ -883,14 +938,21 @@ function mount(host,o){
   // selection hit areas and editor controls. Keep the authored drawing ink
   // on the export's white paper and inline the other computed SVG properties.
   const output=E(d,'svg',{xmlns:NS,role:'img','aria-label':'绘图','data-source-width':w,'data-source-height':h}),defs=svg.querySelector('defs');
-  const graph=o.graph?.();output.exportVertexPositions=graph?{[graph.id]:Object.fromEntries(graph.vertices.map((vertex,index)=>[vertex.id,pos(vertex,index,graph)]))}:{};
+  const graphs=(o.drawingOnly?drawingGraphs():[o.graph?.()]).filter(graph=>graph?.vertices.length);
+  output.exportVertexPositions=Object.fromEntries(graphs.map(graph=>[graph.id,
+   Object.fromEntries(graph.vertices.map((vertex,index)=>[vertex.id,pos(vertex,index,graph,false)]))]));
+  if(o.drawingOnly){
+   const boundsById=new Map([...svg.querySelectorAll('[data-drawing-graph-id]')].map(layer=>
+    [layer.dataset.drawingGraphId,drawingBounds(layer)]));
+   const geometry=Object.fromEntries(Object.entries(output.exportVertexPositions).map(([id,vertices])=>
+    [id,{vertices,bounds:boundsById.get(id)}]));
+   output.setAttribute('data-drawing-geometry',JSON.stringify({width:w,height:h,graphs:geometry}));
+  }
   if(defs)output.append(defs.cloneNode(true));
   const shapes=svg.querySelectorAll('.dge-overlay-edge,.dge-overlay-node');
-  const bounds=[];
   const authoredPaint=['fill','stroke','opacity'];
   const properties=[...authoredPaint,'stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','paint-order','font-family','font-size','font-weight','text-anchor'];
   for(const original of shapes){
-   try{const b=original.getBBox();if(b.width||b.height)bounds.push(b);}catch(_){}
    const clone=original.cloneNode(true),source=[original,...original.querySelectorAll('*')],copies=[clone,...clone.querySelectorAll('*')];
    copies.forEach((node,index)=>{
     const sourceNode=source[index],style=d.defaultView.getComputedStyle(sourceNode);
@@ -904,14 +966,15 @@ function mount(host,o){
    output.append(clone);
   }
   let x=0,y=0,width=1000,height=700;
-  if(bounds.length){const scale=Math.max(.0001,svg.getBoundingClientRect().width/((world.right-world.left)*w)),padding=32/scale;
-   x=Math.min(...bounds.map(b=>b.x))-padding;y=Math.min(...bounds.map(b=>b.y))-padding;
-   width=Math.max(64,Math.max(...bounds.map(b=>b.x+b.width))-x+padding);height=Math.max(64,Math.max(...bounds.map(b=>b.y+b.height))-y+padding);}
+  const bounds=drawingBounds();
+  if(bounds){const padding=32/renderScale();
+   x=bounds.x-padding;y=bounds.y-padding;
+   width=Math.max(64,bounds.width+padding*2);height=Math.max(64,bounds.height+padding*2);}
   output.setAttribute('viewBox',[x,y,width,height].join(' '));output.setAttribute('width',String(Math.ceil(width)));output.setAttribute('height',String(Math.ceil(height)));
   const background=E(d,'rect',{x,y,width,height,fill:'#ffffff'});output.insertBefore(background,output.firstChild);
   return output;
  }
- return {refresh:draw,fitView,resetInteraction,state:s,getDrawingSvg,destroy(){rememberCamera();d.defaultView.cancelAnimationFrame(cameraFrame);d.defaultView.cancelAnimationFrame(pendingFitFrame);cancelResizePreview();observer?.disconnect();image.onload=null;image.onerror=null;host.replaceChildren();}};
+ return {refresh:draw,fitView,resetInteraction,state:s,getDrawingSvg,placeDrawingGraph,destroy(){rememberCamera();d.defaultView.cancelAnimationFrame(cameraFrame);d.defaultView.cancelAnimationFrame(pendingFitFrame);cancelResizePreview();observer?.disconnect();image.onload=null;image.onerror=null;host.replaceChildren();}};
 }
 root.DMateGraphOverlay={mount,nearestRegionBoundary};if(typeof module!=='undefined'&&module.exports)module.exports={mount,nearestRegionBoundary};
 })(typeof window!=='undefined'?window:globalThis);

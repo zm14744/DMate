@@ -132,16 +132,31 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   if(!svg||svg.localName!=='svg')throw new Error(uiText('画板暂未准备完成，请稍后重试。'));
   const box=(svg.getAttribute('viewBox')||'').split(/[\s,]+/).map(Number);
   let geometry;try{geometry=JSON.parse(svg.getAttribute('data-drawing-geometry')||'null');}catch(_){}
-  if(!geometry&&svg.exportVertexPositions){const graphId=Object.keys(svg.exportVertexPositions)[0];geometry={graphId,vertices:svg.exportVertexPositions[graphId],width:Number(svg.getAttribute('data-source-width')),height:Number(svg.getAttribute('data-source-height'))};}
-  if(!geometry||!Number.isFinite(geometry.width)||!Number.isFinite(geometry.height)||typeof geometry.graphId!=='string'||box.length!==4||box.some(v=>!Number.isFinite(v))||box[2]<=0||box[3]<=0)
+  if(!geometry&&svg.exportVertexPositions){
+   geometry={graphs:Object.fromEntries(Object.entries(svg.exportVertexPositions).map(([id,vertices])=>[id,{vertices}])),
+    width:Number(svg.getAttribute('data-source-width')),height:Number(svg.getAttribute('data-source-height'))};
+  }
+  if(!geometry||!Number.isFinite(geometry.width)||!Number.isFinite(geometry.height)||box.length!==4||box.some(v=>!Number.isFinite(v))||box[2]<=0||box[3]<=0)
    throw new Error(uiText('绘图坐标尚未准备完成，请稍后重试。'));
+  const layouts=geometry.graphs||(typeof geometry.graphId==='string'?{[geometry.graphId]:{vertices:geometry.vertices}}:null);
+  if(!layouts)throw new Error(uiText('绘图坐标尚未准备完成，请稍后重试。'));
   const result=JSON.parse(JSON.stringify(document)),point=p=>[(p[0]*geometry.width-box[0])/box[2],(p[1]*geometry.height-box[1])/box[3]];
-  result.graphs=result.graphs.filter(g=>g.id===geometry.graphId);
-  if(result.graphs.length!==1)throw new Error(uiText('当前绘图不存在，请重新打开。'));
+  if(!geometry.graphs)result.graphs=result.graphs.filter(graph=>graph.id===geometry.graphId);
+  if(!result.graphs.length||result.graphs.some(graph=>!layouts[graph.id]))throw new Error(uiText('当前绘图不存在，请重新打开。'));
   for(const graph of result.graphs){
-   for(const vertex of graph.vertices){const p=geometry.vertices?.[vertex.id]||[vertex.x,vertex.y];if(!p.every(Number.isFinite))throw new Error(uiText('绘图顶点位置无效。'));[vertex.x,vertex.y]=point(p);}
+   const layout=layouts[graph.id];
+   for(const vertex of graph.vertices){
+    const position=layout.vertices?.[vertex.id]||[vertex.x,vertex.y];
+    if(!Array.isArray(position)||position.length!==2||!position.every(Number.isFinite))throw new Error(uiText('绘图顶点位置无效。'));
+    [vertex.x,vertex.y]=point(position);
+   }
    for(const edge of graph.edges)if(Array.isArray(edge.path))edge.path=edge.path.map(point);
-   graph.bbox=[0,0,1,1];delete graph.region_polygon;
+   if(layout.bounds){
+    const bounds=layout.bounds,first=point([bounds.x/geometry.width,bounds.y/geometry.height]),
+     last=point([(bounds.x+bounds.width)/geometry.width,(bounds.y+bounds.height)/geometry.height]);
+    graph.bbox=[Math.max(0,first[0]),Math.max(0,first[1]),Math.min(1,last[0]),Math.min(1,last[1])];
+   }else graph.bbox=[0,0,1,1];
+   delete graph.region_polygon;
   }
   return result;
  }

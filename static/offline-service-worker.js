@@ -1,6 +1,6 @@
 "use strict";
-const CACHE_NAME = "dmate-offline-shell-v171";
-const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v170";
+const CACHE_NAME = "dmate-offline-shell-v172";
+const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v171";
 const CACHE_READY = "/__dmate_offline_ready__/"+CACHE_NAME;
 const PRECACHE = [
   "/static/appearance-bootstrap.js?v=6",
@@ -37,14 +37,14 @@ const PRECACHE = [
   "/static/scrollbars.js?v=27",
   "/static/graph-editor-model.js",
   "/static/graph-editor-format.js?v=32",
-  "/static/graph-editor-overlay.js?v=43",
+  "/static/graph-editor-overlay.js?v=47",
   "/static/math-markdown.js?v=23",
   "/static/ai-answer-renderer.js?v=22",
   "/static/modal-text.js?v=53",
   "/static/delete-confirm.js",
-  "/static/drawing-export.js?v=39",
-  "/static/graph-editor.js?v=56",
-  "/static/drawing-workspace.js?v=66",
+  "/static/drawing-export.js?v=40",
+  "/static/graph-editor.js?v=57",
+  "/static/drawing-workspace.js?v=67",
   "/static/vendor/mathjax-3.2.2/es5/tex-svg.js",
   "/static/vendor/marked-15.0.12/marked.umd.js",
   "/static/vendor/dompurify-3.2.6/purify.min.js",
