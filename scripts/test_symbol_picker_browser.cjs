@@ -146,8 +146,8 @@ async function verifyFormulaEditor(page,size){
    foreground:getComputedStyle(el).getPropertyValue('--selection-color').trim()
   })),{background:'#053ca9',foreground:'#fff'},'MathLive selection must match the native input selection');
   assert.equal(await formula.evaluate(el=>el.shadowRoot.querySelector('[part~="keyboard-sink"]')?.getAttribute('inputmode')),'text','OS keyboard must be enabled for the MathLive sink');
-  await formula.click();
-  assert.equal(await formula.evaluate(el=>el.hasFocus()),true,'Tapping a formula must focus its real editor');
+  await formula.locator('[part~="placeholder"]').first().click();
+  assert.equal(await formula.evaluate(el=>el.hasFocus()),true,'Tapping a formula placeholder must focus its real editor');
   await page.keyboard.type('7');
   assert.match(await formula.evaluate(el=>el.getValue('latex')),/7/,'Physical/OS keyboard input must reach the selected formula');
   assert.equal(await formula.evaluate(el=>Boolean(window.mathVirtualKeyboard?.visible)),false,'No competing MathLive keyboard may open');
