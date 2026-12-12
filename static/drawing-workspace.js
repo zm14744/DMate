@@ -468,17 +468,6 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    else{collect();pages.splice(index,1);persist();renderPanel();}
    setStatus('');
   }
-  function isDiagramGenerationRequest(value){
-   const text=String(value||'').trim();
-   if(!text)return false;
-   const directPrefix=/^(?:(?:请|帮我|给我|直接|现在|麻烦)\s*){0,3}(?:画|绘制|生成|构造|创建|补全|重画|生图)/.test(text);
-   const directEnglish=/^(?:(?:please|help me|can you|could you|now|then|also|continue)\s+)*(?:draw|generate|create|build|make|add|remove|delete|insert|connect|disconnect|modify|update|redraw|rename)\b/i.test(text);
-   const directPhrase=/(?:帮我(?:画|绘制|生成|构造|创建)|画一个|画个|生成一个|生成一幅|绘制一个|构造一个|把.{0,32}(?:改成|改为|补全|改名|重命名|调整|移动)|(?:^|[，,。\s])(?:再|然后|接着|继续)?(?:添加|增加|新增|删除|删掉|移除|补充|插入|连接|断开|加上|加个|加一条|加一个).{0,32}(?:顶点|节点|边|子图|图形|图)|(?:在当前画板|在当前图|在图上|给这个图|给当前图|给它).{0,24}(?:再|然后|接着|继续)?(?:添加|增加|新增|删除|删掉|移除|补充|插入|连接|断开|加上|加个|加一条|加一个)|(?:^|[，,。\s])(?:then\s+|also\s+)?(?:add|remove|delete|insert|connect|disconnect|modify|change|move|rename|redraw).{0,36}\b(?:vertices|vertex|nodes?|edges?|subgraphs?|graphs?|diagrams?)\b)/i.test(text);
-   const structured=/(?:Cayley图|凯莱图|哈斯图|子群格|零因子图|Cayley\s+graph|Hasse\s+diagram|subgroup\s+lattice|zero.divisor\s+graph)/i.test(text);
-   const asksForGuidance=/(?:怎么|如何|为什么|解释|分析|检查|建议|指导|是否|有问题吗|正确吗|什么是|是什么|能否|可以吗|能不能|\bhow\b|\bwhy\b|\bexplain\b|\banaly[sz]e\b|\bcheck\b|\bsuggest\b|\bwhat is\b|\bwhat are\b|\bshould\b|\bis it\b|\bdoes it\b)/i.test(text);
-   if(asksForGuidance&&!directPrefix&&!directEnglish&&!/(?:帮我(?:画|绘制|生成|构造|创建)|把.{0,32}(?:改成|改为|补全|改名|重命名|调整|移动)|(?:再|然后|接着|继续)?(?:添加|增加|新增|删除|删掉|移除|补充|插入|连接|加上|加个|加一条|加一个).{0,32}(?:顶点|节点|边|子图|图形|图))/.test(text))return false;
-   return directPrefix||directEnglish||directPhrase||structured;
-  }
   function applyGeneratedDocument(documentValue,pageName,requestText=''){
    if(!goodDocument(documentValue)||documentValue.graphs.length!==1||!documentValue.graphs[0].vertices.length)throw new Error('生成的数学图结构无效，未修改当前画板。');
    const normalized=root.DMateGraphEditor.importDocument(documentValue);
@@ -508,10 +497,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const text=String(value||'').trim();
    if(!features.ai||aiAbort||destroyed||!host.isConnected||!aiDialog?.open||!active()||!text)return;
    collect();const page=active();normalizeAiPage(page,true);
-   const selectedPage=activeId,kind=isDiagramGenerationRequest(text)?'generate':'guide';
+   const selectedPage=activeId;
    const now=Date.now(),userMessage={id:id(),role:'user',content:text,createdAt:now,kind:'text',status:'complete'};
    page.aiMessages.push(userMessage);
-   const pendingMessage={id:id(),role:'assistant',content:kind==='generate'?uiText('正在生成中','Generating'):uiText('正在思考中','Thinking'),
+   const pendingMessage={id:id(),role:'assistant',content:uiText('正在思考中','Thinking'),
     createdAt:Date.now(),kind:'pending',status:'pending'};
    page.aiMessages.push(pendingMessage);page.updatedAt=Date.now();
    page.requirement=text.slice(0,2000);page.updatedAt=Date.now();requirement=page.requirement;
@@ -523,19 +512,14 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     &&fingerprint(currentDocument())===snapshotKey;
    try{
     const language=root.DMateI18n?.getLanguage?.()||doc.documentElement.lang||'zh-CN';
-    if(kind==='generate'){
-     if(!root.DMateMathDiagram?.generate)throw new Error(uiText('数学图生成模块未加载，请刷新后重试。','The diagram generator is not loaded. Refresh and try again.'));
-     const result=await root.DMateMathDiagram.generate(text,language,controller.signal,{history,currentDocument:snapshot});
-     if(!isCurrent())return;
+    if(!root.DMateMathDiagram?.assist)throw new Error(uiText('数学图助手未加载，请刷新后重试。','The diagram assistant is not loaded. Refresh and try again.'));
+    const result=await root.DMateMathDiagram.assist(text,language,controller.signal,{history,currentDocument:snapshot});
+    if(!isCurrent())return;
+    if(result.action==='generate'){
      applyGeneratedDocument(result.document,result.title,text);
-     pendingMessage.content=uiText('已在当前画板生成「'+result.title+'」。','Generated “'+result.title+'” on the current canvas.');
+     pendingMessage.content=result.answer||uiText('已在当前画板生成「'+result.title+'」。','Generated “'+result.title+'” on the current canvas.');
      pendingMessage.kind='generated';
     }else{
-     const response=await win.fetch('/drawing/guide',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({document:snapshot,requirement:text,history,language}),signal:controller.signal});
-     let result;try{result=await response.json();}catch(_){throw new Error(uiText('AI 返回内容无效，请重试。'));}
-     if(!isCurrent())return;
-     if(!response.ok||result.ok!==true||typeof result.answer!=='string'||!result.answer.trim())throw new Error(result.error||uiText('AI 指导暂时失败，请重试。'));
      pendingMessage.content=result.answer;pendingMessage.kind='answer';
     }
     pendingMessage.status='complete';page.updatedAt=Date.now();persist();

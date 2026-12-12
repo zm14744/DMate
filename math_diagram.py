@@ -224,10 +224,33 @@ _MODEL_SCHEMA = {
     },
 }
 _MODEL_VALIDATOR = Draft202012Validator(_MODEL_SCHEMA)
+_ASSISTANT_VALIDATOR = Draft202012Validator({
+    "oneOf": [
+        _MODEL_SCHEMA,
+        {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["kind", "answer"],
+            "properties": {
+                "kind": {"enum": ["guidance", "clarification"]},
+                "answer": {"type": "string", "minLength": 1, "maxLength": 5000},
+            },
+        },
+    ],
+})
+
+_ASSISTANT_PROMPT = """
+
+【画板对话的输出规则】
+先结合本轮措辞、同一画板的对话和当前图理解用户意图。上面的图结构规范只用于实际画图或改图。询问画法、解释定义、检查当前图或明确说只解释时，返回 {"kind":"guidance","answer":"具体说明"}。根据 program_facts 回答可计算的事实，区分箭头、边名、权值与未知项；交叉线条本身不算顶点。
+遇到不确定的图名、疑似听写错误、顶点重名或缺少必要条件时，返回 {"kind":"clarification","answer":"一个能继续的简短问题"}。不要把不认识的名称自动当成一个已知的图，也不要声称已经生成或修改画板。只有用户明确说随便选、给个例子或授权选一个具体实例时，才选择一个小而标准的例子并在标题写明。
+“把 A 和 B 连起来”可以是对当前图的编辑。根据当前图中已有的顶点和方向判断端点，缺少必要条件就先问；编辑时尽量保留本轮没有要求更改的结构。之前的指导或澄清不表示用户授权改图，含糊的确认需要结合之前的请求。输出一个 JSON 对象，文字回答使用所选界面语言或用户明确要求的语言。
+"""
 
 
 _ERRORS_EN = {
     "请描述需要生成的数学图。": "Describe the mathematical diagram you want to generate.",
+    "AI没有返回有效答复，请重试。": "The assistant returned no valid reply. Try again.",
     "绘图要求不能超过2000字。": "The drawing request cannot exceed 2,000 characters.",
     "数学图生成服务繁忙，请稍后重试。": "The diagram generator is busy. Please try again later.",
     "数学图生成暂时不可用，请稍后重试。": "The diagram generator is temporarily unavailable.",
@@ -307,7 +330,7 @@ def _normalize_request(payload):
     return requirement.strip(), language, history, current_document
 
 
-def _parse_model_result(response):
+def _parse_model_result(response, *, conversational=False):
     if not isinstance(response, dict) or response.get("ok") is not True:
         raise MathDiagramError("math_diagram_unavailable", "数学图生成暂时不可用，请稍后重试。", status=503)
     choice = response.get("choice")
@@ -320,7 +343,8 @@ def _parse_model_result(response):
         value = json.loads(content)
     except (ValueError, TypeError) as exc:
         raise MathDiagramError("invalid_math_diagram_json", "模型没有返回有效的数学图结构，请调整描述后重试。", status=502) from exc
-    if next(_MODEL_VALIDATOR.iter_errors(value), None):
+    validator = _ASSISTANT_VALIDATOR if conversational else _MODEL_VALIDATOR
+    if next(validator.iter_errors(value), None):
         raise MathDiagramError("invalid_math_diagram_schema", "模型没有返回有效的数学图结构，请调整描述后重试。", status=502)
     return value
 
@@ -727,7 +751,7 @@ def _request_count(value):
     return digits[value]
 
 
-def _require_discrete_scope(requirement):
+def _require_discrete_scope(requirement, *, require_indicator=True):
     """A conservative preflight supplements the model's restricted schema.
 
     In particular a model must not satisfy a request for a sine curve or an
@@ -777,6 +801,8 @@ def _require_discrete_scope(requirement):
     formula = re.search(r"\b(?:y|[fg]\s*\(\s*x\s*\))\s*=", text, flags=re.I)
     if continuous or formula:
         raise MathDiagramError("outside_discrete_math_scope", "AI生成仅支持离散数学中的有限结构图，请描述具体的图、关系、群、格或环。", status=422)
+    if not require_indicator:
+        return
     indicators = re.search(
         r"图论|顶点|节点|边集|邻接|无向|有向|带权|二部|二分|完全图|生成树|路径|回路|环图|"
         r"简单图|多重图|正则图|连通图|平面图|彼得森|星图|轮图|欧拉图|欧拉回路|欧拉路径|哈密尔顿|"
@@ -1033,16 +1059,87 @@ def _normalize_model_vertex_ids(spec):
     return normalized
 
 
-def generate_diagram(payload, *, completion=None):
+def _requested_example(requirement, language):
+    text = unicodedata.normalize("NFKC", requirement).strip()
+    chinese = r"(?:(?:请|帮我|给我|麻烦|随便|任选|任意)\s*)*(?:画出?|绘制|生成|构造)\s*(?:(?:任意|随便|任选)\s*)?(?:一[个张幅种]\s*)?"
+    ending = r"[\s啊呀吧。！!？?]*"
+    english = r"(?:please\s+)?(?:draw|generate|show)\s+(?:me\s+)?(?:any\s+|an?\s+|an example of an?\s+)"
+    if (re.fullmatch(chinese + r"群(?:的\s*(?:凯莱|Cayley)\s*图)?" + ending, text, flags=re.I)
+            or re.fullmatch(english + r"(?:small\s+)?group(?:\s+cayley\s+graph)?[.!?]*", text, flags=re.I)):
+        return {
+            "kind": "cyclic_cayley", "modulus": 3, "generators": [1],
+            "title": localized("循环群 Z₃ 的 Cayley 图", "Cayley graph of the cyclic group Z₃", language),
+        }, localized(
+            "我选了三阶循环群 Z₃，以 1 为生成元。沿箭头走一步就是加 1（模 3），所以得到 0 → 1 → 2 → 0。",
+            "I chose the cyclic group Z₃ with generator 1. Each arrow adds 1 modulo 3, giving 0 → 1 → 2 → 0.",
+            language,
+        )
+    if (re.fullmatch(chinese + r"哈斯图" + ending, text, flags=re.I)
+            or re.fullmatch(english + r"(?:small\s+)?hasse\s+diagram[.!?]*", text, flags=re.I)):
+        return {
+            "kind": "standard_lattice", "lattice": {"family": "boolean", "parameter": 2},
+            "title": localized("布尔格 B₂ 的哈斯图", "Hasse diagram of the Boolean lattice B₂", language),
+        }, localized(
+            "我选了一个小例子。布尔格 B₂ 按子集包含关系排列，底部是空集，顶部是 {1, 2}。",
+            "I chose the small Boolean lattice B₂, ordered by inclusion, with the empty set at the bottom and {1, 2} at the top.",
+            language,
+        )
+    return None
+
+
+def _guidance_only_request(requirement):
+    return bool(re.search(
+        r"(?:^|[，,。；;！!？?\s])\s*(?:(?:请|麻烦)\s*)?"
+        r"(?:(?:只|仅)(?:要|想)?(?:解释|讲解|说明|指导|分析|检查|告诉我)|"
+        r"(?:不要|别|不用|无需)(?:(?:帮我|给我)\s*)?(?:画|绘制|生成|改图|改画板)(?=[，,。；;！!？?]|$))|"
+        r"\b(?:only|just)\s+(?:explain|describe|check|tell me|give me steps)\b|"
+        r"\b(?:don't|do not)\s+(?:draw|change the canvas|modify the canvas)(?=\s*[,.;!?]|\s*$)",
+        requirement, flags=re.I,
+    ))
+
+
+def generate_diagram(payload, *, completion=None, conversational=False):
     language = normalize_language(payload.get("language") if isinstance(payload, dict) else None)
     try:
         requirement, language, history, current_document = _normalize_request(payload)
+        if conversational:
+            from drawing_guidance import (
+                DrawingGuidanceError, clarify_drawing_name, guide_drawing, inspect_drawing, normalize_request,
+            )
+            clarification = clarify_drawing_name(requirement, history, language)
+            if clarification:
+                return {"ok": True, "action": "clarification", "answer": clarification}
+            guidance_payload = {
+                "document": current_document if current_document is not None else
+                    _document("Drawing", False, False, [], []),
+                "requirement": requirement, "history": history, "language": language,
+            }
+            try:
+                if _guidance_only_request(requirement):
+                    result = guide_drawing(guidance_payload, completion=completion)
+                    return {"ok": True, "action": "guidance", "answer": result["answer"]}
+                source, _ = normalize_request(guidance_payload)
+            except DrawingGuidanceError as error:
+                raise MathDiagramError(error.code, error.message, status=error.status) from error
+            source.pop("history")
+            source["program_facts"] = inspect_drawing(source["document"])
+
+        example = _requested_example(requirement, language)
+        if example is not None:
+            example_spec, answer = example
+            document, kind = build_document(example_spec, language=language)
+            result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
+            if conversational:
+                result.update(action="generate", answer=answer)
+            return result
+
         scope_requirement = requirement
-        if history and re.search(r"它|这个|当前|刚才|上面|继续|再|改成|改为|增加|添加|补全|调整|删除|移除|保留|修改|之前|类似|沿用|\b(?:it|this|that|current|previous|continue|again|add|remove|delete|modify|change|keep|preserve)\b", requirement, flags=re.I):
+        if not conversational and history and re.search(r"它|这个|当前|刚才|上面|继续|再|改成|改为|增加|添加|补全|调整|删除|移除|保留|修改|之前|类似|沿用|\b(?:it|this|that|current|previous|continue|again|add|remove|delete|modify|change|keep|preserve)\b", requirement, flags=re.I):
             previous = "\n".join(row["content"] for row in history if row["role"] == "user")[-8000:]
             if previous:
                 scope_requirement = previous + "\n" + requirement
-        _require_discrete_scope(scope_requirement)
+        if not conversational:
+            _require_discrete_scope(scope_requirement)
         if not _ACTIVE.acquire(blocking=False):
             raise MathDiagramError("math_diagram_busy", "数学图生成服务繁忙，请稍后重试。", status=429)
         try:
@@ -1055,13 +1152,17 @@ def generate_diagram(payload, *, completion=None):
                 "如果本轮明确要求在当前画板基础上继续或修改，请尽可能保留未要求更改的结构，并输出完整的新结构；如果明确要求生成一幅新图，则按本轮要求生成。"
             )
             user_content = requirement
-            if current_document is not None:
+            prompt = _PROMPT + language_instruction + context_instruction
+            if conversational:
+                prompt += _ASSISTANT_PROMPT
+                user_content = _json(source)
+            elif current_document is not None:
                 user_content = (
                     "【当前画板数据，仅作上下文参考】\n" + _json(current_document)
                     + "\n\n【本轮绘图要求】\n" + requirement
                 )
             messages = [
-                {"role": "system", "content": _PROMPT + language_instruction + context_instruction},
+                {"role": "system", "content": prompt},
                 *history,
                 {"role": "user", "content": user_content},
             ]
@@ -1078,10 +1179,21 @@ def generate_diagram(payload, *, completion=None):
                 raise MathDiagramError("math_diagram_timeout", "数学图生成暂时不可用，请稍后重试。", status=504) from exc
             except requests.RequestException as exc:
                 raise MathDiagramError("math_diagram_connection_failed", "数学图生成暂时不可用，请稍后重试。", status=502) from exc
-            spec = _normalize_model_vertex_ids(_parse_model_result(response))
+            outcome = _parse_model_result(response, conversational=conversational)
+            if conversational and outcome["kind"] in ("guidance", "clarification"):
+                answer = outcome["answer"].strip()
+                if not answer:
+                    raise MathDiagramError("invalid_math_diagram_response", "AI没有返回有效答复，请重试。", status=502)
+                return {"ok": True, "action": outcome["kind"], "answer": answer}
+            if conversational:
+                _require_discrete_scope(requirement, require_indicator=False)
+            spec = _normalize_model_vertex_ids(outcome)
             document, kind = build_document(spec, language=language)
             _validate_requirement_constraints(requirement, spec, document)
-            return {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
+            result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
+            if conversational:
+                result["action"] = "generate"
+            return result
         finally:
             _ACTIVE.release()
     except MathDiagramError as error:

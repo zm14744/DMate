@@ -46,7 +46,7 @@ if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
 | POST | `/graph/figure-type` | 扫描选区的箭头、权值类型 |
 | POST | `/graph/confirm` | 校验并确认编辑后的完整题目 |
 | POST | `/graph/describe` | 已确认图形的可选外观描述 |
-| POST | `/drawing/generate`、`/drawing/guide`、`/drawing/upload` | 数学图生成、画图指导、上传画板导出结果 |
+| POST | `/drawing/assist`、`/drawing/generate`、`/drawing/guide`、`/drawing/upload` | 数学图生成、画图指导、上传画板导出结果 |
 | POST | `/notebook/analyze` | 解释选中概念或分析关联 |
 | POST | `/voice/transcribe` | 录音转文字 |
 | GET / POST | `/auth/*` | 账号与邮箱操作，见下表 |
@@ -347,7 +347,9 @@ const response = await fetch("/chat", {
 
 ## 画板接口
 
-`POST /drawing/generate` 接收 `{"requirement": "需要生成的数学图", "language": "zh-CN"}`。要求最多 2000 字符，请求体最多 12,000 字节。DeepSeek 以 JSON 结构返回单幅图；服务端校验图结构，最多 80 个顶点、240 条边。成功时返回 `ok`、`kind`、`title` 和 `document`。支持一般图及常见图族、哈斯图、循环群 Cayley 图、循环群子群格、模整数环理想格和零因子图。暂不支持或条件不足时返回错误，不会自行补造数学条件。浏览器随后使用本域 Viz.js / Graphviz WASM 计算布局，并在独立画板中新建可编辑页面；它不修改当前画页，也不代替数学性质校验。
+画板对话使用 `POST /drawing/assist`，发送 `requirement`、`language`、同页 `history` 和 `current_document`。它根据上下文返回 `action`。`guidance` 和 `clarification` 返回文字 `answer`。`generate` 返回 `kind`、`title` 和通过校验的 `document`，可附带 `answer`。浏览器用本域 Graphviz 计算布局，再更新当前画板。
+
+`POST /drawing/generate` 是直接生图接口，接收同样的请求字段，成功时返回 `ok`、`kind`、`title` 和 `document`。绘图要求最多 2,000 字符，请求体最多 450,000 字节，生成图最多 80 个顶点、240 条边。
 
 对完整、简单且明确的中英文绘图请求，另核对指定的结构与参数：`K_n`、`K_{m,n}`、指定顶点数的完全图/树/路径/回路，以及指定 `Z_n` 模数的 Cayley 图/子群格/理想格/零因子图。核对实际边结构，不仅依赖模型声明的图族；不符时返回 HTTP 502 和 `code: "math_diagram_requirement_mismatch"`，不会改写生成结果来凑条件。含修改、否定、多个结构或其他复杂描述的请求不额外猜测参数，仍执行原有结构校验；这不是对任意自然语言条件的完整数学证明。
 

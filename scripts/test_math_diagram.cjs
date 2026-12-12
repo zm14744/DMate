@@ -178,6 +178,26 @@ const api = require('../static/math-diagram.js');
     await api.generate('继续修改当前图', 'zh-CN', undefined, {history:contextHistory, currentDocument:graphDocument});
     assert.deepEqual(sentPayload.history, contextHistory, 'Generation forwards the same conversation history');
     assert.deepEqual(sentPayload.current_document, graphDocument, 'Generation receives the active canvas snapshot');
+    const clarification = {ok:true, action:'clarification', answer:'你指的是偏序的哈斯图吗？'};
+    global.fetch = async (url, options) => {
+      assert.equal(url, '/drawing/assist');
+      assert.equal(JSON.parse(options.body).requirement, '一个哈里森图啊');
+      return {ok:true, json:async () => clarification};
+    };
+    assert.deepEqual(await api.assist('一个哈里森图啊', 'zh-CN'), clarification,
+      'Clarification is a text outcome without Graphviz layout');
+
+    const contradictory = {...clarification, document:graphDocument};
+    global.fetch = async () => ({ok:true, json:async () => contradictory});
+    await assert.rejects(api.assist('不要改图', 'zh-CN'), /返回内容无效/);
+
+    global.fetch = async () => ({ok:true, json:async () => ({
+      ok:true, action:'generate', kind:'graph', title:'Generated', document:graphDocument
+    })});
+    const rendered = await api.assist('画一个例子', 'zh-CN');
+    assert.equal(rendered.action, 'generate');
+    assert.ok(rendered.document.graphs[0].vertices.every(vertex => Number.isFinite(vertex.x)));
+
     global.fetch = async () => ({ok:true, json:async () => null});
     await assert.rejects(api.generate('Draw a graph', 'en'), /invalid response/i);
     await assert.rejects(api.generate('画图', 'zh-CN'), /返回内容无效/);

@@ -3581,8 +3581,9 @@ def drawing_guide():
 
 
 @app.route("/drawing/generate", methods=["POST"])
-def drawing_generate():
-    """Generate a validated mathematical graph structure for the local drawing workspace."""
+@app.route("/drawing/assist", methods=["POST"], defaults={"conversational": True})
+def drawing_generate(conversational=False):
+    """Return a validated diagram or a text outcome for drawing conversations."""
     from math_diagram import MathDiagramError, MAX_REQUEST_BYTES, generate_diagram
     if not _check_rate_limit(_get_client_ip(), "drawing_generate"):
         response = jsonify({"ok": False, "error": "数学图生成过于频繁，请稍后重试。", "code": "math_diagram_rate_limited"})
@@ -3595,7 +3596,7 @@ def drawing_generate():
             payload = request.get_json(silent=True)
             if isinstance(payload, dict):
                 payload = {**payload, "language": request_language(request)}
-            result = generate_diagram(payload)
+            result = generate_diagram(payload, conversational=True) if conversational else generate_diagram(payload)
         except MathDiagramError as exc:
             response = jsonify({"ok": False, "error": exc.message, "code": exc.code})
             response.status_code = exc.status

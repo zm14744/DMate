@@ -221,10 +221,10 @@
         return {document: copy, engine};
     }
 
-    async function generate(requirement, language, signal, context = {}) {
+    async function requestDiagram(endpoint, requirement, language, signal, context = {}) {
         try {
             if (signal?.aborted) throw abortError();
-            const response = await root.fetch('/drawing/generate', {
+            const response = await root.fetch(endpoint, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
@@ -242,17 +242,25 @@
             if (!result || typeof result !== 'object' || Array.isArray(result)) {
                 throw new Error('数学图生成服务返回内容无效，请重试。');
             }
-            if (!response.ok || result.ok !== true || !result.document) {
+            if (!response.ok || result.ok !== true) {
                 throw new Error(result.error || '数学图生成失败，请重试。');
             }
             if (signal?.aborted) throw abortError();
+            if (endpoint === '/drawing/assist' && result.action !== 'generate') {
+                if (['guidance', 'clarification'].includes(result.action) && !('document' in result)
+                    && typeof result.answer === 'string' && result.answer.trim()) return result;
+                throw new Error('数学图生成服务返回内容无效，请重试。');
+            }
+            if (!result.document) throw new Error('数学图生成服务返回内容无效，请重试。');
             const layout = await layoutDocument(result.document, result.kind, undefined, signal);
             if (signal?.aborted) throw abortError();
             return {...result, document: layout.document, layout_engine: layout.engine};
         } catch (error) { throw localizedError(error, language); }
     }
 
-    const api = {loadViz, buildDot, parsePlain, layoutDocument, generate, engineFor};
+    const generate = (...args) => requestDiagram('/drawing/generate', ...args);
+    const assist = (...args) => requestDiagram('/drawing/assist', ...args);
+    const api = {loadViz, buildDot, parsePlain, layoutDocument, generate, assist, engineFor};
     root.DMateMathDiagram = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
