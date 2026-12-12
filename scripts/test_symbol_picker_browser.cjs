@@ -214,8 +214,11 @@ async function verifyFormulaEditor(page,size){
    'The fraction structure must remain after deleting one empty placeholder');
 
   // Backspace at the start of a completed formula removes the complete formula object.
-  await page.locator('#text').evaluate(input=>{input.value='证明  next 中文';input.dispatchEvent(new Event('input',{bubbles:true}));});
-  await tail.click();
+  await page.locator('#text').evaluate(input=>{
+   input.value='证明  next 中文';
+   input.setSelectionRange(input.value.length,input.value.length);
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
   await customKey('root').click();
   const lastFormula=draft.locator('math-field').last();
   await lastFormula.evaluate(el=>{
