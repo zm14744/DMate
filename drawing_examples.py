@@ -129,6 +129,11 @@ def _label(family, language):
     return localized(zh.split("|")[0], en.split("|")[0], language)
 
 
+def example_type_options(language):
+    """Describe the supported category keys for the semantic interpreter."""
+    return ", ".join(f"{family} ({_label(family, language)})" for family in EXAMPLE_TYPES)
+
+
 def example_type_list(requirement, language):
     text = unicodedata.normalize("NFKC", requirement).strip()
     if not any(pattern.fullmatch(text) for pattern in _LIST_REQUEST):

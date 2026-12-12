@@ -16,7 +16,9 @@ import requests
 from jsonschema import Draft202012Validator
 
 from server_i18n import localized, normalize_language
-from drawing_examples import EXAMPLE_TYPES, drawing_subject, example_type, example_type_list, sample_example
+from drawing_examples import (
+    EXAMPLE_TYPES, drawing_subject, example_type, example_type_list, example_type_options, sample_example,
+)
 from finite_algebra_diagrams import (
     AlgebraStructureError, cayley_structure, ideal_structure, standard_lattice_structure,
     subgroup_structure, zero_divisor_structure, semigroup_cayley_structure,
@@ -240,6 +242,7 @@ _ASSISTANT_VALIDATOR = Draft202012Validator({
             "properties": {
                 "kind": {"const": "sample"},
                 "category": {"enum": list(EXAMPLE_TYPES)},
+                "answer": _ANSWER_SCHEMA,
             },
         },
         {
@@ -255,8 +258,8 @@ _ASSISTANT_VALIDATOR = Draft202012Validator({
 })
 
 _ASSISTANT_PROMPT = """你是 DMate 画板里的离散数学助手。先理解用户在当前对话里想做什么，再选择输出。用户可以用口语、用性质描述结构，也可以补充、修改或引用上一轮的要求。以本轮最终意图为准。
-- 要看看某种结构的任意小例子，而且未指定参数或其他限制，返回 {"kind":"sample","category":"类型键"} 由程序抽样。单独的「环」指代数结构，「环图」指回路。
-- 要画特定结构、提出额外条件或要修改当前图，按后面的结构规范返回完整结构。保留用户给出的顶点、度数、大小、方向、权值、生成元等条件。用户授权任选时，可选择合适的剩余参数。要求画完再解释时，可在结构中同时返回 "answer"。
+- 用户想看某种结构的一个例子时，按描述的含义识别类型。类型不限于图论，也可以是树、群、环、格、关系等。如果只给出一个类型，或表示实例和大小无所谓，就直接用 {"kind":"sample","category":"类型键"} 由程序抽取一个小例子，即使用户没有说「随机」或使用标准术语。完全没有指定类型且允许你随意画时，选 graph。单独的「环」指代数结构，「环图」指回路。若同时问怎么看，可以在 sample 中加 "answer" 解释这类图的读法，具体实例名称由程序补上。
+- 要画特定结构、提出抽样类型本身无法保证的条件或要修改当前图，按后面的结构规范返回完整结构。保留用户给出的顶点、度数、大小、方向、权值、生成元等条件。用户把其余选择交给你时，自行选取满足要求的小实例并直接给图，无需征求名称、规模或布局。要求画完再解释时，可在结构中同时返回 "answer"。
 - 问这个图是什么、怎么看、怎样手动画、哪里画错了，或明确说只讲解，返回 {"kind":"guidance","answer":"解释"}。关于当前图的事实使用 program_facts 和 document，区分边名、箭头、权值和未知项，交叉线本身不算顶点。
 - 名词有歧义、引用找不到对象、条件缺失且不能合理任选或条件矛盾时，返回 {"kind":"clarification","answer":"一个具体问题"}。只问决定结果的那一项。不要因用户没有说出标准术语而追问。
 
@@ -1075,8 +1078,10 @@ def _normalize_model_vertex_ids(spec):
     return normalized
 
 
-def _draw_example(category, requirement, language, conversational):
+def _draw_example(category, requirement, language, conversational, explanation=""):
     spec, answer = sample_example(category, language)
+    if explanation:
+        answer += "\n\n" + explanation
     document, kind = build_document(spec, language=language)
     _validate_requirement_constraints(requirement, spec, document)
     result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
@@ -1134,12 +1139,13 @@ def generate_diagram(payload, *, completion=None, conversational=False):
             source.pop("history")
             source["program_facts"] = inspect_drawing(source["document"])
 
-        category = example_type(requirement) if not (conversational and history) else None
-        if category is not None and (
-            conversational or category in ("group", "hasse")
-            or re.search(r"随机|随便|任意|任选|\b(?:random(?:ly)?|any|an example of)\b", requirement, flags=re.I)
-        ):
-            return _draw_example(category, requirement, language, conversational)
+        if not conversational:
+            category = example_type(requirement)
+            if category is not None and (
+                category in ("group", "hasse")
+                or re.search(r"随机|随便|任意|任选|\b(?:random(?:ly)?|any|an example of)\b", requirement, flags=re.I)
+            ):
+                return _draw_example(category, requirement, language, conversational)
 
         scope_requirement = requirement
         if not conversational and history and re.search(r"它|这个|当前|刚才|上面|继续|再|改成|改为|增加|添加|补全|调整|删除|移除|保留|修改|之前|类似|沿用|\b(?:it|this|that|current|previous|continue|again|add|remove|delete|modify|change|keep|preserve)\b", requirement, flags=re.I):
@@ -1161,7 +1167,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
             )
             user_content = requirement
             if conversational:
-                prompt = _ASSISTANT_PROMPT + "\n可抽取小型实例的 category：" + ", ".join(EXAMPLE_TYPES) + "\n"
+                prompt = _ASSISTANT_PROMPT + "\n可抽取小型实例的 category：" + example_type_options(language) + "\n"
                 user_content = _json(source)
             else:
                 prompt = _GENERATOR_PROMPT
@@ -1189,7 +1195,14 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 raise MathDiagramError("math_diagram_timeout", "数学图生成暂时不可用，请稍后重试。", status=504) from exc
             except requests.RequestException as exc:
                 raise MathDiagramError("math_diagram_connection_failed", "数学图生成暂时不可用，请稍后重试。", status=502) from exc
-            outcome = _parse_model_result(response, conversational=conversational)
+            try:
+                outcome = _parse_model_result(response, conversational=conversational)
+            except MathDiagramError as error:
+                if conversational and not history and error.code == "math_diagram_unavailable":
+                    category = example_type(requirement)
+                    if category is not None:
+                        return _draw_example(category, requirement, language, conversational)
+                raise
             if conversational and outcome["kind"] in ("guidance", "clarification"):
                 answer = outcome["answer"].strip()
                 if not answer:
@@ -1198,7 +1211,8 @@ def generate_diagram(payload, *, completion=None, conversational=False):
             if conversational:
                 _require_discrete_scope(requirement, require_indicator=False)
             if outcome["kind"] == "sample":
-                return _draw_example(outcome["category"], requirement, language, conversational)
+                return _draw_example(outcome["category"], requirement, language, conversational,
+                                     explanation=outcome.get("answer", "").strip())
             answer = outcome.pop("answer", "").strip()
             spec = _normalize_model_vertex_ids(outcome)
             document, kind = build_document(spec, language=language)

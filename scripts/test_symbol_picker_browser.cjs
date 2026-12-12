@@ -313,8 +313,18 @@ async function verifyFormulaEditor(page,size){
    assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': newly inserted structure must own keyboard focus');
    if(id==='overline'){
     const line=field.locator('.overline-line');
-    assert.ok(await line.evaluate(el=>parseFloat(getComputedStyle(el,'::before').top)<0),
-     'The upper rule should be visibly separated from the editable slot');
+    const rule=await line.evaluate(el=>{
+     const before=getComputedStyle(el,'::before');
+     return {
+      offset:parseFloat(before.top),
+      fontSize:parseFloat(before.fontSize),
+      border:parseFloat(before.borderBottomWidth),
+      secondStroke:getComputedStyle(el,'::after').content
+     };
+    });
+    assert.ok(rule.offset<=-rule.fontSize*0.24,'The upper rule should have a visible gap above the editable slot');
+    assert.ok(rule.border>0,'The upper rule should still be visible');
+    assert.equal(rule.secondStroke,'none','Only one upper rule should be drawn');
    }
    const accent = id==='vector' ? field.locator('[part~="content"] svg').first()
     : id==='hat' ? field.locator('[part~="content"]').getByText('∧',{exact:true}) : null;

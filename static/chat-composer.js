@@ -127,8 +127,11 @@
         field.mathVirtualKeyboardPolicy = 'manual';
         field.setAttribute('translate','no');
         const style = doc.createElement('style');
-        // Keep the rule inside the editable field's MathLive styles.
-        style.textContent = '.overline .overline-line::before { position:relative; top:-.12em; }';
+        // MathLive overlaps two strokes by default. Move one stroke and suppress the other.
+        style.textContent = `
+            :host .overline .overline-line::before { position:relative; top:-.25em; }
+            :host .overline .overline-line::after { content:none; }
+        `;
         field.shadowRoot.append(style);
         field.style.setProperty('--selection-background-color','#053ca9','important');
         field.style.setProperty('--selection-color','#fff','important');

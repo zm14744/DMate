@@ -184,9 +184,12 @@ class DrawingConversationTests(unittest.TestCase):
                           for seed in range(10)}
                 self.assertGreater(len(titles), 1)
 
-    def test_open_requests_use_the_catalogue_without_a_model(self):
+    def test_known_examples_remain_available_during_an_ai_outage(self):
+        def unavailable(*args, **kwargs):
+            return {"ok": False}
+
         def unexpected(*args, **kwargs):
-            self.fail("A known example type should use the constructor")
+            self.fail("The legacy request or catalogue overview should not need a model")
         for requirement, kinds in (
             ("随便画一个群啊", {"finite_group_cayley"}),
             ("随机画一个环", {"hasse", "zero_divisor_graph"}),
@@ -196,13 +199,13 @@ class DrawingConversationTests(unittest.TestCase):
             ("Randomly draw a directed graph", {"graph"}),
         ):
             with self.subTest(requirement=requirement):
-                result = generate_diagram({"requirement": requirement}, conversational=True, completion=unexpected)
+                result = generate_diagram({"requirement": requirement}, conversational=True, completion=unavailable)
                 self.assertEqual(result["action"], "generate")
                 self.assertIn(result["kind"], kinds)
         ring = generate_diagram({"requirement": "随机画一个环"}, completion=unexpected)
         self.assertIn(ring["kind"], {"hasse", "zero_divisor_graph"})
 
-        cycle = generate_diagram({"requirement": "随机画一个环图"}, conversational=True, completion=unexpected)
+        cycle = generate_diagram({"requirement": "随机画一个环图"}, conversational=True, completion=unavailable)
         graph = cycle["document"]["graphs"][0]
         self.assertIn("环图 C", graph["name"])
         self.assertEqual(len(graph["vertices"]), len(graph["edges"]))
@@ -212,6 +215,24 @@ class DrawingConversationTests(unittest.TestCase):
         self.assertNotIn("document", overview)
         for label in ("完全二部图", "环图", "群", "零因子图", "布尔格"):
             self.assertIn(label, overview["answer"])
+
+    def test_model_interprets_open_requests_before_sampling(self):
+        for requirement, category, kind in (
+            ("画一个群", "group", "finite_group_cayley"),
+            ("两边各站几个，左边的人跟右边每个人握手，同一边就不握，人数你定", "complete_bipartite", "graph"),
+            ("想看看一个有最大和最小元素、每对元素都能找上下确界的例子，你自己选", "lattice", "hasse"),
+        ):
+            with self.subTest(requirement=requirement):
+                def completion(messages, **kwargs):
+                    self.assertEqual(json.loads(messages[-1]["content"])["requirement"], requirement)
+                    self.assertIn(category + " (", messages[0]["content"])
+                    return self.reply({"kind": "sample", "category": category, "answer": "图已经按定义构造。"})(messages, **kwargs)
+
+                result = generate_diagram({"requirement": requirement}, conversational=True, completion=completion)
+                self.assertEqual(result["action"], "generate")
+                self.assertEqual(result["kind"], kind)
+                self.assertIn(result["title"], result["answer"])
+                self.assertIn("图已经按定义构造。", result["answer"])
 
     def test_model_can_choose_a_catalogue_category_from_context(self):
         history = [
