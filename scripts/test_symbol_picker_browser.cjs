@@ -204,39 +204,44 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
   assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
   // A blank placeholder is an editable slot, not a signal to delete the whole formula.
-  await page.locator('#text').evaluate(input=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));});
+  const tailAfterRoot=draft.locator('.dmate-draft-text').last();
+  await tailAfterRoot.click();
   await customKey('fraction').click();
   const blankFraction=draft.locator('math-field').last();
   await blankFraction.waitFor();
   await page.keyboard.press('Backspace');
-  assert.equal(await draft.locator('math-field').count(),1,'Deleting inside one empty slot must not delete the other slots or their structure');
+  assert.equal(await draft.locator('math-field').count(),3,'Deleting inside one empty slot must not delete the other slots or their structure');
   assert.match(await blankFraction.evaluate(el=>el.getValue('latex')), /\\frac/,
    'The fraction structure must remain after deleting one empty placeholder');
 
-  // Backspace at the start of a completed formula removes the complete formula object.
-  await page.locator('#text').evaluate(input=>{
-   input.value='证明  next 中文';
-   input.setSelectionRange(input.value.length,input.value.length);
-   input.dispatchEvent(new Event('input',{bubbles:true}));
-  });
-  await customKey('root').click();
-  const lastFormula=draft.locator('math-field').last();
-  await lastFormula.evaluate(el=>{
-   el.value='\\sqrt{x}';
+  // Backspace at the start of a completed formula removes only that formula object.
+  await blankFraction.evaluate(el=>{
+   el.value='\\frac{x}{y}';
    el.dispatchEvent(new Event('input',{bubbles:true}));
    el.selection=0; el.position=0;
    const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
    sink.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,composed:true,cancelable:true}));
   });
-  assert.equal(await draft.locator('math-field').count(),1,'Backspace must remove a whole formula at its leading boundary');
-  // Delete at the end of the remaining formula must do the same.
+  assert.equal(await draft.locator('math-field').count(),2,'Backspace at a formula boundary must remove only that formula');
+
+  // Delete at the end of the next completed formula must do the same.
+  const rootFormula=draft.locator('math-field').last();
+  await rootFormula.evaluate(el=>{
+   el.value='\\sqrt{x}';
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+   el.selection=el.lastOffset; el.position=el.lastOffset;
+   const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
+   sink.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentForward',bubbles:true,composed:true,cancelable:true}));
+  });
+  assert.equal(await draft.locator('math-field').count(),1,'Delete at a formula boundary must remove only that formula');
+
   const firstFormula=draft.locator('math-field').first();
   await firstFormula.evaluate(el=>{
    el.selection=el.lastOffset; el.position=el.lastOffset;
    const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
    sink.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentForward',bubbles:true,composed:true,cancelable:true}));
   });
-  assert.equal(await draft.locator('math-field').count(),0,'Delete must remove a whole formula at its trailing boundary');
+  assert.equal(await draft.locator('math-field').count(),0,'Delete must remove the final formula at its trailing boundary');
   assert.equal(await page.locator('#text').isVisible(),true,'Removing the final formula must restore the native input');
   assert.equal(await page.locator('#text').inputValue(),'证明  next 中文','Deleting formulas must preserve surrounding prose');
   // Every custom structure keeps its own frame and accepts full-size input in every slot.
