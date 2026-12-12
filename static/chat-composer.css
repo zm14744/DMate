@@ -596,6 +596,8 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key {
     align-items:center !important;
     justify-content:center !important;
     box-sizing:border-box !important;
+    appearance:none !important;
+    -webkit-appearance:none !important;
     min-width:0 !important;
     min-height:36px !important;
     margin:0 !important;
@@ -603,6 +605,7 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key {
     border:0 !important;
     border-radius:0 !important;
     background:transparent !important;
+    background-image:none !important;
     color:var(--text-primary,#334155) !important;
     font-size:17px !important;
     line-height:1.15 !important;
@@ -633,8 +636,11 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:not(.is-text
 }
 /* Use the same neutral hover feedback as ordinary buttons. */
 body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:hover {
+    border:0 !important;
     border-color:transparent !important;
     background:transparent !important;
+    background-image:none !important;
+    box-shadow:none !important;
 }
 body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:focus-visible {
     outline:2px solid var(--dm-selected-ring,var(--text-secondary)) !important;
@@ -811,11 +817,11 @@ body[data-appearance-theme] .dmate-math-draft {
 
 /* Formula keycaps are static vector shapes: the picker never waits for MathLive. */
 .dmate-template-preview {
-    display:block; width:20px; height:17px; max-width:100%;
+    display:block; width:28px; height:23px; max-width:100%;
     margin:auto; pointer-events:none; overflow:visible;
 }
 .dmate-template-preview rect,.dmate-template-preview path {
-    fill:none; stroke:currentColor; stroke-width:2;
+    fill:none; stroke:currentColor; stroke-width:1.5;
     stroke-linecap:round; stroke-linejoin:round;
 }
 .dmate-template-preview text { fill:currentColor; stroke:none; font-family:serif; text-anchor:middle; }
