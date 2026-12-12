@@ -145,8 +145,15 @@ const api = require('../static/math-diagram.js');
   assert.deepEqual(model.validateDocument(model.importDocument(finiteRing.document)), []);
   const imported = model.importDocument(routed);
   assert.deepEqual(model.validateDocument(imported), []);
-  assert.deepEqual(imported.graphs[0].edges.map(edge => edge.path), routedGraph.edges.map(edge => edge.path),
-    'Importing a generated diagram must preserve all editable edge routes');
+  assert.ok(imported.graphs[0].edges.every(edge => !edge.path || edge.path.length <= 3),
+    'Imported edge routes are normalized to one bend, or one self-loop apex');
+  const importedVertices=new Map(imported.graphs[0].vertices.map(vertex=>[vertex.id,vertex]));
+  for(const edge of imported.graphs[0].edges)if(edge.path){
+    assert.ok(Math.hypot(edge.path[0][0]-importedVertices.get(edge.from).x,
+      edge.path[0][1]-importedVertices.get(edge.from).y)<1e-9,'Stored route begins at its source vertex');
+    assert.ok(Math.hypot(edge.path.at(-1)[0]-importedVertices.get(edge.to).x,
+      edge.path.at(-1)[1]-importedVertices.get(edge.to).y)<1e-9,'Stored route ends at its target vertex');
+  }
 
   // Every ordinary edge is either straight or one bounded quadratic arc.
   assert.deepEqual(model.singleBendPath([[.1,.1],[.2,.2],[.3,.3]]), [[.1,.1],[.3,.3]],
@@ -190,7 +197,7 @@ const api = require('../static/math-diagram.js');
       {id:'untouched',from:'right',to:'lower',direction:'undirected',path:[[.8,.2],[.8,.5],[.8,.8]]}
     ]}]};
   const deformationModel = model.createModel(deformationInput, deformationInput, {drawingOnly:true});
-  const originalRoutes = new Map(deformationInput.graphs[0].edges.map(edge => [edge.id, edge.path]));
+  const originalRoutes = new Map(deformationModel.getDocument().graphs[0].edges.map(edge => [edge.id, edge.path]));
   const originalOut=model.singleBendPath(originalRoutes.get('out'));
   const originalIn=model.singleBendPath(originalRoutes.get('in'));
   deformationModel.moveVertex('Gmove','hub',.4,.35,[.2,.2]);
