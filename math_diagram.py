@@ -1047,6 +1047,10 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 if overview is not None:
                     return {"ok": True, "action": "guidance", "answer": overview}
                 if _guidance_only_request(requirement):
+                    if not re.search(r"解释|讲解|讲讲|说明|指导|分析|检查|告诉|说说|画法|\b(?:explain|describe|check|tell|steps|how|why)\b",
+                                     requirement, flags=re.I):
+                        return {"ok": True, "action": "guidance",
+                                "answer": localized("已保留当前画板。", "The current drawing is preserved.", language)}
                     result = guide_drawing(guidance_payload, completion=completion)
                     return {"ok": True, "action": "guidance", "answer": result["answer"]}
             except DrawingGuidanceError as error:

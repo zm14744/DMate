@@ -238,13 +238,19 @@ class DrawingConversationTests(unittest.TestCase):
         graph = result["document"]["graphs"][0]
         self.assertTrue(graph["directed"] and graph["weighted"])
 
+    def test_stopping_drawing_needs_no_model(self):
+        for requirement in ("先别改图了", "不用画图", "Do not draw"):
+            result = generate_diagram({"requirement": requirement}, conversational=True, completion=self.unexpected)
+            self.assertEqual(result["action"], "guidance")
+            self.assertNotIn("document", result)
+
     def test_explicit_text_guidance_remains_read_only(self):
         def completion(messages, **kwargs):
             self.assertIn("不能凭空添加", messages[0]["content"])
             self.assertNotIn("response_format", kwargs)
             return {"ok": True, "content": "先确定偏序关系，再去掉传递边。"}
 
-        for requirement in ("不要帮我画一个环图，只解释画法", "不用画图，讲讲画法", "先别改图了"):
+        for requirement in ("不要帮我画一个环图，只解释画法", "不用画图，讲讲画法"):
             result = generate_diagram({"requirement": requirement}, conversational=True, completion=completion)
             self.assertEqual(result, {"ok": True, "action": "guidance", "answer": "先确定偏序关系，再去掉传递边。"})
 
