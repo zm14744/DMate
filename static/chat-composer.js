@@ -302,9 +302,8 @@
         // Keep the textarea as the application's serialized message model.
         // Its visible replacement exists only for drafts containing formulas.
         let rich = null, activePart = null, lastSource = null, pendingRestore = false;
-        let richComposing = false, richCommitUntil = 0, destroyed = false;
+        let richComposing = false, composingFormula = null, richCommitUntil = 0, destroyed = false;
         const textRanges = new WeakMap();
-        const formulaDeletionCleanups = new WeakMap();
         const isMath = node => node?.localName === 'math-field';
         const compact = () => Boolean(win.matchMedia?.('(max-width:1100px), (pointer:coarse)').matches);
         function plainText(node) { return (node?.innerText || '').replace(/\u00a0/g,' '); }
@@ -340,65 +339,151 @@
             part.addEventListener('input',event => {
                 event.stopPropagation(); activePart = part; saveTextRange(part); syncDraft();
             });
-            function removeAdjacentFormula(direction,event) {
+            function enterAdjacentFormula(direction,event,deleteContent) {
+                if (input.disabled || input.readOnly) return;
                 saveTextRange(part);
                 const [start,end] = textRanges.get(part) || [0,0];
-                if (start !== end) return false;
-                const text = plainText(part);
-                const adjacent = direction === 'backward' && start === 0 ? part.previousElementSibling
-                    : direction === 'forward' && start === text.length ? part.nextElementSibling : null;
-                if (!isMath(adjacent)) return false;
-                event.preventDefault(); event.stopPropagation();
+                if (start !== end) return;
                 const backward = direction === 'backward';
-                const candidate = backward ? adjacent.previousElementSibling : adjacent.nextElementSibling;
-                const other = candidate && !isMath(candidate) ? candidate : null;
-                const left = backward ? plainText(other) : text;
-                const right = backward ? text : plainText(other);
-                formulaDeletionCleanups.get(adjacent)?.();
-                formulaDeletionCleanups.delete(adjacent);
-                adjacent.remove(); other?.remove();
-                part.textContent = left+right;
-                const caret = left.length;
-                textRanges.set(part,[caret,caret]);
-                syncDraft();
-                if (rich?.querySelector('math-field')) {
-                    placeTextCaret(part,caret);
-                } else {
-                    closeRich();
-                    focusSafely(input);
-                    try { input.setSelectionRange(caret,caret); } catch (_error) {}
-                    input.dispatchEvent(new win.Event('input',{bubbles:true}));
-                }
-                return true;
+                const textEdge = backward ? 0 : plainText(part).length;
+                if (start !== textEdge) return;
+                const field = backward ? part.previousElementSibling : part.nextElementSibling;
+                if (!isMath(field)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                focusSafely(field);
+                field.position = backward ? field.lastOffset : 0;
+                if (deleteContent) field.executeCommand(backward ? 'deleteBackward' : 'deleteForward');
             }
             part.addEventListener('keydown',event => {
-                if (event.isComposing || richComposing || event.keyCode === 229 || Date.now() < richCommitUntil) return;
-                if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-                    event.preventDefault(); if (!input.disabled && !input.readOnly) onSend?.(); return;
+                if (event.isComposing || richComposing || event.keyCode === 229
+                    || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    if (Date.now() >= richCommitUntil && !input.disabled && !input.readOnly) onSend?.();
+                    return;
                 }
-                const direction = event.key === 'Backspace' ? 'backward' : event.key === 'Delete' ? 'forward' : null;
-                if (direction) removeAdjacentFormula(direction,event);
+                const backward = event.key === 'Backspace' || event.key === 'ArrowLeft';
+                const forward = event.key === 'Delete' || event.key === 'ArrowRight';
+                if (backward || forward) {
+                    enterAdjacentFormula(backward ? 'backward' : 'forward',event,
+                        event.key === 'Backspace' || event.key === 'Delete');
+                }
             });
             part.addEventListener('beforeinput',event => {
-                if (event.isComposing || richComposing || Date.now() < richCommitUntil) return;
-                const direction = event.inputType?.endsWith('Backward') ? 'backward'
-                    : event.inputType?.endsWith('Forward') ? 'forward' : null;
-                if (direction) removeAdjacentFormula(direction,event);
+                if (event.isComposing || richComposing) return;
+                const backward = event.inputType === 'deleteContentBackward';
+                if (backward || event.inputType === 'deleteContentForward') {
+                    enterAdjacentFormula(backward ? 'backward' : 'forward',event,true);
+                }
             },true);
             return part;
         }
+        function attachMathKeyboard(field) {
+            let keyboardRoot;
+            let savedSelection = null;
+            let lastCommit = '';
+            let replaying = false;
+
+            function onCompositionStart() {
+                composingFormula = field;
+                lastCommit = '';
+                savedSelection = field.selectionIsCollapsed ? null : field.selection;
+                // Native composition starts by structurally deleting the selection.
+                // Keep the selected atoms (especially an empty fraction slot) during preedit.
+                if (savedSelection) field.position = Math.min(...savedSelection.ranges.flat());
+            }
+
+            function onCompositionEnd(event) {
+                if (composingFormula !== field) return;
+                composingFormula = null;
+                richCommitUntil = Date.now() + 40;
+                lastCommit = event.data || '';
+                const selection = savedSelection;
+                savedSelection = null;
+                const ascii = /^[\x20-\x7e]+$/.test(lastCommit);
+                if (!ascii && !selection) return;
+
+                // Let MathLive remove its native preedit, then restore the original selection.
+                const sink = event.target;
+                event.stopImmediatePropagation();
+                sink.dispatchEvent(new win.CompositionEvent('compositionend',{bubbles:true,data:''}));
+                if (selection) field.selection = selection;
+                if (!lastCommit || input.disabled || input.readOnly) return;
+
+                // Interleave keydown and input just as the hardware keyboard does.
+                // A recognized shortcut consumes its keydown and supplies its own input.
+                replaying = true;
+                try {
+                    for (const key of ascii ? lastCommit : [lastCommit]) {
+                        if (ascii && !sink.dispatchEvent(new win.KeyboardEvent('keydown',{
+                            key,bubbles:true,cancelable:true
+                        }))) continue;
+                        sink.dispatchEvent(new win.InputEvent('input',{
+                            data:key,inputType:'insertText',bubbles:true
+                        }));
+                    }
+                } finally {
+                    replaying = false;
+                }
+            }
+
+            function onKeydown(event) {
+                if (replaying) return;
+                const composing = composingFormula === field || event.isComposing || event.keyCode === 229;
+                if (event.key === 'Enter' && (composing || Date.now() < richCommitUntil)) {
+                    // Keep the active IME's default action for Return.
+                    if (!composing) event.preventDefault();
+                    event.stopImmediatePropagation();
+                } else if (!composing) {
+                    lastCommit = '';
+                }
+            }
+
+            function onInput(event) {
+                if (replaying || !lastCommit || event.data !== lastCommit) return;
+                if (Date.now() >= richCommitUntil && event.inputType !== 'insertFromComposition') return;
+                if (!['insertCompositionText','insertFromComposition','insertText'].includes(event.inputType)) return;
+                // Some keyboards send the committed text again after compositionend.
+                event.target.textContent = '';
+                event.stopImmediatePropagation();
+            }
+
+            function onBeforeInput(event) {
+                if (event.defaultPrevented || event.isComposing || composingFormula === field
+                    || input.disabled || input.readOnly) return;
+                const command = event.inputType === 'deleteContentBackward' ? 'deleteBackward'
+                    : event.inputType === 'deleteContentForward' ? 'deleteForward' : null;
+                if (!command) return;
+                // OS keyboards can send deletion without a physical keydown.
+                event.preventDefault();
+                field.executeCommand(command);
+            }
+
+            return function enableNativeKeyboard() {
+                const shadow = field.shadowRoot;
+                const sink = shadow?.querySelector('[part~="keyboard-sink"]');
+                if (!sink) return;
+                sink.setAttribute('inputmode','text');
+                if (keyboardRoot === shadow) return;
+                keyboardRoot = shadow;
+                // Shadow capture precedes MathLive's listeners on the keyboard sink.
+                for (const [type,handler] of [
+                    ['compositionstart',onCompositionStart],['compositionend',onCompositionEnd],
+                    ['keydown',onKeydown],['beforeinput',onBeforeInput],['input',onInput]
+                ]) {
+                    shadow.addEventListener(type,event => {
+                        if (event.target.matches?.('[part~="keyboard-sink"]')) handler(event);
+                    },true);
+                }
+            };
+        }
+
         function makeFormula(latex) {
             const field = createMathfield(doc,latex);
             field.className = 'dmate-draft-formula';
             field.setAttribute('aria-label',uiText('数学符号'));
-            // MathLive 0.108.1 uses an open shadow-root keyboard sink with
-            // inputmode=none. Enable the OS keyboard before its pointer handler
-            // focuses that sink. Do not open a second, full-screen keyboard.
-            function enableNativeKeyboard() {
-                const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
-                if (sink) sink.setAttribute('inputmode','text');
-                bindKeyboardSink();
-            }
+            const enableNativeKeyboard = attachMathKeyboard(field);
             field.addEventListener('focus',() => { activePart = field; enableNativeKeyboard(); });
             field.addEventListener('pointerdown',() => {
                 activePart = field; enableNativeKeyboard();
@@ -414,107 +499,10 @@
             field.addEventListener('mount',enableNativeKeyboard);
             win.queueMicrotask(enableNativeKeyboard);
             field.addEventListener('input',event => {
-                event.stopPropagation(); activePart = field; syncDraft();
-            });
-            function removeFormulaAtBoundary(direction) {
-                if (!rich || !rich.contains(field)) return;
-                const children = Array.from(rich.children);
-                const index = children.indexOf(field);
-                const previous = field.previousElementSibling;
-                const next = field.nextElementSibling;
-                const leftPart = previous && !isMath(previous) ? previous : null;
-                const rightPart = next && !isMath(next) ? next : null;
-                const left = plainText(leftPart);
-                const right = plainText(rightPart);
-                const cursorBefore = children.slice(0,index).reduce((length,part) =>
-                    length + (isMath(part) ? part.getValue('latex').length + 2 : plainText(part).length),0);
-                const target = leftPart || rightPart || makeText('');
-                const caret = leftPart ? left.length : 0;
-                if (!leftPart && !rightPart) rich.insertBefore(target,field);
-                if (leftPart) {
-                    leftPart.textContent = left + right;
-                    textRanges.set(leftPart,[caret,caret]);
-                } else {
-                    target.textContent = left + right;
-                    textRanges.set(target,[0,0]);
-                }
-                formulaDeletionCleanups.get(field)?.();
-                formulaDeletionCleanups.delete(field);
-                field.remove();
-                if (rightPart && rightPart !== target) rightPart.remove();
+                event.stopPropagation();
+                if (composingFormula === field) return;
+                activePart = field;
                 syncDraft();
-                if (rich?.querySelector('math-field')) {
-                    if (rich.contains(target)) placeTextCaret(target,caret);
-                } else {
-                    const plain = input.value;
-                    closeRich();
-                    focusSafely(input);
-                    const position = Math.min(cursorBefore,plain.length);
-                    try { input.setSelectionRange(position,position); } catch (_error) {}
-                    input.dispatchEvent(new win.Event('input',{bubbles:true}));
-                }
-            }
-            function handleFormulaDeletion(event) {
-                if (!event.composedPath?.().includes(field)) return;
-                if (event.isComposing || event.keyCode === 229 || input.disabled || input.readOnly) return;
-                const direction = event.type === 'keydown'
-                    ? (event.key === 'Backspace' ? 'backward' : event.key === 'Delete' ? 'forward' : null)
-                    : (event.inputType?.endsWith('Backward') ? 'backward' : event.inputType?.endsWith('Forward') ? 'forward' : null);
-                if (!direction) return;
-                const range = field.selection?.ranges?.[0] || [field.position,field.position];
-                const start = Math.min(range[0],range[1]);
-                const end = Math.max(range[0],range[1]);
-                const collapsed = start === end;
-                const wholeSelection = !collapsed && start <= 0 && end >= field.lastOffset;
-                const atBoundary = collapsed && (direction === 'backward' ? start <= 0 : end >= field.lastOffset);
-                const hasUnfilledSlots = /\\placeholder/.test(field.getValue('latex') || '');
-                // Never let the browser remove the entire math-field while it
-                // still contains editable slots. Selected placeholders remain
-                // editable by MathLive; boundary deletion is safely ignored.
-                if (hasUnfilledSlots) {
-                    if (collapsed && atBoundary) {
-                        event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
-                    }
-                    return;
-                }
-                if (!wholeSelection && !atBoundary) return;
-                event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
-                removeFormulaAtBoundary(direction);
-            }
-            function handleNativeDeletion(event) {
-                if (event.defaultPrevented || event.isComposing || input.disabled || input.readOnly) return;
-                const command = event.inputType === 'deleteContentBackward' ? 'deleteBackward'
-                    : event.inputType === 'deleteContentForward' ? 'deleteForward' : null;
-                if (!command) return;
-                // Some OS keyboards send beforeinput without a Backspace or Delete keydown.
-                event.preventDefault();
-                field.executeCommand(command);
-            }
-            let keyboardSink = null;
-            function bindKeyboardSink() {
-                const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
-                if (!sink || sink === keyboardSink) return;
-                unbindKeyboardSink();
-                keyboardSink = sink;
-                sink.addEventListener('keydown',handleFormulaDeletion,true);
-                sink.addEventListener('beforeinput',handleFormulaDeletion,true);
-                sink.addEventListener('beforeinput',handleNativeDeletion,true);
-            }
-            function unbindKeyboardSink() {
-                keyboardSink?.removeEventListener('keydown',handleFormulaDeletion,true);
-                keyboardSink?.removeEventListener('beforeinput',handleFormulaDeletion,true);
-                keyboardSink?.removeEventListener('beforeinput',handleNativeDeletion,true);
-            }
-            field.addEventListener('keydown',handleFormulaDeletion,true);
-            field.addEventListener('beforeinput',handleFormulaDeletion,true);
-            doc.addEventListener('keydown',handleFormulaDeletion,true);
-            doc.addEventListener('beforeinput',handleFormulaDeletion,true);
-            formulaDeletionCleanups.set(field,() => {
-                doc.removeEventListener('keydown',handleFormulaDeletion,true);
-                doc.removeEventListener('beforeinput',handleFormulaDeletion,true);
-                field.removeEventListener('keydown',handleFormulaDeletion,true);
-                field.removeEventListener('beforeinput',handleFormulaDeletion,true);
-                unbindKeyboardSink();
             });
             field.addEventListener('move-out',event => {
                 const direction = event.detail?.direction;
@@ -530,11 +518,8 @@
         function closeRich() {
             if (!rich) return;
             if (isMath(activePart)) win.mathVirtualKeyboard?.hide();
-            for (const field of rich.querySelectorAll('math-field')) {
-                formulaDeletionCleanups.get(field)?.();
-                formulaDeletionCleanups.delete(field);
-            }
             rich.remove(); rich = null; activePart = null; lastSource = null;
+            richComposing = false; composingFormula = null;
             host.classList.remove('dmate-math-draft-active');
             input.removeAttribute('aria-hidden');
         }
@@ -957,7 +942,7 @@
 
         return {
             refreshPosition: positionSymbolPanel,
-            canSubmit: () => !richComposing && Date.now() >= richCommitUntil,
+            canSubmit: () => !richComposing && !composingFormula && Date.now() >= richCommitUntil,
             refresh() {
                 toggle.disabled = Boolean(input.disabled || input.readOnly);
                 if (toggle.disabled && opened) setOpen(false);
@@ -1147,10 +1132,10 @@
         const compositionEnd = () => { composing = false; commitUntil = Date.now() + 40; refresh(); };
         function keydown(event) {
             if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
-                || composing || event.isComposing || event.keyCode === 229 || Date.now() < commitUntil) return;
+                || composing || event.isComposing || event.keyCode === 229) return;
             // Enter submits on every device; Shift+Enter remains a newline.
             event.preventDefault();
-            if (!input.disabled && !input.readOnly) options.onSend?.();
+            if (Date.now() >= commitUntil && !input.disabled && !input.readOnly) options.onSend?.();
         }
         const widthObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => {
             const width = input.clientWidth;

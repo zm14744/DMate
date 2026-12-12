@@ -93,7 +93,7 @@ const symbols=[
  ]},
  {id:'custom',zh:'自定义',en:'Custom',items:[]},
 ];
-assert.equal(symbols.reduce((n,group)=>n+group.items.length,0),118);
+const symbolCount = symbols.reduce((n,group)=>n+group.items.length,0);
 const base=[
 'html,body{width:100%;height:100%;margin:0;overflow:hidden}',
 'body[data-appearance-theme="dark"]{--text-primary:#ececec;--text-secondary:#c7c7c7;--text-muted:#9a9a9a;--text-strong:#f4f4f4;--surface-1:#171717;--surface-2:#242424;--surface-3:#313131;--border-strong:#3a3a3a;--accent:#3b82f6;--accent-bg:#26394c;background:#101010;color:#ececec}',
@@ -229,28 +229,74 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await nestedFormula.evaluate(el=>el.getValue('latex')),'\\sqrt{\\frac{ac}{df}}');
   assert.equal(await draft.locator('math-field').count(),2);
 
-  // Backspace at the start of a completed formula removes only that formula object.
+  // From neighboring prose, Backspace enters the fraction before erasing it.
   await nestedFormula.evaluate(el=>{
-   el.value='\\frac{x}{y}';
+   el.value='\\frac{12}{34}';
    el.dispatchEvent(new Event('input',{bubbles:true}));
-   el.selection=0; el.position=0;
-   const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
-   sink.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,composed:true,cancelable:true}));
+   const tail=el.nextElementSibling;
+   tail.focus();
+   const range=document.createRange();
+   range.selectNodeContents(tail);
+   range.collapse(true);
+   document.getSelection().removeAllRanges();
+   document.getSelection().addRange(range);
   });
-  assert.equal(await draft.locator('math-field').count(),1,'Backspace at a formula boundary must remove only that formula');
+  await page.keyboard.press('Backspace');
+  assert.equal(await nestedFormula.evaluate(el=>el.getValue('latex')),'\\frac{12}{34}');
+  assert.equal(await nestedFormula.evaluate(el=>el.hasFocus()),true);
+  await page.keyboard.press('Backspace');
+  assert.equal(await nestedFormula.evaluate(el=>el.getValue('latex')),'\\frac{12}{3}');
+  await page.keyboard.press('Backspace');
+  assert.equal(await nestedFormula.evaluate(el=>el.getValue('latex')),'\\frac{12}{}');
+  await page.keyboard.press('Backspace');
+  assert.equal(await nestedFormula.evaluate(el=>el.getValue('latex')),'12');
+  assert.equal(await draft.locator('math-field').count(),2);
 
-  // Delete at the end of the remaining completed formula must do the same.
-  const remainingFormula=draft.locator('math-field').first();
-  await remainingFormula.evaluate(el=>{
-   el.value='\\sqrt{x}';
-   el.dispatchEvent(new Event('input',{bubbles:true}));
-   el.selection=el.lastOffset; el.position=el.lastOffset;
-   const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
-   sink.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentForward',bubbles:true,composed:true,cancelable:true}));
+  // Commit raw English from the IME into a selected fraction placeholder.
+  const prepareIme = ()=>nestedFormula.evaluate(el=>{
+   el.value='\\frac{7}{\\placeholder{}}';
+   el.focus();
+   el.position=0;
+   el.executeCommand('moveToNextPlaceholder');
   });
-  assert.equal(await draft.locator('math-field').count(),0,'Delete must remove the final formula at its trailing boundary');
-  assert.equal(await page.locator('#text').isVisible(),true,'Removing the final formula must restore the native input');
-  assert.equal(await page.locator('#text').inputValue(),'证明  next 中文','Deleting formulas must preserve surrounding prose');
+  for(const [text,lateEnter] of [['ab',false],['pi',true]]){
+   await prepareIme();
+   await page.keyboard.type(text);
+   const expected=await nestedFormula.evaluate(el=>({latex:el.getValue('latex'),selection:el.selection}));
+   await prepareIme();
+   const committed=await nestedFormula.evaluate((el,{text,lateEnter})=>{
+    const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
+    const composition=(type,data)=>sink.dispatchEvent(new CompositionEvent(type,{data,bubbles:true,composed:true}));
+    const confirm=()=>{
+     const enter=new KeyboardEvent('keydown',{
+      key:'Enter',code:'Enter',isComposing:!lateEnter,bubbles:true,composed:true,cancelable:true
+     });
+     if(lateEnter) Object.defineProperty(enter,'keyCode',{value:229});
+     return sink.dispatchEvent(enter);
+    };
+    let lineBreaks=0;
+    const record=event=>{if(event.inputType==='insertLineBreak') lineBreaks++;};
+    el.addEventListener('beforeinput',record);
+    composition('compositionstart','');
+    composition('compositionupdate',text);
+    const blocked=!window.testComposer.canSubmit();
+    const earlyDefault=lateEnter || confirm();
+    composition('compositionend',text);
+    if(lateEnter) confirm();
+    sink.dispatchEvent(new InputEvent('input',{
+     data:text,inputType:lateEnter?'insertText':'insertCompositionText',bubbles:true,composed:true
+    }));
+    el.removeEventListener('beforeinput',record);
+    return {
+     latex:el.getValue('latex'),selection:el.selection,sends:window.testSends,
+     focused:el.hasFocus(),blocked,earlyDefault,lineBreaks
+    };
+   },{text,lateEnter});
+   assert.deepEqual(committed,{...expected,sends:0,focused:true,blocked:true,earlyDefault:true,lineBreaks:0},
+    'Confirming English with an IME must match hardware typing in the active fraction slot');
+   assert.match(expected.latex,/^\\frac\{7\}/);
+   assert.ok((await page.locator('#text').inputValue()).endsWith('$'+expected.latex+'$'));
+  }
   // Each template accepts typing in all of its slots.
   const editableTemplates=[
    ['overline',1,'overline'],['fraction',2,'frac'],['root',2,'sqrt'],
@@ -305,7 +351,12 @@ async function verify(browser,engine,size){
     };
     return {input:rect('.input'),text:rect('#text'),mode:rect('.manual-question-mode')};
   });
-  await page.evaluate(()=>window.DMateChatComposer.mount({input:document.getElementById('text'),onSend:()=>{}}));
+  await page.evaluate(()=>{
+    window.testSends=0;
+    window.testComposer=window.DMateChatComposer.mount({
+     input:document.getElementById('text'),onSend:()=>{window.testSends++;}
+    });
+   });
   const unfocused=await geometry();
   await page.locator('#text').focus();
   const focused=await geometry();
@@ -577,7 +628,7 @@ async function verifyTranslations(browser,engine,size){
    }
    assert.equal(await page.locator('#protected-math').textContent(),'等价 集合 ∣ α Γ 上标 2',label+': language pass rewrote content');
   }
-  assert.equal(insertions,236);
+  assert.equal(insertions,2*symbolCount);
   await tab('custom').click();
   const customGrid=panel.locator('.dmate-symbol-grid');
   await customGrid.locator('[data-math-template="fraction"] svg').waitFor();

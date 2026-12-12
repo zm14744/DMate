@@ -36,7 +36,7 @@ RUN --mount=type=bind,source=scripts/generate_icons.py,target=/opt/dmate-icon-bu
 
 # Browser-only, pinned formula editor assets; never load a runtime CDN.
 FROM node:22-alpine AS web-mathlive
-RUN npm install --prefix /opt/dmate-mathlive --ignore-scripts --no-audit --no-fund mathlive@0.108.1 && \
+RUN npm install --prefix /opt/dmate-mathlive --ignore-scripts --no-audit --no-fund mathlive@0.111.4 && \
     mkdir -p /opt/dmate-web-mathlive && \
     cp /opt/dmate-mathlive/node_modules/mathlive/mathlive.min.js /opt/dmate-web-mathlive/ && \
     cp -R /opt/dmate-mathlive/node_modules/mathlive/fonts /opt/dmate-web-mathlive/
