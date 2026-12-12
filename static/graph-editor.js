@@ -804,7 +804,9 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
         return { getDocument: model.getDocument, getIsQuestion: () => isQuestion,
             validate: model.validate,
             replaceDocument: (value, {currentGraphId} = {}) => {
-                const normalized = importDocument(value);
+                const canonical = (useOverlay || options.previewOnly) && modelApi.ensureAnonymousLabels
+                    ? modelApi.ensureAnonymousLabels(value) : value;
+                const normalized = importDocument(canonical);
                 const issues = validateDocument(normalized);
                 if (issues.length) throw new Error(issues[0]);
                 const selected = options.drawingOnly ? currentGraphId ?? currentGraph : undefined;
