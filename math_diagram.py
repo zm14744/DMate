@@ -1118,7 +1118,10 @@ def generate_diagram(payload, *, completion=None, conversational=False):
             source["program_facts"] = inspect_drawing(source["document"])
 
         category = example_type(requirement)
-        if category is not None:
+        if category is not None and (
+            conversational or category in ("group", "hasse")
+            or re.search(r"随机|随便|任意|任选|\b(?:random(?:ly)?|any|an example of)\b", requirement, flags=re.I)
+        ):
             return _draw_example(category, requirement, language, conversational)
 
         scope_requirement = requirement

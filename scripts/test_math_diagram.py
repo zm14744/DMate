@@ -199,6 +199,9 @@ class DrawingConversationTests(unittest.TestCase):
                 result = generate_diagram({"requirement": requirement}, conversational=True, completion=unexpected)
                 self.assertEqual(result["action"], "generate")
                 self.assertIn(result["kind"], kinds)
+        ring = generate_diagram({"requirement": "随机画一个环"}, completion=unexpected)
+        self.assertIn(ring["kind"], {"hasse", "zero_divisor_graph"})
+
         cycle = generate_diagram({"requirement": "随机画一个环图"}, conversational=True, completion=unexpected)
         graph = cycle["document"]["graphs"][0]
         self.assertIn("环图 C", graph["name"])
