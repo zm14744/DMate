@@ -6954,6 +6954,7 @@ function isSessionExerciseRequest(session, text) {
         if (!message || message.role !== "user" || message.isError || message.isNotice) continue;
         if (skipLatest) { skipLatest = false; continue; }
         const previous = String(message.text || "").trim();
+        if (message.source === "ocr") return false;
         if (!previous || isContextDependentChatFollowUp(previous)) continue;
         if (isExerciseRequestText(previous) || message.manualIsQuestion === true
             || /^(?:设(?!计|置)|已知|给定|若|求(?:解|值|证)?|证明|计算|判断|let\b|given\b|suppose\b|find\b|compute\b|prove\b|show\s+that\b)/i.test(previous)) return true;
@@ -6967,10 +6968,13 @@ function conversationTaskStartIndex(session, latestIndex) {
     for (let index = latestIndex; index >= 0; index--) {
         const message = session?.messages?.[index];
         if (!message || message.role !== "user" || message.isError || message.isNotice || !message.text?.trim()) continue;
-        if (!isContextDependentChatFollowUp(message.text)) first = index;
+        // A newly supplied image is material in its own right. References in
+        // its attached request must not make the image itself a dangling follow-up.
+        const followsPrior = message.source !== "ocr" && isContextDependentChatFollowUp(message.text);
+        if (!followsPrior) first = index;
         // Ordinary multi-turn chat is continuous by default. Only a complete
         // new problem or an explicit topic reset creates a hard history boundary.
-        if (!isContextDependentChatFollowUp(message.text)
+        if (!followsPrior
             && (looksLikeActualLearningProblem(message)
                 || /(?:换个话题|换个主题|换一个话题|开始新(?:任务|话题)|另一个问题|忘掉前面|不要管前面|new topic|switch (?:the )?topic|unrelated question|start (?:a )?new task)/i.test(message.text))) return index;
     }
