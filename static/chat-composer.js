@@ -390,6 +390,12 @@
             let savedSelection = null;
             let lastCommit = '';
             let replaying = false;
+            field.addEventListener('input',event => {
+                event.stopPropagation();
+                if (replaying || composingFormula === field) return;
+                activePart = field;
+                syncDraft();
+            });
 
             function onCompositionStart() {
                 composingFormula = field;
@@ -413,14 +419,14 @@
                 // Let MathLive remove its native preedit, then restore the original selection.
                 const sink = event.target;
                 event.stopImmediatePropagation();
-                sink.dispatchEvent(new win.CompositionEvent('compositionend',{bubbles:true,data:''}));
-                if (selection) field.selection = selection;
-                if (!lastCommit || input.disabled || input.readOnly) return;
-
-                // Interleave keydown and input just as the hardware keyboard does.
-                // A recognized shortcut consumes its keydown and supplies its own input.
                 replaying = true;
                 try {
+                    sink.dispatchEvent(new win.CompositionEvent('compositionend',{bubbles:true,data:''}));
+                    if (selection) field.selection = selection;
+                    if (!lastCommit || input.disabled || input.readOnly) return;
+
+                    // Interleave keydown and input just as the hardware keyboard does.
+                    // A recognized shortcut consumes its keydown and supplies its own input.
                     for (const key of ascii ? lastCommit : [lastCommit]) {
                         if (ascii && !sink.dispatchEvent(new win.KeyboardEvent('keydown',{
                             key,bubbles:true,cancelable:true
@@ -431,6 +437,8 @@
                     }
                 } finally {
                     replaying = false;
+                    activePart = field;
+                    syncDraft();
                 }
             }
 
@@ -504,12 +512,6 @@
             });
             field.addEventListener('mount',enableNativeKeyboard);
             win.queueMicrotask(enableNativeKeyboard);
-            field.addEventListener('input',event => {
-                event.stopPropagation();
-                if (composingFormula === field) return;
-                activePart = field;
-                syncDraft();
-            });
             field.addEventListener('move-out',event => {
                 const direction = event.detail?.direction;
                 const neighbor = direction === 'backward' ? field.previousElementSibling

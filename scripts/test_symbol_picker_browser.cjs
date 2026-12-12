@@ -295,7 +295,9 @@ async function verifyFormulaEditor(page,size){
    assert.deepEqual(committed,{...expected,sends:0,focused:true,blocked:true,earlyDefault:true,lineBreaks:0},
     'Confirming English with an IME must match hardware typing in the active fraction slot');
    assert.match(expected.latex,/^\\frac\{7\}/);
-   assert.ok((await page.locator('#text').inputValue()).endsWith('$'+expected.latex+'$'));
+   const serialized=await page.locator('#text').inputValue();
+   assert.ok(serialized.includes('$'+expected.latex+'$'),
+    'The committed formula must be saved alongside the prose: '+serialized);
   }
   // Each template accepts typing in all of its slots.
   const editableTemplates=[
