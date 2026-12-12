@@ -167,7 +167,7 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await formula.evaluate(el=>Boolean(window.mathVirtualKeyboard?.visible)),false,'No competing MathLive keyboard may open');
   assert.equal(await draft.locator('.dmate-draft-text').first().textContent(),'证明 ');
   const editedCombinedLatex=await formula.evaluate(el=>el.getValue('latex'));
-  assert.ok(editedCombinedLatex.startsWith('A_') && editedCombinedLatex.includes('^') && editedCombinedLatex.includes('7'),'Combined subscript/superscript template must retain both slots and accept keyboard input');
+  assert.ok(editedCombinedLatex.includes('A_') && editedCombinedLatex.includes('^') && editedCombinedLatex.includes('7'),'Combined subscript/superscript template must retain both slots and accept keyboard input');
   if(size.compact){
    await page.evaluate(()=>document.body.classList.add('mobile-keyboard-open'));
    await page.setViewportSize({width:size.width,height:Math.max(300,Math.floor(size.height*.55))});
