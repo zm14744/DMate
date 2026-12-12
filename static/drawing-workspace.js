@@ -8,6 +8,20 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
  const goodDocument=v=>v&&typeof v==='object'&&Array.isArray(v.graphs)&&v.graphs.length>0&&v.graphs.every(g=>g&&typeof g==='object'&&Array.isArray(g.vertices)&&Array.isArray(g.edges));
  const meaningfulDocument=v=>goodDocument(v)&&(String(v.body_text||'').trim()||v.graphs.some(g=>g.vertices.length||g.edges.length||String(g.name||'').trim()&&!['我的图形','图 1','图1'].includes(String(g.name).trim())));
  const caption=v=>String(v||'未命名绘图').trim().slice(0,80)||'未命名绘图';
+ const nameTokens={'¬':'NOT','∧':'AND','∨':'OR','→':'IMPLIES','↔':'IFF','⊕':'XOR','−':'NEG','-':'NEG','+':'PLUS','∞':'INF','∅':'EMPTY','∈':'IN','∉':'NOTIN','×':'X','⊗':'TIMES','·':''};
+ const asciiName=(value,fallback)=>{
+  const source=String(value??'').normalize('NFKC');let output='';
+  for(const character of source){
+   if(Object.prototype.hasOwnProperty.call(nameTokens,character)){output+=nameTokens[character];continue;}
+   if(/[A-Za-z0-9]/.test(character))output+=character;
+  }
+  return output.slice(0,80)||fallback;
+ };
+ const uniqueAsciiName=(value,fallback,used)=>{
+  const base=asciiName(value,fallback);let candidate=base,suffix=2;
+  while(used.has(candidate))candidate=base+suffix++;
+  used.add(candidate);return candidate;
+ };
  const fingerprint=v=>JSON.stringify(v);
  function mount(host,options={}){
   const doc=host.ownerDocument,win=doc.defaultView;
@@ -481,14 +495,17 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const identifiers=new Set(existing.map(graph=>graph.id));let index=1;
    while(identifiers.has('G'+index))index++;
    incoming.id=emptyInitial?current.graphs[0].id:'G'+index;
-   const names=incoming.edges.map(edge=>String(edge.edge_label||'').trim());
-   if(names.some(value=>!value)||new Set(names).size!==names.length){
-    for(const [index,edge]of incoming.edges.entries()){
-     const annotation=String(edge.edge_label||'').trim();
-     edge.edge_label='e'+(index+1)+(annotation?' · '+annotation:'');
-     edge.edge_label_is_explicit=true;
-    }
-   }
+   incoming.name=asciiName(incoming.name,'Graph'+(existing.length+1));
+   const vertexNames=new Set();
+   incoming.vertices.forEach((vertex,index)=>{
+    vertex.label=uniqueAsciiName(vertex.label??vertex.display_label,'V'+(index+1),vertexNames);
+    delete vertex.display_label;
+   });
+   const edgeNames=new Set();
+   incoming.edges.forEach((edge,index)=>{
+    edge.edge_label=uniqueAsciiName(edge.edge_label,'e'+(index+1),edgeNames);
+    edge.edge_label_is_explicit=true;
+   });
    if(typeof editor?.placeDrawingGraph!=='function')throw new Error(uiText('画板尚未准备完成，请稍后重试。'));
    const positioned=editor.placeDrawingGraph(incoming);
    const merged={...current,graphs:[...existing,positioned]};
