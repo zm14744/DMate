@@ -148,6 +148,34 @@ const api = require('../static/math-diagram.js');
   assert.deepEqual(imported.graphs[0].edges.map(edge => edge.path), routedGraph.edges.map(edge => edge.path),
     'Importing a generated diagram must preserve all editable edge routes');
 
+  // Every ordinary edge is either straight or one bounded quadratic arc.
+  assert.deepEqual(model.singleBendPath([[.1,.1],[.2,.2],[.3,.3]]), [[.1,.1],[.3,.3]],
+    'Collinear routes remain straight');
+  const knotLikeRoute=[[.1,.1],[.9,.9],[.1,.9],[.9,.1]];
+  const oneBend=model.singleBendPath(knotLikeRoute);
+  assert.equal(oneBend.length,3,'A route with many bends is reduced to one bend');
+  assert.ok(Math.abs(oneBend[1][1]-.1)<=.28+1e-12,
+    'The single bend is capped to a regular, bounded arc');
+  const oneBendStart=oneBend[0],oneBendEnd=oneBend[2],
+    oneBendControl=[2*oneBend[1][0]-(oneBendStart[0]+oneBendEnd[0])/2,
+      2*oneBend[1][1]-(oneBendStart[1]+oneBendEnd[1])/2],
+    sampledArc=Array.from({length:65},(_,index)=>{
+      const t=index/64,u=1-t;
+      return [u*u*oneBendStart[0]+2*u*t*oneBendControl[0]+t*t*oneBendEnd[0],
+        u*u*oneBendStart[1]+2*u*t*oneBendControl[1]+t*t*oneBendEnd[1]];
+    });
+  let previousAlong=-Infinity,side=0;
+  for(const point of sampledArc){
+    const along=point[0]-oneBendStart[0];
+    assert.ok(along>previousAlong,'The curve never reverses along its endpoint direction');
+    previousAlong=along;
+    const signedSide=point[1]-oneBendStart[1];
+    if(Math.abs(signedSide)>1e-10){
+      if(!side)side=Math.sign(signedSide);
+      assert.equal(Math.sign(signedSide),side,'The curve never changes sides or forms an S-bend');
+    }
+  }
+
   // Moving a high-degree vertex must deform every incident saved route smoothly,
   // not drag only the endpoint away from its original interior path.
   const deformationInput = {body_text:'', graphs:[{id:'Gmove', name:'Shared endpoint', directed:false, weighted:false,
@@ -163,22 +191,26 @@ const api = require('../static/math-diagram.js');
     ]}]};
   const deformationModel = model.createModel(deformationInput, deformationInput, {drawingOnly:true});
   const originalRoutes = new Map(deformationInput.graphs[0].edges.map(edge => [edge.id, edge.path]));
+  const originalOut=model.singleBendPath(originalRoutes.get('out'));
+  const originalIn=model.singleBendPath(originalRoutes.get('in'));
   deformationModel.moveVertex('Gmove','hub',.4,.35,[.2,.2]);
   const movedGraph = deformationModel.getDocument().graphs[0];
   const movedRoutes = new Map(movedGraph.edges.map(edge => [edge.id, edge.path]));
   const delta = [.2,.15];
+  assert.equal(movedRoutes.get('out').length,3,'Outgoing edge is reduced to one smooth bend');
   assert.deepEqual(movedRoutes.get('out')[0], [.4,.35], 'Outgoing route follows the moved vertex exactly');
   assert.deepEqual(movedRoutes.get('out').at(-1), originalRoutes.get('out').at(-1),
     'Outgoing route keeps its opposite endpoint fixed');
-  assert.ok(movedRoutes.get('out')[1][0] > originalRoutes.get('out')[1][0]
-    && movedRoutes.get('out')[1][0] < originalRoutes.get('out')[1][0] + delta[0],
-    'Outgoing route interior receives a gradual partial displacement');
+  assert.ok(Math.abs(movedRoutes.get('out')[1][0]-(originalOut[1][0]+delta[0]*.5))<1e-12
+    && Math.abs(movedRoutes.get('out')[1][1]-(originalOut[1][1]+delta[1]*.5))<1e-12,
+    'Outgoing single bend moves by exactly half the endpoint displacement');
+  assert.equal(movedRoutes.get('in').length,3,'Incoming edge is reduced to one smooth bend');
   assert.deepEqual(movedRoutes.get('in')[0], originalRoutes.get('in')[0],
     'Incoming route keeps its opposite endpoint fixed');
   assert.deepEqual(movedRoutes.get('in').at(-1), [.4,.35], 'Incoming route follows the moved vertex exactly');
-  assert.ok(movedRoutes.get('in')[2][1] > originalRoutes.get('in')[2][1]
-    && movedRoutes.get('in')[2][1] < originalRoutes.get('in')[2][1] + delta[1],
-    'Incoming route interior receives a gradual partial displacement');
+  assert.ok(Math.abs(movedRoutes.get('in')[1][0]-(originalIn[1][0]+delta[0]*.5))<1e-12
+    && Math.abs(movedRoutes.get('in')[1][1]-(originalIn[1][1]+delta[1]*.5))<1e-12,
+    'Incoming single bend moves by exactly half the endpoint displacement');
   assert.ok(movedRoutes.get('loop').every((point,index) => point.every((value,axis) =>
     Math.abs(value - (originalRoutes.get('loop')[index][axis] + delta[axis])) < 1e-12)),
     'A self-loop translates as a whole with its vertex');
