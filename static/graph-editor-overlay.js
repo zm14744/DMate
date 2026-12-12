@@ -253,8 +253,6 @@ function mount(host,o){
  const drawingGraphs=()=>o.model.getDocument().graphs;
  const graphById=id=>drawingGraphs().find(graph=>graph.id===id);
  const pos=(v,i,g,interactive=true)=>{
-  if(interactive&&active?.kind==='edge'&&(!o.drawingOnly||active.drawingGraphId===g.id)
-      &&[active.from,active.to].includes(v.id)&&finite(v.x)&&finite(v.y))return [v.x+active.end[0]-active.start[0],v.y+active.end[1]-active.start[1]];
   if(interactive&&ghost?.vertex===v.id&&(!o.drawingOnly||ghost.drawingGraphId===g.id))return ghost.pos;
   if(finite(v.x)&&finite(v.y))return [v.x,v.y];
   const b=g.bbox?.length===4?g.bbox:[0,0,1,1],a=i*Math.PI*2/Math.max(1,g.vertices.length)-Math.PI/2;
