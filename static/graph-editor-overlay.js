@@ -228,6 +228,40 @@ function mount(host,o){
  };
  const oppositeInk=ink=>ink==='#ffffff'?'#111827':'#ffffff';
  const pointsPath=points=>'M '+points.map(point=>point.join(' ')).join(' L ');
+ const smoothPath=points=>{
+  if(!Array.isArray(points)||points.length<3)return pointsPath(points||[]);
+  const clean=[];
+  for(const point of points){
+   if(!Array.isArray(point)||point.length!==2||!point.every(finite))continue;
+   const previous=clean.at(-1);
+   if(!previous||Math.hypot(point[0]-previous[0],point[1]-previous[1])>1e-5)clean.push(point);
+  }
+  if(clean.length<3)return pointsPath(clean);
+  const distance=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const add=(a,b,k)=>[a[0]+b[0]*k,a[1]+b[1]*k];
+  const subtract=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+  const scale=(a,k)=>[a[0]*k,a[1]*k];
+  const safe=value=>Math.max(1e-5,value);
+  let path='M '+clean[0].join(' ');
+  for(let i=0;i<clean.length-1;i++){
+   const p1=clean[i],p2=clean[i+1];
+   const p0=i>0?clean[i-1]:add(p1,subtract(p1,p2),1);
+   const p3=i+2<clean.length?clean[i+2]:add(p2,subtract(p2,p1),1);
+   const t0=-Math.sqrt(safe(distance(p0,p1))),t1=0;
+   const t2=Math.sqrt(safe(distance(p1,p2))),t3=t2+Math.sqrt(safe(distance(p2,p3)));
+   const dt=t2-t1;
+   const v10=scale(subtract(p1,p0),1/(t1-t0));
+   const v20=scale(subtract(p2,p0),1/(t2-t0));
+   const v21=scale(subtract(p2,p1),1/(t2-t1));
+   const v31=scale(subtract(p3,p1),1/(t3-t1));
+   const v32=scale(subtract(p3,p2),1/(t3-t2));
+   const m1=scale([v10[0]-v20[0]+v21[0],v10[1]-v20[1]+v21[1]],dt);
+   const m2=scale([v21[0]-v31[0]+v32[0],v21[1]-v31[1]+v32[1]],dt);
+   const c1=add(p1,m1,1/3),c2=add(p2,m2,-1/3);
+   path+=' C '+c1.join(' ')+' '+c2.join(' ')+' '+p2.join(' ');
+  }
+  return path;
+ };
  const quadraticPoints=(a,c,b,steps=24)=>{
   const out=[];
   for(let i=0;i<=steps;i++){
@@ -434,13 +468,14 @@ function mount(host,o){
     drawPoints=cubicPoints(p0,p1,p2,p3,48);
     curvePath='M '+p0.join(' ')+' C '+p1.join(' ')+' '+p2.join(' ')+' '+p3.join(' ');
    }else if(ghost?.edge===e.id){
-    center=px(ghost.pos);drawPoints=[a,center,b];
+    center=px(ghost.pos);drawPoints=[a,center,b];curvePath=smoothPath(drawPoints);
    }else if(pts){
     const vertex=e.from===e.to?g.vertices.find(v=>v.id===e.from):null;
     const shift=vertex&&finite(vertex.x)&&finite(vertex.y)?[a[0]/w-vertex.x,a[1]/h-vertex.y]:
       active?.kind==='edge'&&active.id===e.id?[active.end[0]-active.start[0],active.end[1]-active.start[1]]:[0,0];
     drawPoints=pts.map(p=>px([p[0]+shift[0],p[1]+shift[1]]));drawPoints[0]=a;drawPoints[drawPoints.length-1]=b;
     center=e.from===e.to?drawPoints.reduce((best,p)=>Math.hypot(p[0]-a[0],p[1]-a[1])>Math.hypot(best[0]-a[0],best[1]-a[1])?p:best,drawPoints[0]):drawPoints[Math.floor(drawPoints.length/2)];
+     curvePath=smoothPath(drawPoints);
    }else{
     const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],
           len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,
@@ -471,7 +506,7 @@ function mount(host,o){
     path.style.strokeDashoffset=-offset+'px';
    };
    for(const [index,run]of runs.entries()){
-    const {ink}=run,segment=runs.length===1?line:pointsPath(run.points),halo=E(d,'path',{d:segment,class:'dge-overlay-contrast-halo'});
+    const {ink}=run,segment=runs.length===1?line:smoothPath(run.points),halo=E(d,'path',{d:segment,class:'dge-overlay-contrast-halo'});
     halo.dataset.ink=oppositeInk(ink);halo.style.stroke=oppositeInk(ink);
     halo.style.strokeWidth=(chosen?6.2:4.8)/scale+'px';
     paintDash(halo,run.offset);
