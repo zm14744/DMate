@@ -210,6 +210,8 @@ async function verifyFormulaEditor(page,size){
   });
   assert.equal(await draft.locator('math-field').count(),0,'Delete must remove a whole formula at its trailing boundary');
   assert.equal(await page.locator('#text').isVisible(),true,'Removing the final formula must restore the native input');
+  assert.equal(await page.locator('#text').inputValue(),'证明  next 中文','Deleting formulas must preserve surrounding prose');
+  await page.locator('#text').evaluate(el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
   await page.locator('#text').click();
   await page.keyboard.type('normal text');
   assert.equal(await page.locator('#text').inputValue(),'normal text','Native input must work again after clearing formulas');
