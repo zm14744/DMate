@@ -138,6 +138,8 @@ async function verifyFormulaEditor(page,size){
   const draft=page.locator('.dmate-math-draft');
   const formula=draft.locator('math-field');
   await formula.waitFor();
+  assert.equal(await formula.evaluate(el=>el.hasFocus()),true,
+   'A newly inserted custom structure must receive keyboard focus, including on touch devices');
   assert.equal(await page.locator('#text').isVisible(),false);
   assert.equal(await formula.evaluate(el=>typeof el.insert),'function');
   assert.equal(await formula.evaluate(el=>el.mathVirtualKeyboardPolicy),'manual');
@@ -201,9 +203,24 @@ async function verifyFormulaEditor(page,size){
   await customKey('root').click();
   assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
   assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
-  // Backspace at the start of a formula removes the complete formula object.
+  // A blank placeholder is an editable slot, not a signal to delete the whole formula.
+  await page.locator('#text').evaluate(input=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));});
+  await customKey('fraction').click();
+  const blankFraction=draft.locator('math-field').last();
+  await blankFraction.waitFor();
+  await page.keyboard.press('Backspace');
+  assert.equal(await draft.locator('math-field').count(),1,'Deleting inside one empty slot must not delete the other slots or their structure');
+  assert.match(await blankFraction.evaluate(el=>el.getValue('latex')), /\\frac/,
+   'The fraction structure must remain after deleting one empty placeholder');
+
+  // Backspace at the start of a completed formula removes the complete formula object.
+  await page.locator('#text').evaluate(input=>{input.value='证明  next 中文';input.dispatchEvent(new Event('input',{bubbles:true}));});
+  await tail.click();
+  await customKey('root').click();
   const lastFormula=draft.locator('math-field').last();
   await lastFormula.evaluate(el=>{
+   el.value='\\sqrt{x}';
+   el.dispatchEvent(new Event('input',{bubbles:true}));
    el.selection=0; el.position=0;
    const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
    sink.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,composed:true,cancelable:true}));
@@ -219,6 +236,33 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await draft.locator('math-field').count(),0,'Delete must remove a whole formula at its trailing boundary');
   assert.equal(await page.locator('#text').isVisible(),true,'Removing the final formula must restore the native input');
   assert.equal(await page.locator('#text').inputValue(),'证明  next 中文','Deleting formulas must preserve surrounding prose');
+  // Every custom structure keeps its own frame and accepts full-size input in every slot.
+  const editableTemplates=[
+   ['overline',1,'overline'],['fraction',2,'frac'],['root',2,'sqrt'],
+   ['vector',1,'vec'],['hat',1,'hat'],['sum',3,'sum'],['product',3,'prod'],
+   ['binomial',2,'binom'],['both',3,'_'],['matrix',4,'bmatrix'],['det',4,'vmatrix'],
+   ['cases',4,'cases'],['indexed-union',3,'bigcup'],['indexed-intersection',3,'bigcap']
+  ];
+  for(const [id,slots,structure] of editableTemplates){
+   await page.locator('#text').evaluate(input=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));});
+   await customKey(id).click();
+   const field=draft.locator('math-field').last();
+   await field.waitFor();
+   assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': newly inserted structure must own keyboard focus');
+   const initial=await field.evaluate(el=>el.getValue('latex'));
+   assert.match(initial,/\\displaystyle\\placeholder/,id+': empty slots must retain full-size display style');
+   for(let slot=0;slot<slots;slot++){
+    if(slot>0) await field.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
+    await page.keyboard.type(String.fromCharCode(97+slot));
+   }
+   const latex=await field.evaluate(el=>el.getValue('latex'));
+   assert.ok(latex.toLowerCase().includes(structure.toLowerCase()),id+': structure disappeared after typing');
+   for(let slot=0;slot<slots;slot++){
+    assert.ok(latex.includes(String.fromCharCode(97+slot)),id+': input in slot '+(slot+1)+' was lost');
+   }
+   assert.equal(await draft.locator('math-field').count(),1,id+': typing must not replace the formula with plain text');
+   assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': formula must retain focus while editing');
+  }
   await page.locator('#text').evaluate(el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
   await page.locator('#text').click();
   await page.keyboard.type('normal text');
@@ -308,6 +352,12 @@ async function verify(browser,engine,size){
     assert.ok(box.y>=box.inputBottom,label+': compact should open below if space permits');
   }
   await page.locator('.dmate-symbol-tab[data-symbol-category="sets"]').click();
+  const gridScrollbar=await page.locator('.dmate-symbol-grid').evaluate(el=>{
+   const style=getComputedStyle(el),webkit=getComputedStyle(el,'::-webkit-scrollbar');
+   return {width:style.scrollbarWidth,webkit:webkit.display};
+  });
+  assert.equal(gridScrollbar.width,'none',label+': symbol grid scrollbar must be hidden');
+  assert.equal(gridScrollbar.webkit,'none',label+': WebKit symbol grid scrollbar must be hidden');
   const key=page.locator('.dmate-symbol-key[data-symbol-value="∈"]');
   assert.equal(await key.count(),1,label+': cannot select Sets tab');
   const hit=await page.evaluate(()=>{
@@ -366,7 +416,7 @@ async function verify(browser,engine,size){
    const gridBounds=await page.locator('.dmate-symbol-grid').boundingBox();
    assert.ok(keyBounds && gridBounds && gridBounds.height>=Math.min(keyBounds.height,40),'At least one complete row must be visible');
   }
-  if(size.name==='Mac desktop'||size.name==='phone') await verifyFormulaEditor(page,size);
+  await verifyFormulaEditor(page,size);
   await page.locator('#outside').click();
   assert.equal(await page.locator('.dmate-symbol-panel').getAttribute('hidden'),'',label+': outside click did not close');
   await page.locator('.dmate-symbol-keyboard').click();

@@ -434,16 +434,6 @@
                     input.dispatchEvent(new win.Event('input',{bubbles:true}));
                 }
             }
-            function isUnfilledTemplate() {
-                const latex = field.getValue('latex') || '';
-                if (!/\\placeholder/.test(latex)) return false;
-                const structureOnly = latex
-                    .replace(/\\placeholder(?:\[[^\]]*\])?\{[^{}]*\}/g,'')
-                    .replace(/\\(?:begin|end)\{[^}]+\}/g,'')
-                    .replace(/\\[a-zA-Z]+/g,'')
-                    .replace(/[{}\[\]&_^\\\s]/g,'');
-                return structureOnly.length === 0;
-            }
             function handleFormulaDeletion(event) {
                 if (!event.composedPath?.().includes(field)) return;
                 if (event.isComposing || event.keyCode === 229) return;
@@ -457,7 +447,8 @@
                 const collapsed = start === end;
                 const wholeSelection = !collapsed && start <= 0 && end >= field.lastOffset;
                 const atBoundary = collapsed && (direction === 'backward' ? start <= 0 : end >= field.lastOffset);
-                if (!wholeSelection && !atBoundary && !isUnfilledTemplate()) return;
+                const hasUnfilledSlots = /\\placeholder/.test(field.getValue('latex') || '');
+                if (!wholeSelection && (!atBoundary || hasUnfilledSlots)) return;
                 event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
                 removeFormulaAtBoundary(direction);
             }
@@ -587,14 +578,17 @@
         }
         function templateInsertString(template) {
             let index = 0;
-            return template.latex.replaceAll('□',() => template.postfix && index++ === 0 ? '#@' : '#?');
+            return template.latex.replaceAll('□',() => {
+                const marker = template.postfix && index++ === 0 ? '#@' : '#?';
+                return '\\displaystyle' + marker;
+            });
         }
         function insertMathTemplate(field,template) {
-            if (!compact()) focusSafely(field);
             field.insert(templateInsertString(template),{
                 format:'latex',mode:'math',selectionMode:'placeholder',focus:false,feedback:false
             });
             activePart = field;
+            focusSafely(field);
             syncDraft();
         }
         function selectedAsLatex(selected) {
@@ -606,6 +600,16 @@
                 '#':'\\#','_':'\\_','^':'\\textasciicircum{}','~':'\\textasciitilde{}'
             })[c]);
             return '\\text{'+escaped+'}';
+        }
+        function templateLatex(template,selected='',placeholder='\\placeholder{}') {
+            let selectedUsed = false;
+            return template.latex.replaceAll('□',() => {
+                if (selected && !selectedUsed) {
+                    selectedUsed = true;
+                    return '\\displaystyle' + selectedAsLatex(selected);
+                }
+                return '\\displaystyle' + placeholder;
+            });
         }
         function insertTemplate(template) {
             if (!template || input.disabled || input.readOnly) return;
@@ -621,7 +625,7 @@
                     const atom = source.slice(0,start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u)?.[0] || '';
                     if (atom) { start -= atom.length; selected = atom; }
                 }
-                const value = '$'+(selected ? template.latex.replace('□',() => selectedAsLatex(selected)) : template.latex)+'$';
+                const value = '$'+templateLatex(template,selected,'□')+'$';
                 const slot = value.indexOf('□');
                 focusSafely(input);
                 insertSymbol(value,start,end,slot < 0 ? null : slot);
@@ -638,8 +642,7 @@
                 const atom = source.slice(0,start).match(/[A-Za-z0-9\u0370-\u03ff]+$/u)?.[0] || '';
                 if (atom) { start -= atom.length; selected = atom; }
             }
-            const body = (selected ? template.latex.replace('□',() => selectedAsLatex(selected)) : template.latex)
-                .replaceAll('□','\\placeholder{}');
+            const body = templateLatex(template,selected);
             let field;
             if (!rich) {
                 const precedingFormulas = Array.from(source.slice(0,start).matchAll(formulaPattern)).length;
@@ -661,7 +664,7 @@
             if (sink) sink.setAttribute('inputmode','text');
             field.position = 0;
             field.executeCommand('moveToNextPlaceholder');
-            if (!compact()) focusSafely(field);
+            focusSafely(field);
         }
         function renderTemplates() {
             for (const item of DISCRETE_TEMPLATES) {

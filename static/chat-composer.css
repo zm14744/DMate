@@ -589,7 +589,13 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-tab:focus-visibl
     padding:4px 1px 2px;
     overflow-y:auto;
     overscroll-behavior:contain;
-    scrollbar-width:var(--dmate-scrollbar-width,thin);
+    scrollbar-width:none !important;
+    -ms-overflow-style:none !important;
+}
+.dmate-symbol-grid::-webkit-scrollbar {
+    display:none !important;
+    width:0 !important;
+    height:0 !important;
 }
 body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key {
     display:flex !important;
@@ -827,5 +833,14 @@ body[data-appearance-theme] .dmate-math-draft {
 .dmate-template-preview text { fill:currentColor; stroke:none; font-family:serif; text-anchor:middle; }
 /* When the visual viewport is very short, scroll the complete panel instead
    of reserving all its height for the title and tabs. */
-body[data-appearance-theme] > .dmate-symbol-panel.is-short-panel:not([hidden]) { overflow-y:auto !important; }
+body[data-appearance-theme] > .dmate-symbol-panel.is-short-panel:not([hidden]) {
+    overflow-y:auto !important;
+    scrollbar-width:none !important;
+    -ms-overflow-style:none !important;
+}
+body[data-appearance-theme] > .dmate-symbol-panel.is-short-panel::-webkit-scrollbar {
+    display:none !important;
+    width:0 !important;
+    height:0 !important;
+}
 .dmate-symbol-panel.is-short-panel .dmate-symbol-grid { flex:0 0 auto; overflow:visible; }
