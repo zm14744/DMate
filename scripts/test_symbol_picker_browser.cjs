@@ -339,6 +339,22 @@ async function verify(browser,engine,size){
   assert.deepEqual({border:ordinaryKeyStyle.border,bg:ordinaryKeyStyle.bg,padding:ordinaryKeyStyle.padding},{border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': every symbol category must use borderless, unfilled keys');
   assert.equal(customLayout.keyStyle.height,ordinaryKeyStyle.height,label+': custom formula keys must match the other symbol keys in size');
   assert.equal(customLayout.keyStyle.height,size.compact?31:36,label+': key height must use the shared category sizing');
+  for(const group of symbols){
+   await page.locator('.dmate-symbol-tab[data-symbol-category="'+group.id+'"]').click();
+   const styles=await page.locator('.dmate-symbol-key').evaluateAll(keys=>keys.map(el=>{
+    const s=getComputedStyle(el);
+    return {border:s.borderTopWidth,background:s.backgroundColor,padding:s.padding};
+   }));
+   assert.ok(styles.length>0,label+'/'+group.id+': symbol category is unexpectedly empty');
+   assert.ok(styles.every(s=>s.border==='0px'&&s.background==='rgba(0, 0, 0, 0)'&&s.padding==='0px'),
+    label+'/'+group.id+': every key must be borderless and unfilled');
+   if(styles.length){
+    const first=page.locator('.dmate-symbol-key').first();
+    await first.hover();
+    const hover=await first.evaluate(el=>{const s=getComputedStyle(el);return {border:s.borderTopWidth,background:s.backgroundColor};});
+    assert.deepEqual(hover,{border:'0px',background:'rgba(0, 0, 0, 0)'},label+'/'+group.id+': hover must not add a border or fill');
+   }
+  }
   await page.locator('.dmate-symbol-tab[data-symbol-category="custom"]').click();
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
