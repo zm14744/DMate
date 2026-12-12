@@ -127,9 +127,9 @@
         field.mathVirtualKeyboardPolicy = 'manual';
         field.setAttribute('translate','no');
         const style = doc.createElement('style');
-        // MathLive copies slotted styles into the field's shadow root.
+        // Keep the rule inside the editable field's MathLive styles.
         style.textContent = '.overline .overline-line::before { position:relative; top:-.12em; }';
-        field.append(style);
+        field.shadowRoot.append(style);
         field.style.setProperty('--selection-background-color','#053ca9','important');
         field.style.setProperty('--selection-color','#fff','important');
         field.style.setProperty('--_selection-background-color','#053ca9','important');
