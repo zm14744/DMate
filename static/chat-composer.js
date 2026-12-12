@@ -376,7 +376,6 @@
             function enableNativeKeyboard() {
                 const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
                 if (sink) sink.setAttribute('inputmode','text');
-                bindKeyboardSink();
             }
             field.addEventListener('focus',() => { activePart = field; enableNativeKeyboard(); });
             field.addEventListener('pointerdown',() => {
