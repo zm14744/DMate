@@ -540,7 +540,7 @@ body[data-appearance-theme="dark"] #sendBtn.ai-stop-button {
     background:var(--surface-2);
     color:var(--text-primary);
 }
-.ocr-review-dialog::backdrop { background:rgba(2,6,23,.72); }
+.ocr-review-dialog::backdrop { background:rgba(0,0,0,.62); }
 .ocr-review-dialog h2 { margin:0 0 8px; font-size:1.35em; }
 .ocr-review-dialog p { margin:8px 0 16px; line-height:1.6; }
 .ocr-review-body { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
@@ -3760,7 +3760,7 @@ body.has-custom-background .input {
         z-index:78;
         inset:0;
         display:block;
-        background:rgba(2,6,23,.56);
+        background:rgba(0,0,0,.62);
         opacity:0;
         pointer-events:none;
         transition:opacity .2s ease;
@@ -5796,7 +5796,7 @@ body[data-appearance-theme="dark"] {
     background:var(--modal-backdrop) !important;
 }
 .ocr-review-dialog::backdrop {
-    background:var(--modal-backdrop) !important;
+    background:rgba(0,0,0,.62) !important;
 }
 
 /* GPT 式黑色：两侧更深，中央稍亮，输入框和浮层再高一级。 */
