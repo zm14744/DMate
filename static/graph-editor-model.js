@@ -61,15 +61,20 @@
         // Keep the bend centred on the chord and cap its depth. A quadratic
         // with this geometry has one smooth arc, never an S-curve or a loop.
         const chordMid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
-        const normal = [-dy / length, dx / length];
-        const rawOffset = (midpoint[0] - chordMid[0]) * normal[0]
-            + (midpoint[1] - chordMid[1]) * normal[1];
-        const maxOffset = length * .28;
-        const offset = Math.max(-maxOffset, Math.min(maxOffset, rawOffset));
-        if (Math.abs(offset) <= Math.max(1e-5, length * .001)) return [start, end];
+        const tangent = [dx / length, dy / length];
+        const normal = [-tangent[1], tangent[0]];
+        const delta = [midpoint[0] - chordMid[0], midpoint[1] - chordMid[1]];
+        const rawAlong = delta[0] * tangent[0] + delta[1] * tangent[1];
+        const rawOffset = delta[0] * normal[0] + delta[1] * normal[1];
+        // Keeping the control point's projection inside the chord prevents
+        // reversals; the normal bound keeps the arc shallow and regular.
+        const along = Math.max(-length * .24, Math.min(length * .24, rawAlong));
+        const offset = Math.max(-length * .28, Math.min(length * .28, rawOffset));
+        if (Math.abs(along) <= Math.max(1e-5, length * .001)
+            && Math.abs(offset) <= Math.max(1e-5, length * .001)) return [start, end];
         return [start, [
-            chordMid[0] + normal[0] * offset,
-            chordMid[1] + normal[1] * offset
+            chordMid[0] + tangent[0] * along + normal[0] * offset,
+            chordMid[1] + tangent[1] * along + normal[1] * offset
         ], end];
     }
 
@@ -444,25 +449,24 @@
                     edge.path = movedPath;
                 }
             }),
-            moveEdge:(gid,eid,dx,dy)=>change(draft=>{
+            moveEdge:(gid,eid,dx,dy,renderedPath)=>change(draft=>{
                 if(!coordinate(dx)||!coordinate(dy))throw new Error('移动位置无效。');
                 const g=getGraph(draft,gid),edge=g.edges.find(e=>e.id===eid);
                 if(!edge)throw new Error('找不到这条边。');
-                const moved=new Set([edge.from,edge.to]);
-                for(const v of g.vertices)if(moved.has(v.id)){
-                    if(!coordinate(v.x)||!coordinate(v.y))throw new Error('请先定位边的端点。');
-                    v.x+=dx;v.y+=dy;
+                const from=g.vertices.find(v=>v.id===edge.from),to=g.vertices.find(v=>v.id===edge.to);
+                if(!from||!to||!coordinate(from.x)||!coordinate(from.y)||!coordinate(to.x)||!coordinate(to.y))
+                    throw new Error('请先定位边的端点。');
+                const start=[from.x,from.y],end=[to.x,to.y];
+                const sourcePath=validPath(renderedPath)?renderedPath:validPath(edge.path)?edge.path:null;
+                if(edge.from===edge.to){
+                    const route=sourcePath?singleLoopPath(sourcePath,start,end):[start,[start[0],start[1]-.08],end];
+                    const apex=route.length===3?route[1]:[start[0],start[1]-.08];
+                    edge.path=singleLoopPath([start,[apex[0]+dx,apex[1]+dy],end],start,end);
+                    return;
                 }
-                for(const e of g.edges)if(validPath(e.path)){
-                    const moveFrom=moved.has(e.from),moveTo=moved.has(e.to);
-                    if(moveFrom&&moveTo)e.path=e.path.map(p=>[p[0]+dx,p[1]+dy]);
-                    else if(moveFrom||moveTo){
-                        const route=deformPathForVertexMove(e.path,moveFrom,moveTo,dx,dy);
-                        if(moveFrom){const vertex=g.vertices.find(v=>v.id===e.from);route[0]=[vertex.x,vertex.y];}
-                        if(moveTo){const vertex=g.vertices.find(v=>v.id===e.to);route[route.length-1]=[vertex.x,vertex.y];}
-                        e.path=route;
-                    }
-                }
+                const route=sourcePath?singleBendPath(sourcePath,start,end):[start,end];
+                const bend=route.length===3?route[1]:[(start[0]+end[0])/2,(start[1]+end[1])/2];
+                edge.path=singleBendPath([start,[bend[0]+dx,bend[1]+dy],end],start,end);
             }),
             setGraphBounds: (gid, bbox) => change(draft => {
                 if (!validBox(bbox)) throw new Error('请框选有效的图形范围。');
