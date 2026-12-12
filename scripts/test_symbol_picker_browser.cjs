@@ -199,14 +199,16 @@ async function verifyFormulaEditor(page,size){
   const lastFormula=draft.locator('math-field').last();
   await lastFormula.evaluate(el=>{
    el.selection=0; el.position=0;
-   el.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,composed:true,cancelable:true}));
+   const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
+   sink.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,composed:true,cancelable:true}));
   });
   assert.equal(await draft.locator('math-field').count(),1,'Backspace must remove a whole formula at its leading boundary');
   // Delete at the end of the remaining formula must do the same.
   const firstFormula=draft.locator('math-field').first();
   await firstFormula.evaluate(el=>{
    el.selection=el.lastOffset; el.position=el.lastOffset;
-   el.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true,composed:true,cancelable:true}));
+   const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
+   sink.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentForward',bubbles:true,composed:true,cancelable:true}));
   });
   assert.equal(await draft.locator('math-field').count(),0,'Delete must remove a whole formula at its trailing boundary');
   assert.equal(await page.locator('#text').isVisible(),true,'Removing the final formula must restore the native input');

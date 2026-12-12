@@ -289,6 +289,7 @@
         let nativeFormulaFallback = false;
         let richComposing = false, richCommitUntil = 0, destroyed = false;
         const textRanges = new WeakMap();
+        const formulaDeletionCleanups = new WeakMap();
         const isMath = node => node?.localName === 'math-field';
         const compact = () => Boolean(win.matchMedia?.('(max-width:1100px), (pointer:coarse)').matches);
         function plainText(node) { return (node?.innerText || '').replace(/\u00a0/g,' '); }
@@ -420,6 +421,8 @@
                     target.textContent = left + right;
                     textRanges.set(target,[0,0]);
                 }
+                formulaDeletionCleanups.get(field)?.();
+                formulaDeletionCleanups.delete(field);
                 field.remove();
                 if (rightPart && rightPart !== target) rightPart.remove();
                 syncDraft();
@@ -445,6 +448,7 @@
                 return structureOnly.length === 0;
             }
             function handleFormulaDeletion(event) {
+                if (!event.composedPath?.().includes(field)) return;
                 if (event.isComposing || event.keyCode === 229) return;
                 const direction = event.type === 'keydown'
                     ? (event.key === 'Backspace' ? 'backward' : event.key === 'Delete' ? 'forward' : null)
@@ -470,6 +474,18 @@
             }
             field.addEventListener('keydown',handleFormulaDeletion,true);
             field.addEventListener('beforeinput',handleFormulaDeletion,true);
+            doc.addEventListener('keydown',handleFormulaDeletion,true);
+            doc.addEventListener('beforeinput',handleFormulaDeletion,true);
+            formulaDeletionCleanups.set(field,() => {
+                doc.removeEventListener('keydown',handleFormulaDeletion,true);
+                doc.removeEventListener('beforeinput',handleFormulaDeletion,true);
+                field.removeEventListener('keydown',handleFormulaDeletion,true);
+                field.removeEventListener('beforeinput',handleFormulaDeletion,true);
+                if (keyboardSink) {
+                    keyboardSink.removeEventListener('keydown',handleFormulaDeletion,true);
+                    keyboardSink.removeEventListener('beforeinput',handleFormulaDeletion,true);
+                }
+            });
             field.addEventListener('move-out',event => {
                 const direction = event.detail?.direction;
                 const neighbor = direction === 'backward' ? field.previousElementSibling
@@ -484,6 +500,10 @@
         function closeRich() {
             if (!rich) return;
             if (isMath(activePart)) win.mathVirtualKeyboard?.hide();
+            for (const field of rich.querySelectorAll('math-field')) {
+                formulaDeletionCleanups.get(field)?.();
+                formulaDeletionCleanups.delete(field);
+            }
             rich.remove(); rich = null; activePart = null; lastSource = null;
             host.classList.remove('dmate-math-draft-active');
             input.removeAttribute('aria-hidden');
