@@ -61,17 +61,13 @@
     const T = (id,zh,en,latex,postfix=false) => ({id,zh,en,latex,postfix});
     const DISCRETE_TEMPLATES = [
         T('overline','上横线','Overline',String.raw`\overline{□}`,true),
-        T('fraction','分式','Fraction',String.raw`\frac{□}{□}`),
         T('root','多次方根','Nth root',String.raw`\sqrt[□]{□}`),
-        T('vector','向量','Vector',String.raw`\vec{□}`,true),
-        T('hat','尖帽','Hat',String.raw`\hat{□}`,true),
+        T('vector','向量','Vector',String.raw`\overrightarrow{□}`,true),
+        T('hat','尖帽','Hat',String.raw`\overset{\wedge}{□}`,true),
         T('sum','求和','Summation',String.raw`\sum_{□}^{□}□`),
         T('product','连乘','Product',String.raw`\prod_{□}^{□}□`),
         T('binomial','组合数','Binomial coefficient',String.raw`\binom{□}{□}`),
         T('both','上下标','Subscript and superscript','□_{□}^{□}',true),
-        T('matrix','矩阵','Matrix',String.raw`\begin{bmatrix}□&□\\□&□\end{bmatrix}`),
-        T('det','行列式','Determinant',String.raw`\begin{vmatrix}□&□\\□&□\end{vmatrix}`),
-        T('cases','分段定义','Piecewise definition',String.raw`\begin{cases}□&□\\□&□\end{cases}`),
         T('indexed-union','带指标的并集','Indexed union',String.raw`\bigcup_{□}^{□}□`),
         T('indexed-intersection','带指标的交集','Indexed intersection',String.raw`\bigcap_{□}^{□}□`)
     ];
@@ -108,13 +104,11 @@
         const box = (x,y,w=8,h=9) => '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="1"/>';
         const line = d => '<path d="'+d+'"/>';
         const glyph = (x,y,value,size=18) => '<text x="'+x+'" y="'+y+'" font-size="'+size+'">'+value+'</text>';
-        const two = box(12,9)+box(12,21)+box(26,9)+box(26,21);
         const limits = sign => box(19,1,7,6)+glyph(22,26,sign,23)+box(19,31,7,6);
         const shapes = {
             sup:box(11,17,12,12)+box(27,7),
             sub:box(11,8,12,12)+box(27,23),
             overline:box(16,15,14,13)+line('M14 11H32'),
-            fraction:box(19,3)+line('M11 19H35')+box(19,25),
             sqrt:line('M7 20L11 26L16 10H38')+box(22,15,11,11),
             root:box(5,6,7,7)+line('M12 22L16 28L21 10H39')+box(25,15,10,11),
             vector:box(16,16,14,13)+line('M14 10H32L28 6M32 10L28 14'),
@@ -123,9 +117,6 @@
             'indexed-union':limits('⋃'), 'indexed-intersection':limits('⋂'),
             binomial:line('M13 4Q3 19 13 34M33 4Q43 19 33 34')+box(19,6)+box(19,23),
             both:box(10,13,12,12)+box(27,3)+box(27,26),
-            matrix:line('M9 5H5V33H9M37 5H41V33H37')+two,
-            det:line('M6 5V33M40 5V33')+two,
-            cases:line('M11 4Q6 4 6 10V14Q6 19 2 19Q6 19 6 24V28Q6 34 11 34')+box(15,9)+box(15,21)+box(29,9,10,9)+box(29,21,10,9)
         };
         svg.innerHTML = shapes[id] || box(19,14);
         return svg;
@@ -568,8 +559,28 @@
             }).join('');
             lastSource = value;
             input.value = value;
-            input.dispatchEvent(new win.Event('input',{bubbles:true}));
-            requestPanelPosition();
+            const publish = () => {
+                input.dispatchEvent(new win.Event('input',{bubbles:true}));
+                requestPanelPosition();
+            };
+            if (value || richComposing || composingFormula) {
+                publish();
+                return;
+            }
+            const emptiedDraft = rich;
+            // Let MathLive finish the deletion command before disconnecting its editor.
+            win.queueMicrotask(() => {
+                if (rich !== emptiedDraft || lastSource !== '' || input.value !== '') return;
+                if (!richComposing && !composingFormula) {
+                    const hadFocus = rich.contains(doc.activeElement);
+                    closeRich();
+                    if (hadFocus && !input.disabled && !input.readOnly) {
+                        focusSafely(input);
+                        input.setSelectionRange(0,0);
+                    }
+                }
+                publish();
+            });
         }
         function refreshRich() {
             if (rich && input.value !== lastSource) {
@@ -616,7 +627,7 @@
             let index = 0;
             const structure = template.latex.replaceAll('□',() => {
                 if (index++ !== selectedSlot) return '#?';
-                if (template.postfix || template.id === 'fraction') return '#@';
+                if (template.postfix) return '#@';
                 return field.selectionIsCollapsed ? '#?' : '#0';
             });
             field.insert(structure,{
@@ -1141,7 +1152,8 @@
                 || composing || event.isComposing || event.keyCode === 229) return;
             // Enter submits on every device; Shift+Enter remains a newline.
             event.preventDefault();
-            if (Date.now() >= commitUntil && !input.disabled && !input.readOnly) options.onSend?.();
+            if (Date.now() >= commitUntil && (symbolKeyboard?.canSubmit() ?? true)
+                && !input.disabled && !input.readOnly) options.onSend?.();
         }
         const widthObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => {
             const width = input.clientWidth;

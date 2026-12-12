@@ -113,7 +113,7 @@ const fixture='<!doctype html><html lang="zh-CN"><head><base href="https://dmate
 +base+'</style><style>'+style+'</style></head><body data-appearance-theme="dark"><div class="layout">'
 +'<div class="mobile-topbar">DMate</div><div class="center chat-empty"><div class="input-wrap">'
 +'<div class="manual-question-mode interaction-mode-switch" data-mode="chat"><button>Chat</button><button>Solve</button></div>'
-+'<div class="input"><div class="manual-question-composer"><textarea id="text"></textarea></div></div>'
++'<div class="input"><div class="manual-question-composer"><textarea id="text" placeholder="询问DMate"></textarea></div></div>'
 +'</div></div></div><div id="sessions"><div class="session active">新对话</div></div>'
 +'<button id="outside" type="button">outside</button></body></html>';
 const sizes=[
@@ -202,9 +202,8 @@ async function verifyFormulaEditor(page,size){
   await customKey('root').click();
   assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
   assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
-  await customKey('fraction').click();
+  // Existing draft fractions remain editable even without a picker button.
   const nestedFormula=draft.locator('math-field').last();
-  assert.match(await nestedFormula.evaluate(el=>el.getValue('latex')),/\\sqrt.*\\frac/);
   await nestedFormula.evaluate(el=>{
    el.value='\\sqrt{\\frac{abc}{def}}';
    el.focus();
@@ -301,10 +300,10 @@ async function verifyFormulaEditor(page,size){
   }
   // Each template accepts typing in all of its slots.
   const editableTemplates=[
-   ['overline',1,'overline'],['fraction',2,'frac'],['root',2,'sqrt'],
-   ['vector',1,'vec'],['hat',1,'hat'],['sum',3,'sum'],['product',3,'prod'],
-   ['binomial',2,'binom'],['both',3,'_'],['matrix',4,'bmatrix'],['det',4,'vmatrix'],
-   ['cases',4,'cases'],['indexed-union',3,'bigcup'],['indexed-intersection',3,'bigcap']
+   ['overline',1,'overline'],['root',2,'sqrt'],
+   ['vector',1,'overrightarrow'],['hat',1,'overset'],['sum',3,'sum'],['product',3,'prod'],
+   ['binomial',2,'binom'],['both',3,'_'],
+   ['indexed-union',3,'bigcup'],['indexed-intersection',3,'bigcap']
   ];
   for(const [id,slots,structure] of editableTemplates){
    await page.locator('#text').evaluate(input=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -312,11 +311,26 @@ async function verifyFormulaEditor(page,size){
    const field=draft.locator('math-field').last();
    await field.waitFor();
    assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': newly inserted structure must own keyboard focus');
+   const accent = id==='vector' ? field.locator('[part~="content"] svg').first()
+    : id==='hat' ? field.locator('[part~="content"]').getByText('∧',{exact:true}) : null;
+   if(accent){
+    await accent.waitFor();
+    // Move off the slot first so this exercises pointer selection, not auto-selection.
+    await field.evaluate(el=>{el.position=el.lastOffset;});
+    const placeholder=field.locator('.ML__placeholder');
+    if(size.compact) await placeholder.tap();
+    else await placeholder.click();
+   }
    for(let slot=0;slot<slots;slot++){
     if(slot>0) await field.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
     await page.keyboard.type(String.fromCharCode(97+slot));
    }
    const latex=await field.evaluate(el=>el.getValue('latex'));
+   if(accent){
+    const filled = id==='vector' ? /^\\overrightarrow\{a\}$/ : /^\\overset\{\\wedge\s*\}\{a\}$/;
+    assert.match(latex,filled,id+': typing after a tap must fill the slot under the accent');
+    await accent.waitFor();
+   }
    assert.ok(latex.toLowerCase().includes(structure.toLowerCase()),id+': structure disappeared after typing');
    for(let slot=0;slot<slots;slot++){
     assert.ok(latex.includes(String.fromCharCode(97+slot)),id+': input in slot '+(slot+1)+' was lost');
@@ -324,10 +338,20 @@ async function verifyFormulaEditor(page,size){
    assert.equal(await draft.locator('math-field').count(),1,id+': typing must not replace the formula with plain text');
    assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': formula must retain focus while editing');
   }
-  await page.locator('#text').evaluate(el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
-  await page.locator('#text').click();
+  const nativeInput=page.locator('#text');
+  await nativeInput.evaluate(el=>{el.value='$x$';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await draft.locator('math-field').evaluate(el=>{
+   el.position=el.lastOffset;
+   el.shadowRoot.querySelector('[part~="keyboard-sink"]').focus();
+  });
+  await page.keyboard.press('Backspace');
+  await draft.waitFor({state:'detached'});
+  await nativeInput.waitFor();
+  assert.equal(await nativeInput.inputValue(),'');
+  assert.equal(await nativeInput.getAttribute('aria-hidden'),null);
+  assert.equal(await nativeInput.evaluate(el=>el===document.activeElement && el.selectionStart===0),true);
   await page.keyboard.type('normal text');
-  assert.equal(await page.locator('#text').inputValue(),'normal text','Native input must work again after clearing formulas');
+  assert.equal(await nativeInput.inputValue(),'normal text','Native input must work again after clearing formulas');
 }
 
 async function verify(browser,engine,size){
@@ -436,7 +460,7 @@ async function verify(browser,engine,size){
   assert.equal(await page.locator('#text').inputValue(),'A∈B',label+': click did not insert');
   if(size.compact) assert.equal(await page.locator('#text').evaluate(el=>el===document.activeElement),false,label+': symbol must not focus mobile textarea');
   await page.locator('.dmate-symbol-tab[data-symbol-category="custom"]').click();
-  await page.locator('[data-math-template="fraction"] svg').waitFor();
+  await page.locator('[data-math-template="root"] svg').waitFor();
   assert.equal(await page.locator('.dmate-symbol-empty').count(),0,'No loading placeholder in the picker');
   const customLayout=await page.locator('.dmate-symbol-grid').evaluate(el=>({
     keys:el.querySelectorAll('.dmate-symbol-key').length,
@@ -446,7 +470,7 @@ async function verify(browser,engine,size){
     overflow:el.scrollWidth>el.clientWidth+1,
     display:getComputedStyle(el).display
   }));
-  assert.equal(customLayout.keys,14,label+': only non-redundant discrete math structures should remain');
+  assert.equal(customLayout.keys,10,label+': only non-redundant discrete math structures should remain');
   assert.deepEqual(customLayout.previewSize,[28,23],label+': formula previews must match ordinary symbol text size');
   assert.deepEqual({border:customLayout.keyStyle.border,bg:customLayout.keyStyle.bg,padding:customLayout.keyStyle.padding},{border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': custom keys must be borderless and unfilled');
   assert.equal(await page.locator('[data-slot-direction]').count(),0,label+': custom cursor arrows must be removed');
@@ -475,7 +499,7 @@ async function verify(browser,engine,size){
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
   assert.equal(customLayout.display,'grid',label+': custom uses the ordinary symbol grid');
-  assert.equal(await page.locator('.dmate-template-preview').count(),14);
+  assert.equal(await page.locator('.dmate-template-preview').count(),10);
   assert.equal(await page.locator('.dmate-symbol-grid math-field').count(),0,'Keycaps must not instantiate editors');
   if(size.compact){
    const keyBounds=await page.locator('[data-math-template="both"]').boundingBox();
@@ -633,15 +657,15 @@ async function verifyTranslations(browser,engine,size){
   assert.equal(insertions,2*symbolCount);
   await tab('custom').click();
   const customGrid=panel.locator('.dmate-symbol-grid');
-  await customGrid.locator('[data-math-template="fraction"] svg').waitFor();
+  await customGrid.locator('[data-math-template="root"] svg').waitFor();
   assert.equal(await customGrid.locator('input,textarea,.dmate-symbol-custom-card').count(),0,label+': no separate editor');
   assert.equal(await customGrid.getAttribute('aria-label'),'Custom math formatting');
   const customKey=id=>customGrid.locator('[data-math-template="'+id+'"]');
-  assert.equal(await customGrid.locator('[data-math-template]').count(),14);
-  for(const id of ['overline','fraction','root','vector','hat','sum','product','binomial','both','matrix','det','cases','indexed-union','indexed-intersection']) {
+  assert.equal(await customGrid.locator('[data-math-template]').count(),10);
+  for(const id of ['overline','root','vector','hat','sum','product','binomial','both','indexed-union','indexed-intersection']) {
    assert.equal(await customKey(id).count(),1,label+': missing structure '+id);
   }
-  for(const id of ['sup','sub','sqrt','negation','conjunction','implication','powerset','set','builder','pair','tuple','floor','ceil','map','mod','forall','exists','inverse','factorial','gcd','lcm']) {
+  for(const id of ['fraction','matrix','det','cases','sup','sub','sqrt','negation','conjunction','implication','powerset','set','builder','pair','tuple','floor','ceil','map','mod','forall','exists','inverse','factorial','gcd','lcm']) {
     assert.equal(await customKey(id).count(),0,label+': redundant linear notation '+id);
    }
    assert.equal(await customGrid.locator('[data-slot-direction]').count(),0);

@@ -804,6 +804,7 @@ body[data-appearance-theme] .dmate-math-draft {
 .dmate-draft-text:empty { display:inline-block; min-width:8px; min-height:24px; vertical-align:middle; }
 .dmate-draft-text:empty::before { content:'\200b'; }
 .dmate-draft-formula {
+    --placeholder-opacity:.9;
     max-width:100%;
     font-size:1em;
     line-height:inherit;
