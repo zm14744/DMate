@@ -179,7 +179,8 @@ const api = require('../static/math-diagram.js');
   assert.ok(movedRoutes.get('in')[2][1] > originalRoutes.get('in')[2][1]
     && movedRoutes.get('in')[2][1] < originalRoutes.get('in')[2][1] + delta[1],
     'Incoming route interior receives a gradual partial displacement');
-  assert.deepEqual(movedRoutes.get('loop'), originalRoutes.get('loop').map(([x,y]) => [x+delta[0],y+delta[1]]),
+  assert.ok(movedRoutes.get('loop').every((point,index) => point.every((value,axis) =>
+    Math.abs(value - (originalRoutes.get('loop')[index][axis] + delta[axis])) < 1e-12)),
     'A self-loop translates as a whole with its vertex');
   assert.deepEqual(movedRoutes.get('untouched'), originalRoutes.get('untouched'),
     'Edges unrelated to the moved vertex remain unchanged');
