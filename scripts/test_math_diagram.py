@@ -5,7 +5,7 @@ import unittest
 from drawing_examples import EXAMPLE_TYPES, sample_example
 from math_diagram import (
     MathDiagramError, build_document, generate_diagram, _MODEL_VALIDATOR, _require_discrete_scope,
-    _normalize_model_vertex_ids, _validate_requirement_constraints, _localize_error,
+    _normalize_model_vertex_ids, _validate_requirement_constraints, _localize_error, _diagram_result,
 )
 from finite_algebra_diagrams import AlgebraStructureError, group_structure, ring_structure, ideal_structure, semigroup_cayley_structure
 
@@ -200,6 +200,21 @@ class DrawingConversationTests(unittest.TestCase):
                         self.assertTrue(graph["directed"] and graph["weighted"])
                         self.assertTrue(all(edge["weight"] > 0 for edge in graph["edges"]))
 
+    def test_ai_generated_names_are_ascii_alphanumeric_only(self):
+        result = _diagram_result(
+            {"kind": "logic_tree", "title": "¬p∧(q∨r)", "expression": "¬p∧(q∨r)"},
+            "画命题公式¬p∧(q∨r)的语法树", "zh-CN", True,
+        )
+        graph = result["document"]["graphs"][0]
+        self.assertEqual(graph["name"], "NOTpANDqORr")
+        self.assertEqual({vertex["label"] for vertex in graph["vertices"]},
+                         {"NOT", "p", "AND", "q", "OR", "r"})
+        self.assertTrue(all(vertex["label"].isascii() and vertex["label"].isalnum()
+                            for vertex in graph["vertices"]))
+        self.assertTrue(all(edge["edge_label"].isascii() and edge["edge_label"].isalnum()
+                            for edge in graph["edges"]))
+        self.assertEqual(len({edge["edge_label"] for edge in graph["edges"]}), len(graph["edges"]))
+
     def test_generated_edge_names_are_unique_inside_each_graph(self):
         for requirement in ("画 K5", "画一个循环群", "画 S3 的 Cayley 图"):
             for conversational in (False, True):
@@ -210,10 +225,11 @@ class DrawingConversationTests(unittest.TestCase):
                     labels = [edge["edge_label"] for edge in graph["edges"]]
                     self.assertTrue(all(labels))
                     self.assertEqual(len(labels), len(set(labels)))
-                    self.assertEqual([label.split(" · ")[0] for label in labels],
-                                     [f"e{index}" for index in range(1, len(labels) + 1)])
-                    if graph["directed"]:
-                        self.assertTrue(all(" · " in label for label in labels))
+                    self.assertTrue(all(label.isascii() and label.isalnum() for label in labels))
+                    self.assertTrue(all(label.startswith(f"e{index}") for index, label in enumerate(labels, 1)))
+                    self.assertTrue(graph["name"].isascii() and graph["name"].isalnum())
+                    self.assertTrue(all(vertex["label"].isascii() and vertex["label"].isalnum()
+                                        for vertex in graph["vertices"]))
 
     def test_capability_and_type_questions_need_no_model(self):
         for requirement in ("你能画图吗", "支持哪些类型的图？"):
