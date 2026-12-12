@@ -770,9 +770,9 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-grid .dmate-temp
     --_selection-color:#fff !important;
     --placeholder-color:var(--text-secondary,currentColor);
 }
-.dmate-template-render { font-size:19px; max-width:100%; pointer-events:none; }
+.dmate-template-render { font-size:1em; line-height:inherit; max-width:100%; pointer-events:none; }
 .dmate-template-key[data-math-template="indexed-union"] .dmate-template-render,
-.dmate-template-key[data-math-template="indexed-intersection"] .dmate-template-render { font-size:16px; }
+.dmate-template-key[data-math-template="indexed-intersection"] .dmate-template-render { font-size:1em; }
 .dmate-template-render::part(menu-toggle),.dmate-template-render::part(virtual-keyboard-toggle),
 .dmate-draft-formula::part(menu-toggle),.dmate-draft-formula::part(virtual-keyboard-toggle) { display:none; }
 body[data-appearance-theme] .center > .input-wrap:not([hidden]) .manual-question-composer.dmate-math-draft-active > textarea#text,
@@ -785,7 +785,12 @@ body[data-appearance-theme] .dmate-math-draft {
 .dmate-draft-text { white-space:pre-wrap; outline:none; }
 .dmate-draft-text:empty { display:inline-block; min-width:8px; min-height:24px; vertical-align:middle; }
 .dmate-draft-text:empty::before { content:'\200b'; }
-.dmate-draft-formula { max-width:100%; font-size:1.08em; }
+.dmate-draft-formula {
+    max-width:100%;
+    font-size:1em;
+    line-height:inherit;
+    vertical-align:baseline;
+}
 .dmate-draft-formula:focus-within { outline:0; }
 
 /* Keep the entire capsule above the OS keyboard, including enlarged inline formulas. */
@@ -802,8 +807,14 @@ body[data-appearance-theme] .dmate-math-draft {
 .dmate-draft-formula::part(keyboard-sink) { scroll-margin:0; }
 
 /* Formula keycaps are static vector shapes: the picker never waits for MathLive. */
-.dmate-template-preview { display:block; width:44px; height:36px; max-width:100%; pointer-events:none; overflow:visible; }
-.dmate-template-preview rect,.dmate-template-preview path { fill:none; stroke:currentColor; stroke-width:1.15; stroke-linecap:round; stroke-linejoin:round; }
+.dmate-template-preview {
+    display:block; width:28px; height:23px; max-width:100%;
+    margin:auto; pointer-events:none; overflow:visible;
+}
+.dmate-template-preview rect,.dmate-template-preview path {
+    fill:none; stroke:currentColor; stroke-width:1.5;
+    stroke-linecap:round; stroke-linejoin:round;
+}
 .dmate-template-preview text { fill:currentColor; stroke:none; font-family:serif; text-anchor:middle; }
 /* When the visual viewport is very short, scroll the complete panel instead
    of reserving all its height for the title and tabs. */

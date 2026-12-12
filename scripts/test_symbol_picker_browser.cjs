@@ -134,13 +134,18 @@ async function verifyFormulaEditor(page,size){
    input.dispatchEvent(new Event('input',{bubbles:true}));
   });
   await page.waitForFunction(()=>Boolean(customElements.get('math-field')));
-  await customKey('sup').click();
+  await customKey('both').click();
   const draft=page.locator('.dmate-math-draft');
   const formula=draft.locator('math-field');
   await formula.waitFor();
   assert.equal(await page.locator('#text').isVisible(),false);
   assert.equal(await formula.evaluate(el=>typeof el.insert),'function');
   assert.equal(await formula.evaluate(el=>el.mathVirtualKeyboardPolicy),'manual');
+  assert.deepEqual(await formula.evaluate(el=>({
+   fontSize:getComputedStyle(el).fontSize,
+   textSize:getComputedStyle(el.parentElement.querySelector('.dmate-draft-text')).fontSize,
+   verticalAlign:getComputedStyle(el).verticalAlign
+  })),{fontSize:'16px',textSize:'16px',verticalAlign:'baseline'},'Inline formulas must use ordinary text size and baseline alignment');
   assert.deepEqual(await formula.evaluate(el=>({
    background:getComputedStyle(el).getPropertyValue('--selection-background-color').trim(),
    foreground:getComputedStyle(el).getPropertyValue('--selection-color').trim(),
@@ -159,7 +164,7 @@ async function verifyFormulaEditor(page,size){
   assert.match(await formula.evaluate(el=>el.getValue('latex')),/7/,'Physical/OS keyboard input must reach the selected formula');
   assert.equal(await formula.evaluate(el=>Boolean(window.mathVirtualKeyboard?.visible)),false,'No competing MathLive keyboard may open');
   assert.equal(await draft.locator('.dmate-draft-text').first().textContent(),'证明 ');
-  assert.match(await formula.evaluate(el=>el.getValue('latex')),/A\^/);
+  assert.match(await formula.evaluate(el=>el.getValue('latex')),/A_\{.*\}\^\{/);
   if(size.compact){
    await page.evaluate(()=>document.body.classList.add('mobile-keyboard-open'));
    await page.setViewportSize({width:size.width,height:Math.max(300,Math.floor(size.height*.55))});
@@ -192,7 +197,7 @@ async function verifyFormulaEditor(page,size){
   });
   assert.ok((await page.locator('#text').inputValue()).endsWith(' next 中文'),'IME text must be serialized after a formula');
   await tail.click();
-  await customKey('sqrt').click();
+  await customKey('root').click();
   assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
   assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
   // Backspace at the start of a formula removes the complete formula object.
@@ -313,19 +318,21 @@ async function verify(browser,engine,size){
   assert.equal(await page.locator('.dmate-symbol-empty').count(),0,'No loading placeholder in the picker');
   const customLayout=await page.locator('.dmate-symbol-grid').evaluate(el=>({
     keys:el.querySelectorAll('.dmate-symbol-key').length,
+    previewSize:(()=>{const r=el.querySelector('.dmate-template-preview').getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)];})(),
     fields:el.querySelectorAll('input,textarea').length,
     overflow:el.scrollWidth>el.clientWidth+1,
     display:getComputedStyle(el).display
   }));
-  assert.equal(customLayout.keys,17,label+': all discrete math structures must be present without navigation buttons');
+  assert.equal(customLayout.keys,14,label+': only non-redundant discrete math structures should remain');
+  assert.deepEqual(customLayout.previewSize,[28,23],label+': formula keycaps should be text-sized rather than oversized');
   assert.equal(await page.locator('[data-slot-direction]').count(),0,label+': custom cursor arrows must be removed');
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
   assert.equal(customLayout.display,'grid',label+': custom uses the ordinary symbol grid');
-  assert.equal(await page.locator('.dmate-template-preview').count(),17);
+  assert.equal(await page.locator('.dmate-template-preview').count(),14);
   assert.equal(await page.locator('.dmate-symbol-grid math-field').count(),0,'Keycaps must not instantiate editors');
   if(size.compact){
-   const keyBounds=await page.locator('[data-math-template="sup"]').boundingBox();
+   const keyBounds=await page.locator('[data-math-template="both"]').boundingBox();
    const gridBounds=await page.locator('.dmate-symbol-grid').boundingBox();
    assert.ok(keyBounds && gridBounds && gridBounds.height>=Math.min(keyBounds.height,40),'At least one complete row must be visible');
   }
@@ -479,19 +486,19 @@ async function verifyTranslations(browser,engine,size){
   assert.equal(await customGrid.locator('input,textarea,.dmate-symbol-custom-card').count(),0,label+': no separate editor');
   assert.equal(await customGrid.getAttribute('aria-label'),'Custom math formatting');
   const customKey=id=>customGrid.locator('[data-math-template="'+id+'"]');
-  assert.equal(await customGrid.locator('[data-math-template]').count(),17);
-  for(const id of ['sup','sub','overline','fraction','sqrt','root','vector','hat','sum','product','binomial','both','matrix','det','cases','indexed-union','indexed-intersection']) {
+  assert.equal(await customGrid.locator('[data-math-template]').count(),14);
+  for(const id of ['overline','fraction','root','vector','hat','sum','product','binomial','both','matrix','det','cases','indexed-union','indexed-intersection']) {
    assert.equal(await customKey(id).count(),1,label+': missing structure '+id);
   }
-  for(const id of ['negation','conjunction','implication','powerset','set','builder','pair','tuple','floor','ceil','map','mod','forall','exists','inverse','factorial','gcd','lcm']) {
+  for(const id of ['sup','sub','sqrt','negation','conjunction','implication','powerset','set','builder','pair','tuple','floor','ceil','map','mod','forall','exists','inverse','factorial','gcd','lcm']) {
     assert.equal(await customKey(id).count(),0,label+': redundant linear notation '+id);
    }
    assert.equal(await customGrid.locator('[data-slot-direction]').count(),0);
-   const upper=customKey('sup');
-  assert.equal(await upper.getAttribute('aria-label'),'Superscript');
+   const upper=customKey('both');
+  assert.equal(await upper.getAttribute('aria-label'),'Subscript and superscript');
   await upper.focus();
   await page.evaluate(()=>window.DMateI18n.setLanguage('zh-CN',false));
-  assert.equal(await upper.getAttribute('aria-label'),'上标');
+  assert.equal(await upper.getAttribute('aria-label'),'上下标');
   assert.equal(await upper.evaluate(node=>node===document.activeElement),true);
   assert.deepEqual(errors,[],label+': JavaScript page errors');
   console.log('PASS '+label+' localized symbols and actual MathLive formula editing');

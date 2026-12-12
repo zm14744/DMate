@@ -61,11 +61,8 @@
     // The same LaTeX defines both the rendered keycap and the editable structure.
     const T = (id,zh,en,latex,postfix=false) => ({id,zh,en,latex,postfix});
     const DISCRETE_TEMPLATES = [
-        T('sup','上标','Superscript','□^{□}',true),
-        T('sub','下标','Subscript','□_{□}',true),
         T('overline','上横线','Overline',String.raw`\overline{□}`,true),
         T('fraction','分式','Fraction',String.raw`\frac{□}{□}`),
-        T('sqrt','平方根','Square root',String.raw`\sqrt{□}`),
         T('root','多次方根','Nth root',String.raw`\sqrt[□]{□}`),
         T('vector','向量','Vector',String.raw`\vec{□}`,true),
         T('hat','尖帽','Hat',String.raw`\hat{□}`,true),
