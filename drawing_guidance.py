@@ -10,7 +10,6 @@ import copy
 import hashlib
 import io
 import json
-import re
 import threading
 from collections import Counter
 
@@ -241,26 +240,6 @@ When a request is provided, analyze this drawing and give clear, actionable step
 Respond in natural English or concise Markdown, within 5,000 characters. Do not output JSON or HTML. User-supplied source text may be quoted in its original language.'''
 
 
-def clarify_drawing_name(requirement, history, language):
-    """Ask about a bare, ambiguous name without guessing at the user's source."""
-    name = r"(?:哈[里利]森(?:图|图形)|Harrison(?:'s)?\s+(?:graph|diagram))"
-    prefix = (r"(?:(?:请|给我|帮我|只|仅|想看|指导|解释|介绍|讲解|什么是|怎么画|如何画|"
-              r"画出?|绘制|生成|一下|一个|一张|一幅)\s*)*"
-              r"(?:(?:draw|explain)\s+(?:a\s+|the\s+)?)?")
-    if not re.fullmatch(prefix + name + r"[\s啊呀吧吗呢。！!？?]*", requirement.strip(), flags=re.I):
-        return None
-    # A definition supplied earlier for that name takes precedence over the spelling prompt.
-    if any(row["role"] == "user" and re.search(name, row["content"], re.I)
-           and re.search(r"(?:顶点|边)(?:集|为|是|包括)|定义为|\b(?:vertices|edges)\s+(?:are|:)",
-                         row["content"], re.I) for row in history):
-        return None
-    return localized(
-        "你说的「哈里森图」是指偏序的哈斯图（Hasse diagram），还是题目里另有定义的图？如果是后者，可以发英文名、题图或顶点和边的定义。",
-        "By “Harrison graph”, do you mean a Hasse diagram of a partial order, or a graph defined in your problem? If it is the latter, share the name, figure, or definition of its vertices and edges.",
-        language,
-    )
-
-
 def guide_drawing(payload, *, completion=None):
     language = normalize_language(payload.get('language') if isinstance(payload, dict) else None)
     try:
@@ -272,9 +251,6 @@ def guide_drawing(payload, *, completion=None):
 def _guide_drawing(payload, *, completion=None):
     source, digest = normalize_request(payload)
     history = source.pop('history', [])
-    clarification = clarify_drawing_name(source['requirement'], history, source['language'])
-    if clarification:
-        return {'ok': True, 'answer': clarification, 'document_digest': digest}
     source['program_facts'] = inspect_drawing(source['document'])
     if not _ACTIVE.acquire(blocking=False):
         raise DrawingGuidanceError('drawing_guidance_busy', '画图指导服务繁忙，请稍后重试。', status=429)

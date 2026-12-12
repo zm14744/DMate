@@ -95,8 +95,8 @@ async function run(width) {
     assert.equal(await dialog.getAttribute('aria-label'),'AI指导/生图');
     assert.equal(await dialog.locator('[data-drawing-ai-send]').count(),1);
 
-    const example='随便画一个群啊';
-    const exampleAnswer='我选了三阶循环群 Z₃，以 1 为生成元。';
+    const example='随机画一个群';
+    const exampleAnswer='这次随机选了「循环群 Z₃ 的 Cayley 图」。';
     assist.enqueue({...graph('循环群 Z₃ 的 Cayley 图',['0','1','2'],[[0,1],[1,2],[2,0]],true),
       kind:'cyclic_cayley',answer:exampleAnswer});
     await page.evaluate(()=>{window.__drawingCanvasBefore=document.querySelector('.dge-overlay-viewport');});
@@ -111,8 +111,8 @@ async function run(width) {
     assert.equal(generated.document.graphs[0].vertices.length,3);
     assert.equal(await page.evaluate(()=>window.__drawingCanvasBefore===document.querySelector('.dge-overlay-viewport')),true);
 
-    const unclear='画一个哈里森图';
-    const clarify='你指的是哈斯图，还是题目里的另一种图？';
+    const unclear='画一张课本里的蓝星关系图';
+    const clarify='可以给一下题图或顶点和边的定义吗？';
     assist.enqueue({ok:true,action:'clarification',answer:clarify});
     await send(page,unclear);
     await lastAnswer(page,clarify);

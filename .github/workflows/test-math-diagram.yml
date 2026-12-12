@@ -8,6 +8,7 @@ on:
       - "app.py"
       - "math_diagram.py"
       - "drawing_guidance.py"
+      - "drawing_examples.py"
       - "static/graph-editor.js"
       - "static/graph-editor-model.js"
       - "finite_algebra_diagrams.py"
@@ -32,6 +33,7 @@ on:
       - "app.py"
       - "math_diagram.py"
       - "drawing_guidance.py"
+      - "drawing_examples.py"
       - "static/graph-editor.js"
       - "static/graph-editor-model.js"
       - "finite_algebra_diagrams.py"
@@ -67,7 +69,7 @@ jobs:
           python -m pip install networkx jsonschema requests pillow
       - name: Compile and test diagram structure generation
         run: |
-          python -m py_compile app.py math_diagram.py drawing_guidance.py finite_algebra_diagrams.py discrete_structure_diagrams.py logic_structure_diagrams.py
+          python -m py_compile app.py math_diagram.py drawing_guidance.py drawing_examples.py finite_algebra_diagrams.py discrete_structure_diagrams.py logic_structure_diagrams.py
           PYTHONPATH=. python scripts/test_math_diagram.py
           PYTHONPATH=. python scripts/test_drawing_guidance.py
           PYTHONPATH=. python scripts/test_discrete_structure_diagrams.py

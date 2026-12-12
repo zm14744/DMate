@@ -16,6 +16,7 @@ import requests
 from jsonschema import Draft202012Validator
 
 from server_i18n import localized, normalize_language
+from drawing_examples import EXAMPLE_TYPES, example_type, example_type_list, sample_example
 from finite_algebra_diagrams import (
     AlgebraStructureError, cayley_structure, ideal_structure, standard_lattice_structure,
     subgroup_structure, zero_divisor_structure, semigroup_cayley_structure,
@@ -230,6 +231,15 @@ _ASSISTANT_VALIDATOR = Draft202012Validator({
         {
             "type": "object",
             "additionalProperties": False,
+            "required": ["kind", "category"],
+            "properties": {
+                "kind": {"const": "sample"},
+                "category": {"enum": list(EXAMPLE_TYPES)},
+            },
+        },
+        {
+            "type": "object",
+            "additionalProperties": False,
             "required": ["kind", "answer"],
             "properties": {
                 "kind": {"enum": ["guidance", "clarification"]},
@@ -243,7 +253,7 @@ _ASSISTANT_PROMPT = """
 
 【画板对话的输出规则】
 先结合本轮措辞、同一画板的对话和当前图理解用户意图。上面的图结构规范只用于实际画图或改图。询问画法、解释定义、检查当前图或明确说只解释时，返回 {"kind":"guidance","answer":"具体说明"}。根据 program_facts 回答可计算的事实，区分箭头、边名、权值与未知项；交叉线条本身不算顶点。
-遇到不确定的图名、疑似听写错误、顶点重名或缺少必要条件时，返回 {"kind":"clarification","answer":"一个能继续的简短问题"}。不要把不认识的名称自动当成一个已知的图，也不要声称已经生成或修改画板。只有用户明确说随便选、给个例子或授权选一个具体实例时，才选择一个小而标准的例子并在标题写明。
+遇到不确定的图名、疑似听写错误、顶点重名或缺少必要条件时，返回 {"kind":"clarification","answer":"一个能继续的简短问题"}。不要把不认识的名称自动当成一个已知的图，也不要声称已经生成或修改画板。用户要求随机画、随便选或给一个示例，且允许自由选择具体实例时，可返回 {"kind":"sample","category":"已支持的类型"}，由程序抽取并校验。判断「环」是代数的环，「环图」是图论的回路。指定名称、规模、参数或结构条件时，用完整图结构保留这些条件，即使用户也说了随机。用户要了解支持范围时，返回 guidance 并按图与树、偏序与格、有限代数结构列举具体类型。
 “把 A 和 B 连起来”可以是对当前图的编辑。根据当前图中已有的顶点和方向判断端点，缺少必要条件就先问；编辑时尽量保留本轮没有要求更改的结构。之前的指导或澄清不表示用户授权改图，含糊的确认需要结合之前的请求。输出一个 JSON 对象，文字回答使用所选界面语言或用户明确要求的语言。
 """
 
@@ -886,10 +896,11 @@ def _explicit_requirement_constraints(requirement):
     text = unicodedata.normalize("NFKC", requirement).strip()
     text = text.replace("$", "").replace(r"\(", "").replace(r"\)", "")
     text = re.sub(r"\s+", " ", text).strip(" .!。!！?？")
-    text = re.sub(r"^(?:(?:请(?:你)?(?:帮我)?|帮我)?(?:画出?|绘制|生成))\s*", "", text)
-    text = re.sub(r"^(?:一个|一幅|一张|一棵|一条)\s*", "", text)
-    text = re.sub(r"^(?:please\s+)?(?:draw|generate|create|plot|show)(?:\s+me)?\s+", "", text, flags=re.I)
-    text = re.sub(r"^(?:an?|the)\s+", "", text, flags=re.I)
+    chinese_random = r"(?:随机(?:地|的)?|随便|任意|任选)\s*"
+    text = re.sub(rf"^(?:(?:请(?:你)?(?:帮我)?|帮我)\s*)?(?:{chinese_random})?(?:画出?|绘制|生成)\s*", "", text)
+    text = re.sub(rf"^(?:(?:{chinese_random})|(?:一个|一幅|一张|一棵|一条)\s*)+", "", text)
+    text = re.sub(r"^(?:please\s+)?(?:randomly\s+)?(?:draw|generate|create|plot|show)(?:\s+me)?\s+", "", text, flags=re.I)
+    text = re.sub(r"^(?:(?:an?|the|random|randomly|any)\s+)+", "", text, flags=re.I)
     algebra = _explicit_algebra_constraints(text)
     if algebra is not None:
         return algebra
@@ -1059,32 +1070,14 @@ def _normalize_model_vertex_ids(spec):
     return normalized
 
 
-def _requested_example(requirement, language):
-    text = unicodedata.normalize("NFKC", requirement).strip()
-    chinese = r"(?:(?:请|帮我|给我|麻烦|随便|任选|任意)\s*)*(?:画出?|绘制|生成|构造)\s*(?:(?:任意|随便|任选)\s*)?(?:一[个张幅种]\s*)?"
-    ending = r"[\s啊呀吧。！!？?]*"
-    english = r"(?:please\s+)?(?:draw|generate|show)\s+(?:me\s+)?(?:any\s+|an?\s+|an example of an?\s+)"
-    if (re.fullmatch(chinese + r"群(?:的\s*(?:凯莱|Cayley)\s*图)?" + ending, text, flags=re.I)
-            or re.fullmatch(english + r"(?:small\s+)?group(?:\s+cayley\s+graph)?[.!?]*", text, flags=re.I)):
-        return {
-            "kind": "cyclic_cayley", "modulus": 3, "generators": [1],
-            "title": localized("循环群 Z₃ 的 Cayley 图", "Cayley graph of the cyclic group Z₃", language),
-        }, localized(
-            "我选了三阶循环群 Z₃，以 1 为生成元。沿箭头走一步就是加 1（模 3），所以得到 0 → 1 → 2 → 0。",
-            "I chose the cyclic group Z₃ with generator 1. Each arrow adds 1 modulo 3, giving 0 → 1 → 2 → 0.",
-            language,
-        )
-    if (re.fullmatch(chinese + r"哈斯图" + ending, text, flags=re.I)
-            or re.fullmatch(english + r"(?:small\s+)?hasse\s+diagram[.!?]*", text, flags=re.I)):
-        return {
-            "kind": "standard_lattice", "lattice": {"family": "boolean", "parameter": 2},
-            "title": localized("布尔格 B₂ 的哈斯图", "Hasse diagram of the Boolean lattice B₂", language),
-        }, localized(
-            "我选了一个小例子。布尔格 B₂ 按子集包含关系排列，底部是空集，顶部是 {1, 2}。",
-            "I chose the small Boolean lattice B₂, ordered by inclusion, with the empty set at the bottom and {1, 2} at the top.",
-            language,
-        )
-    return None
+def _draw_example(category, requirement, language, conversational):
+    spec, answer = sample_example(category, language)
+    document, kind = build_document(spec, language=language)
+    _validate_requirement_constraints(requirement, spec, document)
+    result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
+    if conversational:
+        result.update(action="generate", answer=answer)
+    return result
 
 
 def _guidance_only_request(requirement):
@@ -1104,16 +1097,16 @@ def generate_diagram(payload, *, completion=None, conversational=False):
         requirement, language, history, current_document = _normalize_request(payload)
         if conversational:
             from drawing_guidance import (
-                DrawingGuidanceError, clarify_drawing_name, guide_drawing, inspect_drawing, normalize_request,
+                DrawingGuidanceError, guide_drawing, inspect_drawing, normalize_request,
             )
-            clarification = clarify_drawing_name(requirement, history, language)
-            if clarification:
-                return {"ok": True, "action": "clarification", "answer": clarification}
             guidance_payload = {
                 "document": current_document if current_document is not None else
                     _document("Drawing", False, False, [], []),
                 "requirement": requirement, "history": history, "language": language,
             }
+            overview = example_type_list(requirement, language)
+            if overview is not None:
+                return {"ok": True, "action": "guidance", "answer": overview}
             try:
                 if _guidance_only_request(requirement):
                     result = guide_drawing(guidance_payload, completion=completion)
@@ -1124,14 +1117,9 @@ def generate_diagram(payload, *, completion=None, conversational=False):
             source.pop("history")
             source["program_facts"] = inspect_drawing(source["document"])
 
-        example = _requested_example(requirement, language)
-        if example is not None:
-            example_spec, answer = example
-            document, kind = build_document(example_spec, language=language)
-            result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
-            if conversational:
-                result.update(action="generate", answer=answer)
-            return result
+        category = example_type(requirement)
+        if category is not None:
+            return _draw_example(category, requirement, language, conversational)
 
         scope_requirement = requirement
         if not conversational and history and re.search(r"它|这个|当前|刚才|上面|继续|再|改成|改为|增加|添加|补全|调整|删除|移除|保留|修改|之前|类似|沿用|\b(?:it|this|that|current|previous|continue|again|add|remove|delete|modify|change|keep|preserve)\b", requirement, flags=re.I):
@@ -1154,7 +1142,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
             user_content = requirement
             prompt = _PROMPT + language_instruction + context_instruction
             if conversational:
-                prompt += _ASSISTANT_PROMPT
+                prompt += _ASSISTANT_PROMPT + "\n可抽取小型实例的 category：" + ", ".join(EXAMPLE_TYPES)
                 user_content = _json(source)
             elif current_document is not None:
                 user_content = (
@@ -1187,6 +1175,8 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 return {"ok": True, "action": outcome["kind"], "answer": answer}
             if conversational:
                 _require_discrete_scope(requirement, require_indicator=False)
+            if outcome["kind"] == "sample":
+                return _draw_example(outcome["category"], requirement, language, conversational)
             spec = _normalize_model_vertex_ids(outcome)
             document, kind = build_document(spec, language=language)
             _validate_requirement_constraints(requirement, spec, document)
