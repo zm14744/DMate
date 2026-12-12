@@ -312,18 +312,19 @@ async function verifyFormulaEditor(page,size){
    await field.waitFor();
    assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': newly inserted structure must own keyboard focus');
    if(id==='overline'){
-    const line=field.locator('.overline-line');
-    const rule=await line.evaluate(el=>{
-     const before=getComputedStyle(el,'::before');
+    const rule=await field.evaluate(async el=>{
+     // MathLive can repopulate its rendered content after focus, especially on touch.
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     const line=el.shadowRoot.querySelector('.overline-line');
+     const style=getComputedStyle(line);
      return {
-      offset:parseFloat(before.top),
-      border:parseFloat(before.borderBottomWidth),
-      secondStroke:getComputedStyle(el,'::after').display
+      offset:parseFloat(style.top),
+      border:parseFloat(style.borderTopWidth),
+      outline:[getComputedStyle(line,'::before').display,getComputedStyle(line,'::after').display]
      };
     });
-    assert.equal(rule.offset,-5,'The upper rule should have a five-pixel offset above the editable slot');
-    assert.ok(rule.border>0,'The upper rule should still be visible');
-    assert.equal(rule.secondStroke,'none','Only one upper rule should be drawn');
+    assert.deepEqual(rule,{offset:-5,border:1,outline:['none','none']},
+     'The overline element paints one offset border and neither of the default strokes');
    }
    const accent = id==='vector' ? field.locator('[part~="content"] svg').first()
     : id==='hat' ? field.locator('[part~="content"]').getByText('∧',{exact:true}) : null;
