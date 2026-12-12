@@ -316,7 +316,9 @@ async function verifyFormulaEditor(page,size){
      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
      const line=el.shadowRoot.querySelector('.overline-line');
      const content=line.closest('.ML__content');
-     const slot=el.shadowRoot.querySelector('.ML__placeholder');
+     const slot=[...el.shadowRoot.querySelectorAll('[part~="content"] span')]
+      .find(node=>node.children.length===0 && /^[▢□]$/.test(node.textContent.trim()));
+     if(!slot)throw new Error('The editable square is missing from the overline');
      const rect=line.getBoundingClientRect(),clip=content.getBoundingClientRect();
      const style=getComputedStyle(line);
      return {
