@@ -945,12 +945,45 @@ def _normalize_model_vertex_ids(spec):
     return normalized
 
 
+_NAME_TOKENS = {
+    "¬": "NOT", "∧": "AND", "∨": "OR", "→": "IMPLIES", "↔": "IFF", "⊕": "XOR",
+    "−": "NEG", "-": "NEG", "+": "PLUS", "∞": "INF", "∅": "EMPTY",
+    "∈": "IN", "∉": "NOTIN", "×": "X", "⊗": "TIMES", "·": "",
+}
+
+
+def _ascii_name(value, fallback):
+    source = unicodedata.normalize("NFKC", str(value or ""))
+    parts = []
+    for character in source:
+        if character in _NAME_TOKENS:
+            parts.append(_NAME_TOKENS[character])
+        elif character.isascii() and character.isalnum():
+            parts.append(character)
+    return "".join(parts)[:80] or fallback
+
+
+def _unique_ascii_name(value, fallback, used):
+    base = _ascii_name(value, fallback)
+    candidate, suffix = base, 2
+    while candidate in used:
+        candidate = f"{base}{suffix}"
+        suffix += 1
+    used.add(candidate)
+    return candidate
+
+
 def _diagram_result(spec, requirement, language, conversational, answer=""):
     document, kind = build_document(spec, language=language)
-    for graph in document["graphs"]:
+    for graph_index, graph in enumerate(document["graphs"], 1):
+        graph["name"] = _ascii_name(graph.get("name"), f"Graph{graph_index}")
+        vertex_names = set()
+        for index, vertex in enumerate(graph["vertices"], 1):
+            vertex["label"] = _unique_ascii_name(vertex.get("label"), f"V{index}", vertex_names)
+        edge_names = set()
         for index, edge in enumerate(graph["edges"], 1):
-            annotation = str(edge.get("edge_label") or "").strip()
-            edge["edge_label"] = f"e{index}" + (f" · {annotation}" if annotation else "")
+            annotation = _ascii_name(edge.get("edge_label"), "")
+            edge["edge_label"] = _unique_ascii_name(f"e{index}{annotation}", f"e{index}", edge_names)
     _validate_requirement_constraints(requirement, spec, document)
     result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
     if conversational:
