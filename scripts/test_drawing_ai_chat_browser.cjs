@@ -235,17 +235,11 @@ async function run(width) {
 
     const beforeEdgeDrag=generated.document.graphs[0];
     const selectedEdgeId=beforeEdgeDrag.edges[0].id;
+    await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+    await dialog.waitFor({state:'hidden'});
     await page.evaluate(()=>{
       const palette=document.querySelector('.dge-tool-palette');
       if(palette){palette.open=true;palette.querySelector('[data-overlay-tool="select"]')?.click();}
-    });
-    await page.evaluate(()=>{
-      window.__edgeDragProbe=[];
-      const svg=document.querySelector('.dge-overlay-svg');
-      for(const type of ['pointerdown','pointermove','pointerup'])svg.addEventListener(type,event=>{
-        window.__edgeDragProbe.push({type,target:event.target.closest('[data-edge-id]')?.dataset.edgeId||null,
-          pointerId:event.pointerId,x:event.clientX,y:event.clientY});
-      },true);
     });
     const dragPoint=await page.locator('.dge-overlay-edge[data-edge-id="'+selectedEdgeId+'"] .dge-overlay-hit').evaluate(path=>{
       const point=path.getPointAtLength(path.getTotalLength()*.5);
@@ -254,17 +248,14 @@ async function run(width) {
     });
     const dragTarget=await page.evaluate(({x,y})=>{
       const target=document.elementFromPoint(x,y);
-      return {tag:target?.tagName,className:target?.getAttribute('class'),
-        edge:target?.closest('[data-edge-id]')?.dataset.edgeId||null,
-        inOverlay:Boolean(target?.closest('.dge-overlay-svg'))};
+      return target?.closest('[data-edge-id]')?.dataset.edgeId||null;
     },dragPoint);
-    console.log('EDGE DRAG TARGET',JSON.stringify(dragTarget));
+    assert.equal(dragTarget,selectedEdgeId,'The drag starts on the visible selected edge');
     await page.mouse.move(dragPoint.x,dragPoint.y);
     await page.mouse.down();
     await page.mouse.move(dragPoint.x+18,dragPoint.y+14,{steps:4});
     await page.mouse.up();
     await settle(page);
-    console.log('EDGE DRAG EVENTS',JSON.stringify(await page.evaluate(()=>window.__edgeDragProbe)));
     generated=await drawingState(page);
     const afterEdgeDrag=generated.document.graphs[0];
     assert.deepEqual(afterEdgeDrag.vertices.map(vertex=>[vertex.id,vertex.x,vertex.y]),
@@ -275,6 +266,8 @@ async function run(width) {
     for(const edge of afterEdgeDrag.edges.filter(edge=>edge.id!==selectedEdgeId))
       assert.deepEqual(edge.path,beforeEdgeDrag.edges.find(row=>row.id===edge.id).path,
         'Dragging one edge does not move any neighbouring edge');
+    await entry.click();
+    await dialog.waitFor();
     assert.equal(await page.evaluate(()=>window.__drawingCanvasBefore===document.querySelector('.dge-overlay-viewport')),true);
 
     const unclear='画一张课本里的蓝星关系图';
