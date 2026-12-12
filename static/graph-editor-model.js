@@ -58,8 +58,8 @@
             ];
         }
 
-        // Keep the bend centred on the chord and cap its depth. A quadratic
-        // with this geometry has one smooth arc, never an S-curve or a loop.
+        // Keep the control point's projection inside the chord and cap its
+        // perpendicular depth. This gives one smooth arc without reversals.
         const chordMid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
         const tangent = [dx / length, dy / length];
         const normal = [-tangent[1], tangent[0]];
