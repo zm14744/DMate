@@ -777,8 +777,9 @@ function mount(host,o){
    if(item){
     const renderedPath=paintedEdges.get(g.id)?.get(edge)?.map(point=>[...point])||null;
     const from=g.vertices.find(vertex=>vertex.id===item.from),to=g.vertices.find(vertex=>vertex.id===item.to);
-    const start=from&&finite(from.x)&&finite(from.y)?[from.x,from.y]:coords.get(item.from);
-    const end=to&&finite(to.x)&&finite(to.y)?[to.x,to.y]:coords.get(item.to);
+    const fromIndex=g.vertices.findIndex(vertex=>vertex.id===item.from),toIndex=g.vertices.findIndex(vertex=>vertex.id===item.to);
+    const start=from&&finite(from.x)&&finite(from.y)?[from.x,from.y]:from?pos(from,fromIndex,g,false):p;
+    const end=to&&finite(to.x)&&finite(to.y)?[to.x,to.y]:to?pos(to,toIndex,g,false):p;
     const sourcePath=renderedPath||item.path;
     const route=item.from===item.to
      ? sourcePath?o.model.singleLoopPath(sourcePath,start,end):[start,[start[0],start[1]-.08],end]
