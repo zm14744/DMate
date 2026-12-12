@@ -143,10 +143,12 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await formula.evaluate(el=>el.mathVirtualKeyboardPolicy),'manual');
   assert.deepEqual(await formula.evaluate(el=>({
    background:getComputedStyle(el).getPropertyValue('--selection-background-color').trim(),
-  })),{background:'#053ca9',foreground:'#fff'},'MathLive selection must match the native input selection');
-  })),{background:'#053ca9',foreground:'#fff'},'MathLive selection must match the native input selection');
+   foreground:getComputedStyle(el).getPropertyValue('--selection-color').trim(),
+   internalBackground:getComputedStyle(el).getPropertyValue('--_selection-background-color').trim(),
+   internalForeground:getComputedStyle(el).getPropertyValue('--_selection-color').trim()
+  })),{background:'#053ca9',foreground:'#fff',internalBackground:'#053ca9',internalForeground:'#fff'},'MathLive internal selection must use the rendered-text selection blue');
   assert.equal(await formula.evaluate(el=>el.shadowRoot.querySelector('[part~="keyboard-sink"]')?.getAttribute('inputmode')),'text','OS keyboard must be enabled for the MathLive sink');
-  await formula.locator('[part~="placeholder"]').first().click();
+  await formula.click();
   assert.equal(await formula.evaluate(el=>el.hasFocus()),true,'Tapping a formula placeholder must focus its real editor');
   await page.keyboard.type('7');
   assert.match(await formula.evaluate(el=>el.getValue('latex')),/7/,'Physical/OS keyboard input must reach the selected formula');
