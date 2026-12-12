@@ -47,7 +47,7 @@ const symbols=[
  {id:'relations',zh:'关系',en:'Relations',items:[
  ['≠','不等于','Not equal'],['≡','恒等／同余','Identical / congruent'],
  ['≢','不恒等','Not identical'],['≈','约等于','Approximately equal'],
- ['≉','不约等于','Not approximately equal'],['∼','等价关系','Equivalence relation'],
+ ['≉','不约等于','Not approximately equal'],['∼','等价关系','Equivalence Relations'],
  ['≃','渐近等于','Asymptotically equal to'],['≤','小于等于','Less than or equal'],
  ['≥','大于等于','Greater than or equal'],['≪','远小于','Much less than'],
  ['≫','远大于','Much greater than'],['∝','正比于','Proportional to'],
