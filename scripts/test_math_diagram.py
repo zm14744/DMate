@@ -3,7 +3,10 @@ import random
 import unittest
 
 from drawing_examples import EXAMPLE_TYPES, sample_example
-from math_diagram import MathDiagramError, build_document, generate_diagram, _MODEL_VALIDATOR, _require_discrete_scope
+from math_diagram import (
+    MathDiagramError, build_document, generate_diagram, _MODEL_VALIDATOR, _require_discrete_scope,
+    _normalize_model_vertex_ids, _validate_requirement_constraints, _localize_error,
+)
 from finite_algebra_diagrams import AlgebraStructureError, group_structure, ring_structure, ideal_structure, semigroup_cayley_structure
 
 
@@ -144,30 +147,20 @@ class MathDiagramStructureTests(unittest.TestCase):
                 "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"}, {"from": "c", "to": "a"}],
             })
 
-    def test_generate_diagram_uses_json_mode_and_validates_output(self):
-        response_spec = {
-            "kind": "graph", "graph_family": "tree", "title": "A three-node tree",
-            "directed": False, "weighted": False,
-            "vertices": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}, {"id": "c", "label": "C"}],
-            "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"}],
-        }
-        observed = {}
-        def completion(messages, **kwargs):
-            observed.update(kwargs)
-            return {"ok": True, "content": json.dumps(response_spec), "choice": {"finish_reason": "stop"}}
-        result = generate_diagram({"requirement": "生成一棵三个顶点的树", "language": "zh-CN"}, completion=completion)
+    def test_generation_builds_a_requested_tree_without_a_model(self):
+        def unexpected(*args, **kwargs):
+            self.fail("Drawing must not call a language model")
+
+        result = generate_diagram({"requirement": "生成一棵三个顶点的树", "language": "zh-CN"},
+                                  completion=unexpected)
         self.assertTrue(result["ok"])
-        self.assertEqual(result["kind"], "graph")
-        self.assertEqual(observed["response_format"], {"type": "json_object"})
+        self.assertEqual(len(result["document"]["graphs"][0]["vertices"]), 3)
         self.assertEqual(len(result["document"]["graphs"][0]["edges"]), 2)
 
 
 class DrawingConversationTests(unittest.TestCase):
-    @staticmethod
-    def reply(spec):
-        def completion(messages, **kwargs):
-            return {"ok": True, "content": json.dumps(spec), "choice": {"finish_reason": "stop"}}
-        return completion
+    def unexpected(self, *args, **kwargs):
+        self.fail("Drawing requests must not call the language model")
 
     def test_catalogue_examples_build_and_vary(self):
         for category in EXAMPLE_TYPES:
@@ -179,218 +172,77 @@ class DrawingConversationTests(unittest.TestCase):
                     self.assertTrue(document["graphs"][0]["vertices"])
                     self.assertIn(document["graphs"][0]["name"], answer)
         for category in ("graph", "group", "ring", "lattice", "wheel"):
-            with self.subTest(category=category):
-                titles = {sample_example(category, "zh-CN", rng=random.Random(seed))[0]["title"]
-                          for seed in range(10)}
-                self.assertGreater(len(titles), 1)
+            titles = {sample_example(category, "zh-CN", rng=random.Random(seed))[0]["title"]
+                      for seed in range(10)}
+            self.assertGreater(len(titles), 1)
 
-    def test_known_examples_use_the_constructors_without_a_model(self):
-        def unexpected(*args, **kwargs):
-            self.fail("A known example type or catalogue overview should not need a model")
-        for requirement, kinds in (
-            ("随便画一个群啊", {"finite_group_cayley"}),
-            ("随机画一个环", {"hasse", "zero_divisor_graph"}),
-            ("随机画一个格", {"hasse"}),
-            ("画一个哈斯图", {"hasse"}),
-            ("随机画一棵二叉树", {"rooted_tree"}),
-            ("Randomly draw a directed graph", {"graph"}),
-        ):
-            with self.subTest(requirement=requirement):
-                result = generate_diagram({"requirement": requirement}, conversational=True, completion=unexpected)
-                self.assertEqual(result["action"], "generate")
-                self.assertIn(result["kind"], kinds)
-        ring = generate_diagram({"requirement": "随机画一个环"}, completion=unexpected)
-        self.assertIn(ring["kind"], {"hasse", "zero_divisor_graph"})
+    def test_all_generation_routes_use_local_constructors(self):
+        history = [{"role": "user", "content": "画一张带权有向图"},
+                   {"role": "assistant", "content": "已生成。"}]
+        for conversational in (False, True):
+            for requirement, kinds in (
+                ("随便画一个群好了", {"finite_group_cayley"}),
+                ("麻烦给我随手画张完全二部图就可以，大小你定", {"graph"}),
+                ("画张带权有向图好了", {"graph"}),
+                ("来一个环的例子就行", {"hasse", "zero_divisor_graph"}),
+                ("随机画一个格", {"hasse"}),
+                ("画一个哈斯图", {"hasse"}),
+                ("随机画一棵二叉树", {"rooted_tree"}),
+                ("Randomly draw a directed graph", {"graph"}),
+            ):
+                with self.subTest(conversational=conversational, requirement=requirement):
+                    result = generate_diagram({"requirement": requirement, "history": history},
+                                              conversational=conversational, completion=self.unexpected)
+                    self.assertIn(result["kind"], kinds)
+                    graph = result["document"]["graphs"][0]
+                    self.assertTrue(graph["vertices"])
+                    if "带权有向图" in requirement:
+                        self.assertTrue(graph["directed"] and graph["weighted"])
+                        self.assertTrue(all(edge["weight"] > 0 for edge in graph["edges"]))
 
-        cycle = generate_diagram({"requirement": "随机画一个环图"}, conversational=True, completion=unexpected)
-        graph = cycle["document"]["graphs"][0]
-        self.assertIn("环图 C", graph["name"])
-        self.assertEqual(len(graph["vertices"]), len(graph["edges"]))
+    def test_capability_and_type_questions_need_no_model(self):
+        for requirement in ("你能画图吗", "支持哪些类型的图？"):
+            result = generate_diagram({"requirement": requirement}, conversational=True, completion=self.unexpected)
+            self.assertEqual(result["action"], "guidance")
+            self.assertNotIn("document", result)
 
-        overview = generate_diagram({"requirement": "支持哪些类型的图？"}, conversational=True, completion=unexpected)
-        self.assertEqual(overview["action"], "guidance")
-        self.assertNotIn("document", overview)
-        for label in ("完全二部图", "环图", "群", "零因子图", "布尔格"):
-            self.assertIn(label, overview["answer"])
-
-    def test_account_outage_still_allows_capabilities_and_new_examples(self):
-        def unavailable(*args, **kwargs):
-            return {"ok": False, "status_code": 402}
-
-        def unexpected(*args, **kwargs):
-            self.fail("A question about capabilities should not call the AI service")
-
-        result = generate_diagram({"requirement": "你能画图吗"}, conversational=True, completion=unexpected)
-        self.assertEqual(result["action"], "guidance")
-        self.assertNotIn("document", result)
-
-        history = [{"role": "user", "content": "画一个带权有向图"},
-                   {"role": "assistant", "content": "已画好带权有向图。"}]
-        for requirement in ("画一个群", "随便画画", "画一个群，随便选"):
-            with self.subTest(requirement=requirement):
-                result = generate_diagram({"requirement": requirement, "history": history},
-                                          conversational=True, completion=unexpected)
-                self.assertEqual(result["action"], "generate")
-                self.assertTrue(result["document"]["graphs"][0]["vertices"])
-
-        with self.assertRaises(MathDiagramError) as caught:
-            generate_diagram({"requirement": "帮我再画一个图", "history": history},
-                             conversational=True, completion=unavailable)
-        self.assertEqual(caught.exception.code, "math_diagram_provider_account")
-
-    def test_fixed_names_use_the_local_constructors(self):
-        def unexpected(*args, **kwargs):
-            self.fail("A fully specified mathematical diagram should not call the AI service")
-
-        for requirement, vertices, edges in (("给我画个 K5 吧", 5, 10), ("画布尔格 B3", 8, 12)):
-            with self.subTest(requirement=requirement):
-                result = generate_diagram({"requirement": requirement}, conversational=True, completion=unexpected)
+    def test_fixed_names_preserve_their_parameters(self):
+        for conversational in (False, True):
+            for requirement, vertices, edges in (("给我画个 K5 吧", 5, 10), ("画布尔格 B3", 8, 12)):
+                result = generate_diagram({"requirement": requirement}, conversational=conversational,
+                                          completion=self.unexpected)
                 graph = result["document"]["graphs"][0]
                 self.assertEqual(len(graph["vertices"]), vertices)
                 self.assertEqual(len(graph["edges"]), edges)
 
-    def test_non_drawing_outcome_remains_read_only(self):
-        requirement = {"requirement": "Cayley 图跟直接写运算有什么区别？"}
-        result = generate_diagram(requirement, conversational=True,
-                                  completion=self.reply({"kind": "guidance", "answer": "先说明一下群的表示法。"}))
-        self.assertEqual(result["action"], "guidance")
-        self.assertNotIn("document", result)
-        with self.assertRaises(MathDiagramError):
-            generate_diagram(requirement, conversational=True,
-                             completion=lambda *args, **kwargs: {"ok": False, "status_code": 200})
-
-    def test_model_interprets_open_requests_before_sampling(self):
-        for requirement, category, kind in (
-            ("两边各站几个，左边的人跟右边每个人握手，同一边就不握，人数你定", "complete_bipartite", "graph"),
-            ("想看看一个有最大和最小元素、每对元素都能找上下确界的例子，你自己选", "lattice", "hasse"),
-        ):
+    def test_unresolved_requests_clarify_without_calling_a_model(self):
+        for requirement in ("画一张课本里的蓝星关系图", "画个六阶群，生成元是 a、b",
+                            "画个带权有向图，所有权值等于2", "画一个群和一个环图", "再画一个图",
+                            "换成之前提过的另一张图", "“随便画一个群好了”是什么意思"):
             with self.subTest(requirement=requirement):
-                def completion(messages, **kwargs):
-                    self.assertEqual(json.loads(messages[-1]["content"])["requirement"], requirement)
-                    self.assertIn(category + " (", messages[0]["content"])
-                    return self.reply({"kind": "sample", "category": category, "answer": "图已经按定义构造。"})(messages, **kwargs)
+                result = generate_diagram({"requirement": requirement}, conversational=True, completion=self.unexpected)
+                self.assertEqual(result["action"], "clarification")
+                self.assertNotIn("document", result)
+                with self.assertRaises(MathDiagramError):
+                    generate_diagram({"requirement": requirement}, completion=self.unexpected)
 
-                result = generate_diagram({"requirement": requirement}, conversational=True, completion=completion)
-                self.assertEqual(result["action"], "generate")
-                self.assertEqual(result["kind"], kind)
-                self.assertIn(result["title"], result["answer"])
-                self.assertIn("图已经按定义构造。", result["answer"])
-
-    def test_model_can_choose_a_catalogue_category_from_context(self):
-        history = [
-            {"role": "user", "content": "我想看一张带权有向图"},
-            {"role": "assistant", "content": "有指定顶点或权值吗？"},
-        ]
-        requirement = "再画一个图"
-        def completion(messages, **kwargs):
-            self.assertEqual(messages[1:-1], history)
-            self.assertEqual(json.loads(messages[-1]["content"])["requirement"], requirement)
-            return self.reply({"kind": "sample", "category": "weighted_directed"})(messages, **kwargs)
-
-        result = generate_diagram({"requirement": requirement, "history": history},
-                                  conversational=True, completion=completion)
+    def test_repeating_an_understood_type_preserves_direction_and_weights(self):
+        history = [{"role": "user", "content": "我想看一张带权有向图"},
+                   {"role": "assistant", "content": "已生成。"}]
+        result = generate_diagram({"requirement": "再画一个图", "history": history},
+                                  conversational=True, completion=self.unexpected)
         graph = result["document"]["graphs"][0]
-        self.assertEqual(result["action"], "generate")
-        self.assertTrue(graph["directed"])
-        self.assertTrue(graph["weighted"])
-        self.assertTrue(all(edge["direction"] == "forward" and edge["weight"] > 0 for edge in graph["edges"]))
+        self.assertTrue(graph["directed"] and graph["weighted"])
 
-    def test_unfamiliar_name_can_receive_a_clarification(self):
-        from drawing_guidance import guide_drawing
-        requirement = "画一张课本里的蓝星关系图"
-        document = {"body_text": "", "graphs": []}
-        answer = "可以给一下题图或顶点和边的定义吗？"
-        result = generate_diagram({"requirement": requirement, "current_document": document},
-                                  conversational=True,
-                                  completion=self.reply({"kind": "clarification", "answer": answer}))
-        self.assertEqual(result, {"ok": True, "action": "clarification", "answer": answer})
-
-        def completion(messages, **kwargs):
-            self.assertEqual(json.loads(messages[-1]["content"])["requirement"], requirement)
-            return {"ok": True, "content": answer}
-
-        guidance = guide_drawing({"requirement": requirement, "document": document}, completion=completion)
-        self.assertEqual(guidance["answer"], answer)
-
-        history = [{"role": "user", "content": requirement}, {"role": "assistant", "content": answer}]
-        followup = "就是 1、2、4 按整除关系的那个，画出来"
-        spec = {
-            "kind": "hasse", "title": "整除关系",
-            "vertices": [{"id": "v1", "label": "1"}, {"id": "v2", "label": "2"}, {"id": "v4", "label": "4"}],
-            "order_relations": [["v1", "v2"], ["v2", "v4"], ["v1", "v4"]],
-        }
-        def draw(messages, **kwargs):
-            self.assertEqual(messages[1:-1], history)
-            self.assertEqual(json.loads(messages[-1]["content"])["requirement"], followup)
-            return self.reply(spec)(messages, **kwargs)
-
-        graph = generate_diagram({"requirement": followup, "history": history, "current_document": document},
-                                 conversational=True, completion=draw)["document"]["graphs"][0]
-        self.assertEqual({(edge["from"], edge["to"]) for edge in graph["edges"]}, {("v1", "v2"), ("v2", "v4")})
-
-    def test_explanation_only_remains_read_only(self):
+    def test_explicit_text_guidance_remains_read_only(self):
         def completion(messages, **kwargs):
             self.assertIn("不能凭空添加", messages[0]["content"])
             self.assertNotIn("response_format", kwargs)
             return {"ok": True, "content": "先确定偏序关系，再去掉传递边。"}
+
         for requirement in ("不要帮我画一个环图，只解释画法", "不用画图，讲讲画法", "先别改图了"):
-            with self.subTest(requirement=requirement):
-                result = generate_diagram({"requirement": requirement}, conversational=True, completion=completion)
-                self.assertEqual(result, {"ok": True, "action": "guidance", "answer": "先确定偏序关系，再去掉传递边。"})
-
-    def test_colloquial_generation_can_include_an_explanation(self):
-        answer = "每个顶点都与另外三个顶点相连，所以每个顶点的度都是 3。"
-        spec = {"kind": "standard_graph", "title": "完全图 K4",
-                "structure": {"family": "complete", "order": 4}, "answer": answer}
-        requirement = "只解释就好。算了，直接画张每个点恰好连着三个点的，顺便说说为什么。"
-        def completion(messages, **kwargs):
-            self.assertEqual(kwargs["reasoning_effort"], "high")
-            self.assertEqual(kwargs["response_format"], {"type": "json_object"})
-            self.assertEqual(json.loads(messages[-1]["content"])["requirement"], requirement)
-            return self.reply(spec)(messages, **kwargs)
-
-        result = generate_diagram({"requirement": requirement}, conversational=True, completion=completion)
-        self.assertEqual(result["action"], "generate")
-        self.assertEqual(result["answer"], answer)
-        graph = result["document"]["graphs"][0]
-        for vertex in graph["vertices"]:
-            self.assertEqual(sum(vertex["id"] in (edge["from"], edge["to"]) for edge in graph["edges"]), 3)
-
-    def test_conversation_uses_current_vertices_for_colloquial_edit(self):
-        vertices = [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]
-        snapshot = {"body_text": "", "graphs": [
-            {"id": "G1", "directed": False, "weighted": False, "vertices": vertices, "edges": []}
-        ]}
-        spec = {"kind": "graph", "graph_family": "simple", "title": "Connect A and B",
-                "directed": False, "weighted": False, "vertices": vertices,
-                "edges": [{"from":"a", "to":"b", "direction":"undirected"}]}
-        def completion(messages, **kwargs):
-            self.assertEqual(kwargs["response_format"], {"type": "json_object"})
-            context = json.loads(messages[-1]["content"])
-            self.assertEqual(context["program_facts"][0]["vertex_count"], 2)
-            self.assertEqual([vertex["label"] for vertex in context["document"]["graphs"][0]["vertices"]],
-                             ["A", "B"])
-            return self.reply(spec)(messages, **kwargs)
-        result = generate_diagram({"requirement": "把 A 和 B 连起来", "current_document": snapshot},
-                                  conversational=True, completion=completion)
-        self.assertEqual(result["action"], "generate")
-        edge = result["document"]["graphs"][0]["edges"][0]
-        self.assertEqual((edge["from"], edge["to"]), ("a", "b"))
-
-    def test_model_text_outcomes_and_excluded_diagrams(self):
-        response = self.reply({"kind": "clarification", "answer": "能提供题图上的名称或边集吗？"})
-        result = generate_diagram({"requirement": "画一下我说的那个图"}, conversational=True, completion=response)
-        self.assertEqual(result["action"], "clarification")
-        self.assertNotIn("document", result)
-
-        invalid = self.reply({"kind": "guidance", "answer": "说明", "document": {}})
-        with self.assertRaises(MathDiagramError):
-            generate_diagram({"requirement": "请讨论这个图"}, conversational=True, completion=invalid)
-
-        wrongly_generated = self.reply({"kind": "cyclic_cayley", "title": "Unrelated",
-                                       "modulus": 3, "generators": [1]})
-        with self.assertRaises(MathDiagramError):
-            generate_diagram({"requirement": "画正弦函数曲线"}, conversational=True, completion=wrongly_generated)
+            result = generate_diagram({"requirement": requirement}, conversational=True, completion=completion)
+            self.assertEqual(result, {"ok": True, "action": "guidance", "answer": "先确定偏序关系，再去掉传递边。"})
 
 
 class MathDiagramRequirementTests(unittest.TestCase):
@@ -405,9 +257,14 @@ class MathDiagramRequirementTests(unittest.TestCase):
 
     @staticmethod
     def generate(requirement, spec, language="zh-CN"):
-        def completion(messages, **kwargs):
-            return {"ok": True, "content": json.dumps(spec), "choice": {"finish_reason": "stop"}}
-        return generate_diagram({"requirement": requirement, "language": language}, completion=completion)
+        # Exercise the mathematical specification validator independently of text parsing.
+        try:
+            spec = _normalize_model_vertex_ids(spec)
+            document, kind = build_document(spec, language=language)
+            _validate_requirement_constraints(requirement, spec, document)
+            return {"ok": True, "kind": kind, "document": document}
+        except MathDiagramError as error:
+            raise _localize_error(error, language)
 
     def assert_mismatch(self, requirement, spec, language="zh-CN"):
         with self.assertRaises(MathDiagramError) as caught:

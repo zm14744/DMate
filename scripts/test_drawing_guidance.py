@@ -1,4 +1,4 @@
-import json
+from copy import deepcopy
 import unittest
 
 from drawing_guidance import DrawingGuidanceError, guide_drawing, normalize_request
@@ -66,67 +66,36 @@ class DrawingConversationContextTests(unittest.TestCase):
             })
         self.assertEqual(caught.exception.status, 413)
 
-    def test_generation_receives_history_and_current_canvas(self):
-        spec = {
-            "kind": "graph", "graph_family": "tree", "title": "A three-node tree",
-            "directed": False, "weighted": False,
-            "vertices": [
-                {"id": "a", "label": "A"},
-                {"id": "b", "label": "B"},
-                {"id": "c", "label": "C"},
-            ],
-            "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"}],
+    def test_exact_new_drawing_is_local_even_with_context(self):
+        def unexpected(*args, **kwargs):
+            self.fail("Drawing must not call the language model")
+
+        for conversational in (False, True):
+            snapshot = deepcopy(DOCUMENT)
+            result = generate_diagram({
+                "requirement": "画完全图 K5", "language": "zh-CN",
+                "history": HISTORY, "current_document": snapshot,
+            }, completion=unexpected, conversational=conversational)
+            graph = result["document"]["graphs"][0]
+            self.assertEqual(len(graph["vertices"]), 5)
+            self.assertEqual(len(graph["edges"]), 10)
+            self.assertEqual(snapshot, DOCUMENT)
+
+    def test_unresolved_context_does_not_call_the_model_or_replace_the_canvas(self):
+        def unexpected(*args, **kwargs):
+            self.fail("Unresolved drawing requests must not call the language model")
+
+        snapshot = deepcopy(DOCUMENT)
+        request = {
+            "requirement": "换成之前提过的另一张图",
+            "history": HISTORY, "current_document": snapshot,
         }
-        observed = {}
-
-        def completion(messages, **kwargs):
-            observed["messages"] = messages
-            return {"ok": True, "content": json.dumps(spec),
-                    "choice": {"finish_reason": "stop"}}
-
-        result = generate_diagram({
-            "requirement": "生成一棵三个顶点的树",
-            "language": "zh-CN",
-            "history": HISTORY,
-            "current_document": DOCUMENT,
-        }, completion=completion)
-
-        self.assertTrue(result["ok"])
-        self.assertEqual(observed["messages"][1:3], HISTORY)
-        current_request = observed["messages"][-1]["content"]
-        self.assertIn("【当前画板数据", current_request)
-        self.assertIn('"name":"Triangle"', current_request)
-        self.assertIn("【本轮绘图要求】", current_request)
-
-    def test_follow_up_generation_uses_prior_scope_without_reapplying_old_counts(self):
-        spec = {
-            "kind": "graph", "graph_family": "general", "title": "C5 plus F",
-            "directed": False, "weighted": False,
-            "vertices": [{"id": f"v{i}", "label": label}
-                         for i, label in enumerate(["0", "1", "2", "3", "4", "F"])],
-            "edges": [{"from": f"v{i}", "to": f"v{i + 1}"} for i in range(5)],
-        }
-        previous = [
-            {"role": "user", "content": "生成五阶环图 C5。"},
-            {"role": "assistant", "content": "已生成五阶环图。"},
-        ]
-        observed = {}
-
-        def completion(messages, **kwargs):
-            observed["messages"] = messages
-            return {"ok": True, "content": json.dumps(spec),
-                    "choice": {"finish_reason": "stop"}}
-
-        result = generate_diagram({
-            "requirement": "再添加一个顶点F",
-            "language": "zh-CN",
-            "history": previous,
-            "current_document": DOCUMENT,
-        }, completion=completion)
-
-        self.assertTrue(result["ok"])
-        self.assertEqual(len(result["document"]["graphs"][0]["vertices"]), 6)
-        self.assertEqual(observed["messages"][1:3], previous)
+        result = generate_diagram(request, completion=unexpected, conversational=True)
+        self.assertEqual(result["action"], "clarification")
+        self.assertNotIn("document", result)
+        with self.assertRaises(MathDiagramError):
+            generate_diagram(request, completion=unexpected)
+        self.assertEqual(snapshot, DOCUMENT)
 
     def test_generation_rejects_invalid_history_before_model_call(self):
         with self.assertRaises(MathDiagramError):

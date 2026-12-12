@@ -347,11 +347,11 @@ const response = await fetch("/chat", {
 
 ## 画板接口
 
-画板对话使用 `POST /drawing/assist`，发送 `requirement`、`language`、同页 `history` 和 `current_document`。它根据上下文返回 `action`。`guidance` 和 `clarification` 返回文字 `answer`。`generate` 返回 `kind`、`title` 和通过校验的 `document`，可附带 `answer`。浏览器用本域 Graphviz 计算布局，再更新当前画板。
+画板对话使用 `POST /drawing/assist`，发送 `requirement`、`language`、同页 `history` 和 `current_document`。生图使用本地识别及数学构造器，无法确定结构时返回澄清。仅显式文字指导会调用文字服务。接口返回 `action`。`guidance` 和 `clarification` 返回文字 `answer`。`generate` 返回 `kind`、`title` 和通过校验的 `document`，可附带 `answer`。浏览器用本域 Graphviz 计算布局，再更新当前画板。
 
-`POST /drawing/generate` 是直接生图接口，接收同样的请求字段，成功时返回 `ok`、`kind`、`title` 和 `document`。绘图要求最多 2,000 字符，请求体最多 450,000 字节，生成图最多 80 个顶点、240 条边。
+`POST /drawing/generate` 是本地直接生图接口，接收同样的请求字段，成功时返回 `ok`、`kind`、`title` 和 `document`。不调用模型；无法确定结构时返回 HTTP 422 和 `drawing_request_needs_definition`。绘图要求最多 2,000 字符，请求体最多 450,000 字节，生成图最多 80 个顶点、240 条边。
 
-对完整、简单且明确的中英文绘图请求，另核对指定的结构与参数：`K_n`、`K_{m,n}`、指定顶点数的完全图/树/路径/回路，以及指定 `Z_n` 模数的 Cayley 图/子群格/理想格/零因子图。核对实际边结构，不仅依赖模型声明的图族；不符时返回 HTTP 502 和 `code: "math_diagram_requirement_mismatch"`，不会改写生成结果来凑条件。含修改、否定、多个结构或其他复杂描述的请求不额外猜测参数，仍执行原有结构校验；这不是对任意自然语言条件的完整数学证明。
+对完整、简单且明确的中英文绘图请求，另核对指定的结构与参数：`K_n`、`K_{m,n}`、指定顶点数的完全图/树/路径/回路，以及指定 `Z_n` 模数的 Cayley 图/子群格/理想格/零因子图。按请求参数构造并核对实际边结构。未能解析的修改、否定、多个结构或其他复杂描述会要求补充明确条件，不会交给模型生成。
 
 浏览器布局同时保留顶点坐标和 Graphviz 连线路径，将曲线采样到既有 `edge.path` 字段（每条最多 128 点）。编辑器、历史保存和 PNG 导出使用同一份几何信息，避免丢弃绕行路径后把边画过无关顶点。
 

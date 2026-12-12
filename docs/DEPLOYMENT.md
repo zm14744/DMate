@@ -9,7 +9,7 @@
 | 部署范围 | 需要准备 | 未准备时的表现 |
 | --- | --- | --- |
 | 打开页面、手工编辑画板、查看内置知识图谱 | Python 服务及静态资源 | 服务未启动时页面无法访问 |
-| AI 教学、出题、错题分析、概念分析、绘图指导、数学图生成 | DeepSeek Key 和服务网络 | 相关 AI 请求返回配置或服务错误，不能因此判断画板或页面本身损坏 |
+| AI 教学、出题、错题分析、概念分析、文字绘图指导 | DeepSeek Key 和服务网络 | 相关文字请求返回配置或服务错误；数学图生成由本地构造器运行 |
 | 网页自动识图、选区图形重识别 | DashScope Key、可访问的视觉服务地址 | 自动扫描与图形选区重识别不能完成；独立画板仍可使用 |
 | 文字框识别 | ONNX Runtime、PaddleOCR / PaddleX 依赖、已转换文字模型、可写缓存、足够的进程内存 | 选区 OCR 报初始化、缓存或资源错误；它不使用 DeepSeek Key |
 | 语音转文字 | DashScope 语音权限、模型与词库、浏览器麦克风权限 | 不能录音或转写，文字输入仍可使用 |
@@ -147,7 +147,7 @@ macOS 麦克风权限文案由 `Info.plist` 与 `locales/en.lproj/InfoPlist.stri
 
 ## 模型服务
 
-数学图生成使用现有 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_CHAT_MODEL`，不需要额外模型密钥。DeepSeek 只生成受 JSON Schema 约束的图结构；服务端用 NetworkX 校验图族、偏序及群环结构，再由浏览器本域加载的 Viz.js / Graphviz WASM 计算布局。生成结果写入 DMate 原有可编辑画板，布局引擎不承担数学语义判断。
+数学图生成的 `/drawing/generate` 和 `/drawing/assist` 生图分支使用本地类型识别与数学构造器，无需模型密钥。服务端按类型、参数与数学定义生成顶点和边，用 NetworkX 校验后，由浏览器本域的 Viz.js / Graphviz WASM 计算布局。无法识别或条件不完整的要求会返回澄清或 HTTP 422。文字绘图指导仍单独使用 DeepSeek。
 
 | 变量 | 当前用途与默认值 |
 | --- | --- |

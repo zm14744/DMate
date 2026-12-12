@@ -129,14 +129,15 @@
         const style = doc.createElement('style');
         // MathLive copies a field's stylesheet into its shadow root on mount.
         style.textContent = `
-            .overline .overline-line {
+            :host .ML__content:has(.overline-line) { padding-top:7px; }
+            :host .overline .overline-line {
                 display:block;
                 position:relative;
                 top:-5px;
                 border-top:1px solid currentColor;
             }
-            .overline .overline-line::before,
-            .overline .overline-line::after { display:none !important; }
+            :host .overline .overline-line::before,
+            :host .overline .overline-line::after { display:none !important; }
         `;
         field.append(style);
         field.style.setProperty('--selection-background-color','#053ca9','important');

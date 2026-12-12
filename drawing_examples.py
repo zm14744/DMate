@@ -89,6 +89,26 @@ _ORDERED_GRAPH_TYPES = {
     "wheel": ("W", (5, 6, 7, 8)),
 }
 
+# Longest aliases win, so "带权有向图" remains a single type.
+_TYPE_WORD = re.compile("|".join(re.escape(alias) for alias in sorted(_ALIASES, key=len, reverse=True)), re.I)
+_REQUEST_WORD = re.compile(
+    r"能不能|可不可以|麻烦|请你|帮我|给我|替我|随手|随便|随机|任意|任选|"
+    r"我想要|我想看|我想|想看看|想看|想要|画出来|画一下|画画|画出|画|绘制|构造|生成|"
+    r"给个|来个|来|看看|看|一个|一张|一幅|一棵|一条|一种|个|张|幅|棵|条|种|"
+    r"例子|示例|简单一点|简单点|简单|小一点|小点|小型|大小你定|大小随意|大小无所谓|"
+    r"你决定|你来定|你自己选|你看着办|好了|好啦|就可以了|就可以|就行了|就行|就好|"
+    r"可以|请|的|一下|吧|啊|呀|呢|嘛|呗|"
+    r"anexampleof|couldyou|canyou|please|randomly|generate|create|sketch|draw|show|"
+    r"example|random|small|choose|any|me|the|an|a|"
+    r"[\s,，。.!！?？;；、]",
+    re.I,
+)
+_REQUEST_END = re.compile(r"(?:好了|好啦|就可以了?|就行了?|就好|看看|[吧啊呀呢嘛呗。!！?？])+$")
+_REPEAT_REQUEST = re.compile(
+    r"(?:(?:请|帮我|给我)\s*)?(?:再(?:画|来|生成)|重新画|换)(?:一[个张幅棵条种])?"
+    r"(?:图|图形|一次|一个)?(?:看看|好了|吧|啊|。|！|!|？|\?)*"
+)
+
 _DRAW_REQUESTS = (
     re.compile(r"(?P<lead>(?:(?:请(?:你)?|能不能|可以|帮我|给我|麻烦|再|重新|随便|随机(?:地)?|任选|任意)\s*)*)"
                r"(?:画出?|绘制|生成|构造|来)\s*(?:(?:随机|随便|任选|任意)(?:的)?\s*|一[个张幅种棵条]\s*|个\s*)*"
@@ -124,6 +144,7 @@ _LIST_REQUEST = (
 def drawing_subject(requirement, *, independent=False):
     """Strip drawing instructions and conversational particles from a whole request."""
     text = unicodedata.normalize("NFKC", requirement).strip()
+    text = _REQUEST_END.sub("", text).strip()
     for pattern in _DRAW_REQUESTS:
         match = pattern.fullmatch(text)
         if match:
@@ -134,22 +155,48 @@ def drawing_subject(requirement, *, independent=False):
 
 
 def example_type(requirement, *, independent=False):
-    """Recognize a drawing request for an open type, with no specified parameters."""
+    """Resolve a supported type while retaining unrecognized mathematical conditions."""
     text = unicodedata.normalize("NFKC", requirement).strip()
+    if independent and re.search(r"再|重新|刚才|之前|同样|同类型|照着|换|修改|添加|删除", text):
+        return None
     if _OPEN_SKETCH.fullmatch(text):
         return "graph"
     subject = drawing_subject(_DELEGATED_DETAILS.sub("", text), independent=independent)
-    return _ALIASES.get(re.sub(r"\s+", "", subject.casefold())) if subject else None
+    if subject:
+        category = _ALIASES.get(re.sub(r"\s+", "", subject.casefold()))
+        if category:
+            return category
+    compact = re.sub(r"\s+", "", text).casefold()
+    if not re.search(r"画|绘制|构造|生成|来|看|例子|示例|draw|generate|create|sketch|show|example", compact):
+        return None
+    matches = list(_TYPE_WORD.finditer(compact))
+    categories = {_ALIASES[match[0].casefold()] for match in matches}
+    if len(categories) != 1:
+        return None
+    remainder = _TYPE_WORD.sub("", compact)
+    if _REQUEST_WORD.sub("", remainder):
+        return None
+    return categories.pop()
+
+
+def repeated_example_type(requirement, history):
+    """Retain the latest fully understood type for a plain request for another example."""
+    text = unicodedata.normalize("NFKC", requirement).strip()
+    if not _REPEAT_REQUEST.fullmatch(text):
+        return None
+    for message in reversed(history):
+        if message["role"] == "user":
+            category = example_type(message["content"], independent=True)
+            if category:
+                return category
+            # An intervening unresolved instruction must be clarified first.
+            return None
+    return None
 
 
 def _label(family, language):
     zh, en = _NAMES[family]
     return localized(zh.split("|")[0], en.split("|")[0], language)
-
-
-def example_type_options(language):
-    """Describe the supported category keys for the semantic interpreter."""
-    return ", ".join(f"{family} ({_label(family, language)})" for family in EXAMPLE_TYPES)
 
 
 def example_type_list(requirement, language):

@@ -312,19 +312,49 @@ async function verifyFormulaEditor(page,size){
    await field.waitFor();
    assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': newly inserted structure must own keyboard focus');
    if(id==='overline'){
-    const rule=await field.evaluate(async el=>{
-     // MathLive can repopulate its rendered content after focus, especially on touch.
+    const geometry=await field.evaluate(async el=>{
      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
      const line=el.shadowRoot.querySelector('.overline-line');
+     const content=line.closest('.ML__content');
+     const slot=el.shadowRoot.querySelector('.ML__placeholder');
+     const rect=line.getBoundingClientRect(),clip=content.getBoundingClientRect();
      const style=getComputedStyle(line);
      return {
-      offset:parseFloat(style.top),
+      x:rect.x,y:rect.y,width:rect.width,
+      clipTop:clip.top,clipBottom:clip.bottom,
+      slotTop:slot.getBoundingClientRect().top,
       border:parseFloat(style.borderTopWidth),
       outline:[getComputedStyle(line,'::before').display,getComputedStyle(line,'::after').display]
      };
     });
-    assert.deepEqual(rule,{offset:-5,border:1,outline:['none','none']},
-     'The overline element paints one offset border and neither of the default strokes');
+    assert.ok(geometry.width>0,'The overline must span the editable slot');
+    assert.ok(geometry.y>=geometry.clipTop && geometry.y+geometry.border<=geometry.clipBottom,
+     'The painted stroke must remain inside the visible formula area');
+    assert.ok(geometry.slotTop-geometry.y-geometry.border>=2,
+     'The stroke and the editable slot must have a visible gap');
+    assert.deepEqual(geometry.outline,['none','none'],'Default duplicate strokes must be hidden');
+    const image=await page.screenshot({scale:'css',caret:'hide',clip:{
+     x:Math.floor(geometry.x),y:Math.floor(geometry.y)-1,
+     width:Math.ceil(geometry.width),height:4
+    }});
+    const painted=await page.evaluate(async encoded=>{
+     const image=new Image();image.src='data:image/png;base64,'+encoded;await image.decode();
+     const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+     const context=canvas.getContext('2d');context.drawImage(image,0,0);
+     const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
+     let rows=0;
+     for(let y=0;y<canvas.height;y++){
+      let light=0,total=0;
+      for(let x=Math.ceil(canvas.width*.2);x<Math.floor(canvas.width*.8);x++){
+       const i=(y*canvas.width+x)*4;
+       if(pixels[i]>130 && pixels[i+1]>130 && pixels[i+2]>130)light++;
+       total++;
+      }
+      if(total>0 && light/total>.7)rows++;
+     }
+     return rows;
+    },image.toString('base64'));
+    assert.ok(painted>=1 && painted<=2,'A single horizontal stroke must actually appear in the screenshot');
    }
    const accent = id==='vector' ? field.locator('[part~="content"] svg').first()
     : id==='hat' ? field.locator('[part~="content"]').getByText('∧',{exact:true}) : null;
