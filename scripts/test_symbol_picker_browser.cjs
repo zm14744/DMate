@@ -143,7 +143,7 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await formula.evaluate(el=>el.mathVirtualKeyboardPolicy),'manual');
   assert.deepEqual(await formula.evaluate(el=>({
    background:getComputedStyle(el).getPropertyValue('--selection-background-color').trim(),
-   foreground:getComputedStyle(el).getPropertyValue('--selection-color').trim()
+  })),{background:'#053ca9',foreground:'#fff'},'MathLive selection must match the native input selection');
   })),{background:'#053ca9',foreground:'#fff'},'MathLive selection must match the native input selection');
   assert.equal(await formula.evaluate(el=>el.shadowRoot.querySelector('[part~="keyboard-sink"]')?.getAttribute('inputmode')),'text','OS keyboard must be enabled for the MathLive sink');
   await formula.locator('[part~="placeholder"]').first().click();

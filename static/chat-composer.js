@@ -139,6 +139,10 @@
         field.setAttribute('math-virtual-keyboard-policy','manual');
         field.mathVirtualKeyboardPolicy = 'manual';
         field.setAttribute('translate','no');
+        field.style.setProperty('--selection-background-color','#053ca9','important');
+        field.style.setProperty('--selection-color','#fff','important');
+        field.style.setProperty('--_selection-background-color','#053ca9','important');
+        field.style.setProperty('--_selection-color','#fff','important');
         if (readOnly) {
             field.setAttribute('read-only','');
             field.readOnly = true;
@@ -320,33 +324,49 @@
             part.addEventListener('input',event => {
                 event.stopPropagation(); activePart = part; saveTextRange(part); syncDraft();
             });
+            function removeAdjacentFormula(direction,event) {
+                saveTextRange(part);
+                const [start,end] = textRanges.get(part) || [0,0];
+                if (start !== end) return false;
+                const text = plainText(part);
+                const adjacent = direction === 'backward' && start === 0 ? part.previousElementSibling
+                    : direction === 'forward' && start === text.length ? part.nextElementSibling : null;
+                if (!isMath(adjacent)) return false;
+                event.preventDefault(); event.stopPropagation();
+                const backward = direction === 'backward';
+                const candidate = backward ? adjacent.previousElementSibling : adjacent.nextElementSibling;
+                const other = candidate && !isMath(candidate) ? candidate : null;
+                const left = backward ? plainText(other) : text;
+                const right = backward ? text : plainText(other);
+                adjacent.remove(); other?.remove();
+                part.textContent = left+right;
+                const caret = left.length;
+                textRanges.set(part,[caret,caret]);
+                syncDraft();
+                if (rich?.querySelector('math-field')) {
+                    placeTextCaret(part,caret);
+                } else {
+                    closeRich();
+                    focusSafely(input);
+                    try { input.setSelectionRange(caret,caret); } catch (_error) {}
+                    input.dispatchEvent(new win.Event('input',{bubbles:true}));
+                }
+                return true;
+            }
             part.addEventListener('keydown',event => {
                 if (event.isComposing || richComposing || event.keyCode === 229 || Date.now() < richCommitUntil) return;
                 if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
                     event.preventDefault(); if (!input.disabled && !input.readOnly) onSend?.(); return;
                 }
-                const [start,end] = textRanges.get(part) || [0,0];
-                const adjacent = event.key === 'Backspace' && start === 0 && end === 0 ? part.previousElementSibling
-                    : event.key === 'Delete' && start === plainText(part).length && end === start ? part.nextElementSibling : null;
-                if (isMath(adjacent)) {
-                    event.preventDefault();
-                    const backward = adjacent === part.previousElementSibling;
-                    const other = backward ? adjacent.previousElementSibling : adjacent.nextElementSibling;
-                    const left = backward ? plainText(other) : plainText(part);
-                    const right = backward ? plainText(part) : plainText(other);
-                    adjacent.remove(); other?.remove(); part.textContent = left+right;
-                    if (rich.querySelector('math-field')) {
-                        placeTextCaret(part,left.length);
-                        syncDraft();
-                    } else {
-                        syncDraft();
-                        closeRich();
-                        focusSafely(input);
-                        input.setSelectionRange(left.length,left.length);
-                        input.dispatchEvent(new win.Event('input',{bubbles:true}));
-                    }
-                }
+                const direction = event.key === 'Backspace' ? 'backward' : event.key === 'Delete' ? 'forward' : null;
+                if (direction) removeAdjacentFormula(direction,event);
             });
+            part.addEventListener('beforeinput',event => {
+                if (event.isComposing || richComposing || Date.now() < richCommitUntil) return;
+                const direction = event.inputType?.endsWith('Backward') ? 'backward'
+                    : event.inputType?.endsWith('Forward') ? 'forward' : null;
+                if (direction) removeAdjacentFormula(direction,event);
+            },true);
             return part;
         }
         function makeFormula(latex) {
@@ -402,24 +422,53 @@
                 field.remove();
                 if (rightPart && rightPart !== target) rightPart.remove();
                 syncDraft();
-                if (rich?.contains(target)) {
-                    placeTextCaret(target,caret);
+                if (rich?.querySelector('math-field')) {
+                    if (rich.contains(target)) placeTextCaret(target,caret);
                 } else {
+                    const plain = input.value;
+                    closeRich();
                     focusSafely(input);
-                    const position = cursorBefore + caret;
+                    const position = Math.min(cursorBefore,plain.length);
                     try { input.setSelectionRange(position,position); } catch (_error) {}
+                    input.dispatchEvent(new win.Event('input',{bubbles:true}));
                 }
             }
-            field.addEventListener('keydown',event => {
-                if (event.isComposing || event.keyCode === 229 || !field.selectionIsCollapsed) return;
-                if (event.key === 'Backspace' && field.position <= 0) {
-                    event.preventDefault(); event.stopPropagation();
-                    removeFormulaAtBoundary('backward');
-                } else if (event.key === 'Delete' && field.position >= field.lastOffset) {
-                    event.preventDefault(); event.stopPropagation();
-                    removeFormulaAtBoundary('forward');
-                }
-            },true);
+            function isUnfilledTemplate() {
+                const latex = field.getValue('latex') || '';
+                if (!/\\placeholder/.test(latex)) return false;
+                const structureOnly = latex
+                    .replace(/\\placeholder(?:\[[^\]]*\])?\{[^{}]*\}/g,'')
+                    .replace(/\\(?:begin|end)\{[^}]+\}/g,'')
+                    .replace(/\\[a-zA-Z]+/g,'')
+                    .replace(/[{}\[\]&_^\\\s]/g,'');
+                return structureOnly.length === 0;
+            }
+            function handleFormulaDeletion(event) {
+                if (event.isComposing || event.keyCode === 229) return;
+                const direction = event.type === 'keydown'
+                    ? (event.key === 'Backspace' ? 'backward' : event.key === 'Delete' ? 'forward' : null)
+                    : (event.inputType?.endsWith('Backward') ? 'backward' : event.inputType?.endsWith('Forward') ? 'forward' : null);
+                if (!direction) return;
+                const range = field.selection?.ranges?.[0] || [field.position,field.position];
+                const start = Math.min(range[0],range[1]);
+                const end = Math.max(range[0],range[1]);
+                const collapsed = start === end;
+                const wholeSelection = !collapsed && start <= 0 && end >= field.lastOffset;
+                const atBoundary = collapsed && (direction === 'backward' ? start <= 0 : end >= field.lastOffset);
+                if (!wholeSelection && !atBoundary && !isUnfilledTemplate()) return;
+                event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
+                removeFormulaAtBoundary(direction);
+            }
+            let keyboardSink = null;
+            function bindKeyboardSink() {
+                const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
+                if (!sink || sink === keyboardSink) return;
+                keyboardSink = sink;
+                sink.addEventListener('keydown',handleFormulaDeletion,true);
+                sink.addEventListener('beforeinput',handleFormulaDeletion,true);
+            }
+            field.addEventListener('keydown',handleFormulaDeletion,true);
+            field.addEventListener('beforeinput',handleFormulaDeletion,true);
             field.addEventListener('move-out',event => {
                 const direction = event.detail?.direction;
                 const neighbor = direction === 'backward' ? field.previousElementSibling

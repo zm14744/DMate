@@ -764,7 +764,7 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-grid .dmate-temp
     min-width:0; outline:none; vertical-align:middle;
     --caret-color:var(--text-primary,currentColor);
     /* Match the native DMate text selection (Android/WebView blue). */
-    --selection-background-color:#053ca9;
+    --selection-color:#fff;
     --selection-color:#fff;
     --placeholder-color:var(--text-secondary,currentColor);
 }
