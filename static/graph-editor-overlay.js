@@ -464,6 +464,8 @@ function mount(host,o){
     center=preview?.edge===e.id?px(preview.pos):storedApex?
      [storedApex[0]*w+shift[0],storedApex[1]*h+shift[1]]:[a[0],a[1]-length];
     let dx=center[0]-a[0],dy=center[1]-a[1],distance=Math.hypot(dx,dy);
+    const maxDistance=length*1.6;
+    if(distance>maxDistance){dx*=maxDistance/distance;dy*=maxDistance/distance;distance=maxDistance;center=[a[0]+dx,a[1]+dy];}
     if(distance<8/scale){dx=0;dy=-8/scale;distance=-dy;center=[a[0],a[1]+dy];}
     // Self-loops use one clean closed lobe, never a sampled multi-bend spline.
     const u=[dx/distance,dy/distance],n=[-u[1],u[0]],attach=Math.min(distance*.2,3/scale),width=distance*1.25,pull=(distance-attach*.25)*4/3;
@@ -501,7 +503,7 @@ function mount(host,o){
    }else{
     const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],
           len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,
-          k=(i-(edges.length-1)/2)*radius*3,
+          k=Math.max(-len*.56,Math.min(len*.56,(i-(edges.length-1)/2)*radius*3)),
           c=[mid[0]-(b[1]-a[1])*k/len,mid[1]+(b[0]-a[0])*k/len];
     drawPoints=quadraticPoints(a,c,b,48);
     center=drawPoints[Math.floor(drawPoints.length/2)];
