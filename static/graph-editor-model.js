@@ -581,7 +581,7 @@
 
     // All semantic graph mutations and validation live here, without DOM access.
     const api = { createModel, importDocument, validateDocument, groupEdges, describeGraphGeometry,
-        ensureAnonymousLabels, valueText: text };
+        singleBendPath, deformPathForVertexMove, ensureAnonymousLabels, valueText: text };
     root.DMateGraphEditorModel = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
