@@ -377,6 +377,49 @@
             field.addEventListener('input',event => {
                 event.stopPropagation(); activePart = field; syncDraft();
             });
+            function removeFormulaAtBoundary(direction) {
+                if (!rich || !rich.contains(field)) return;
+                const children = Array.from(rich.children);
+                const index = children.indexOf(field);
+                const previous = field.previousElementSibling;
+                const next = field.nextElementSibling;
+                const leftPart = previous && !isMath(previous) ? previous : null;
+                const rightPart = next && !isMath(next) ? next : null;
+                const left = plainText(leftPart);
+                const right = plainText(rightPart);
+                const cursorBefore = children.slice(0,index).reduce((length,part) =>
+                    length + (isMath(part) ? part.getValue('latex').length + 2 : plainText(part).length),0);
+                const target = leftPart || rightPart || makeText('');
+                const caret = leftPart ? left.length : 0;
+                if (!leftPart && !rightPart) rich.insertBefore(target,field);
+                if (leftPart) {
+                    leftPart.textContent = left + right;
+                    textRanges.set(leftPart,[caret,caret]);
+                } else {
+                    target.textContent = left + right;
+                    textRanges.set(target,[0,0]);
+                }
+                field.remove();
+                if (rightPart && rightPart !== target) rightPart.remove();
+                syncDraft();
+                if (rich?.contains(target)) {
+                    placeTextCaret(target,caret);
+                } else {
+                    focusSafely(input);
+                    const position = cursorBefore + caret;
+                    try { input.setSelectionRange(position,position); } catch (_error) {}
+                }
+            }
+            field.addEventListener('keydown',event => {
+                if (event.isComposing || event.keyCode === 229 || !field.selectionIsCollapsed) return;
+                if (event.key === 'Backspace' && field.position <= 0) {
+                    event.preventDefault(); event.stopPropagation();
+                    removeFormulaAtBoundary('backward');
+                } else if (event.key === 'Delete' && field.position >= field.lastOffset) {
+                    event.preventDefault(); event.stopPropagation();
+                    removeFormulaAtBoundary('forward');
+                }
+            },true);
             field.addEventListener('move-out',event => {
                 const direction = event.detail?.direction;
                 const neighbor = direction === 'backward' ? field.previousElementSibling

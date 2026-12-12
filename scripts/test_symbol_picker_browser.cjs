@@ -141,6 +141,10 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await page.locator('#text').isVisible(),false);
   assert.equal(await formula.evaluate(el=>typeof el.insert),'function');
   assert.equal(await formula.evaluate(el=>el.mathVirtualKeyboardPolicy),'manual');
+  assert.deepEqual(await formula.evaluate(el=>({
+   background:getComputedStyle(el).getPropertyValue('--selection-background-color').trim(),
+   foreground:getComputedStyle(el).getPropertyValue('--selection-color').trim()
+  })),{background:'#053ca9',foreground:'#fff'},'MathLive selection must match the native input selection');
   assert.equal(await formula.evaluate(el=>el.shadowRoot.querySelector('[part~="keyboard-sink"]')?.getAttribute('inputmode')),'text','OS keyboard must be enabled for the MathLive sink');
   await formula.click();
   assert.equal(await formula.evaluate(el=>el.hasFocus()),true,'Tapping a formula must focus its real editor');
@@ -184,9 +188,21 @@ async function verifyFormulaEditor(page,size){
   await customKey('sqrt').click();
   assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
   assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
-  await page.locator('#text').evaluate(el=>{el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));});
-  assert.equal(await draft.count(),0);
-  assert.equal(await page.locator('#text').isVisible(),true);
+  // Backspace at the start of a formula removes the complete formula object.
+  const lastFormula=draft.locator('math-field').last();
+  await lastFormula.evaluate(el=>{
+   el.selection=0; el.position=0;
+   el.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,composed:true,cancelable:true}));
+  });
+  assert.equal(await draft.locator('math-field').count(),1,'Backspace must remove a whole formula at its leading boundary');
+  // Delete at the end of the remaining formula must do the same.
+  const firstFormula=draft.locator('math-field').first();
+  await firstFormula.evaluate(el=>{
+   el.selection=el.lastOffset; el.position=el.lastOffset;
+   el.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true,composed:true,cancelable:true}));
+  });
+  assert.equal(await draft.locator('math-field').count(),0,'Delete must remove a whole formula at its trailing boundary');
+  assert.equal(await page.locator('#text').isVisible(),true,'Removing the final formula must restore the native input');
   await page.locator('#text').click();
   await page.keyboard.type('normal text');
   assert.equal(await page.locator('#text').inputValue(),'normal text','Native input must work again after clearing formulas');
