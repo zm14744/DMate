@@ -73,6 +73,19 @@
         ], end];
     }
 
+    // Collapse a sampled self-loop to one stable apex. The overlay renders it
+    // as one clean lobe, so stored loop routes cannot retain knots or extra lobes.
+    function singleLoopPath(path, startPosition, endPosition) {
+        if (!validPath(path)) return path;
+        const start = point(startPosition) ? [...startPosition] : [...path[0]];
+        const end = point(endPosition) ? [...endPosition] : [...path[path.length - 1]];
+        if (path.length < 3) return [start, end];
+        const apex = path.slice(1, -1).reduce((best, candidate) =>
+            !best || Math.hypot(candidate[0] - start[0], candidate[1] - start[1])
+                > Math.hypot(best[0] - start[0], best[1] - start[1]) ? candidate : best, null);
+        return apex ? [start, [...apex], end] : [start, end];
+    }
+
     // A moved endpoint takes its full displacement; the single bend takes half.
     // The opposite endpoint remains fixed, so the edge changes as one clean arc.
     function deformPathForVertexMove(path, moveFrom, moveTo, dx, dy) {
@@ -239,7 +252,8 @@
                 for (const field of ATTRS) if (rawEdge[field] === null || scalar(rawEdge[field])) edge[field] = rawEdge[field];
                 if (typeof rawEdge.edge_label_is_explicit === 'boolean') edge.edge_label_is_explicit = rawEdge.edge_label_is_explicit;
                 if (rawEdge.weight !== undefined && rawEdge.weight !== null && !scalar(rawEdge.weight)) edge.weight = 'unknown';
-                if (validPath(rawEdge.path)) edge.path = rawEdge.path.map(row => [...row]);
+                if (validPath(rawEdge.path)) edge.path = edge.from === edge.to
+                    ? singleLoopPath(rawEdge.path) : singleBendPath(rawEdge.path);
                 graph.edges.push(edge);
             }
             result.graphs.push(graph.vertices.some(vertex => vertex.display_label)
@@ -344,6 +358,7 @@
         const api = {
             getDocument: () => copy(state),
             singleBendPath,
+            singleLoopPath,
             deformPathForVertexMove,
             validate: () => validateDocument(state),
             replaceDocument: value => {
@@ -481,7 +496,7 @@
                 const edge = getGraph(draft, gid).edges.find(e => e.id === eid);
                 if (!edge) throw new Error('找不到这条边。');
                 if (path === null) delete edge.path;
-                else edge.path = path.map(row => [...row]);
+                else edge.path = edge.from === edge.to ? singleLoopPath(path) : singleBendPath(path);
             }),
             deleteVertices: (gid, ids) => change(draft => { const graph = getGraph(draft, gid), selected = new Set(ids);
                 graph.vertices = graph.vertices.filter(row => !selected.has(row.id));
@@ -491,7 +506,8 @@
                 change(draft => { const graph = getGraph(draft, gid); if (graph.edges.length >= LIMITS.edges) throw new Error('每幅图最多 300 条边。');
                     edgeId = unique('e', graph.edges);
                     const edge = { id: edgeId, from: values.from || '', to: values.to || '', direction: values.direction || 'undirected', weight: values.weight ?? null };
-                    if (validPath(values.path)) edge.path = values.path.map(row => [...row]);
+                    if (validPath(values.path)) edge.path = edge.from === edge.to
+                        ? singleLoopPath(values.path) : singleBendPath(values.path);
                     graph.edges.push(edge); });
                 return edgeId;
             },
@@ -581,7 +597,7 @@
 
     // All semantic graph mutations and validation live here, without DOM access.
     const api = { createModel, importDocument, validateDocument, groupEdges, describeGraphGeometry,
-        singleBendPath, deformPathForVertexMove, ensureAnonymousLabels, valueText: text };
+        singleBendPath, singleLoopPath, deformPathForVertexMove, ensureAnonymousLabels, valueText: text };
     root.DMateGraphEditorModel = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
