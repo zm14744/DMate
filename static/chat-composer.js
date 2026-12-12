@@ -646,10 +646,9 @@
         function templateLatex(template,selected) {
             const selectedSlot = template.id === 'root' ? 1 : 0;
             let index = 0;
-            const structure = template.latex.replaceAll('□',() =>
+            return template.latex.replaceAll('□',() =>
                 index++ === selectedSlot && selected ? selectedAsLatex(selected) : '\\placeholder{}'
             );
-            return '\\displaystyle' + structure;
         }
         function insertTemplate(template) {
             if (!template || input.disabled || input.readOnly) return;

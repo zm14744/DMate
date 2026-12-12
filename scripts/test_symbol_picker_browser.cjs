@@ -38,7 +38,7 @@ const symbols=[
  ['∋','包含元素','Contains as an element'],['∌','不包含元素','Does not contain as an element'],
  ['⊆','子集或等于','Subset or equal'],['⊊','真子集','Proper subset'],
  ['⊇','超集或等于','Superset or equal'],['⊋','真超集','Proper superset'],
- ['∪','并集','Union'],['∩','交集','Intersection'],['∅','空集','Empty set'],
+ ['∅','空集','Empty set'],
  ['∖','集合差','Set difference'],['𝒫','幂集','Power Set'],
  ['×','笛卡尔积','Cartesian Product'],['∁','补集','Complement'],
  ['⊄','非子集','Not a subset'],['⊈','既非子集也不等于','Neither a subset nor equal'],
@@ -54,7 +54,6 @@ const symbols=[
  ['∥','平行','Parallel'],['⟂','垂直','Perpendicular'],
  ['∘','关系复合','Relation composition'],['≺','先于','Precedes'],
  ['≼','先于或等于','Precedes or equal to'],
- ['∑','求和','Summation'],['∏','连乘','Product']
  ]},
  {id:'number',zh:'数论',en:'Number Theory',items:[
  ['ℕ','自然数集','Natural numbers'],['ℤ','整数集','Integers'],
@@ -63,7 +62,7 @@ const symbols=[
  ['∤','不整除','Does not divide'],
  ['∞','无穷大','Infinity'],['⌊','向下取整左括号','Left floor bracket'],
  ['⌋','向下取整右括号','Right floor bracket'],['⌈','向上取整左括号','Left ceiling bracket'],
- ['⌉','向上取整右括号','Right ceiling bracket'],['√','根号','Square root sign']
+ ['⌉','向上取整右括号','Right ceiling bracket']
  ]},
  {id:'greek',zh:'希腊',en:'Greek',items:[
  ['α','小写阿尔法','Lowercase alpha'],['β','小写贝塔','Lowercase beta'],
@@ -85,8 +84,8 @@ const symbols=[
  ['Ι','大写约塔','Uppercase Iota'],['Κ','大写卡帕','Uppercase Kappa'],
  ['Λ','大写拉姆达','Uppercase Lambda'],['Μ','大写缪','Uppercase Mu'],
  ['Ν','大写纽','Uppercase Nu'],['Ξ','大写克西','Uppercase Xi'],
- ['Ο','大写欧米克戎','Uppercase Omicron'],['Π','大写派','Uppercase Pi'],
- ['Ρ','大写柔','Uppercase Rho'],['Σ','大写西格马','Uppercase Sigma'],
+ ['Ο','大写欧米克戎','Uppercase Omicron'],
+ ['Ρ','大写柔','Uppercase Rho'],
  ['Τ','大写陶','Uppercase Tau'],['Υ','大写宇普西龙','Uppercase Upsilon'],
  ['Φ','大写斐','Uppercase Phi'],['Χ','大写希','Uppercase Chi'],
  ['Ψ','大写普西','Uppercase Psi'],['Ω','大写欧米伽','Uppercase Omega'],
@@ -205,19 +204,29 @@ async function verifyFormulaEditor(page,size){
   assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
   await customKey('fraction').click();
   const nestedFormula=draft.locator('math-field').last();
-  await page.keyboard.type('x');
-  assert.match(await nestedFormula.evaluate(el=>el.getValue('latex')),/\{x\}/);
+  assert.match(await nestedFormula.evaluate(el=>el.getValue('latex')),/\\sqrt.*\\frac/);
+  await nestedFormula.evaluate(el=>{
+   el.value='\\sqrt{\\frac{abc}{def}}';
+   el.focus();
+  });
+  const caretAfter=atom=>nestedFormula.evaluate((el,atom)=>{
+   for(let offset=1;offset<=el.lastOffset;offset++){
+    if(el.getValue(offset-1,offset,'latex')===atom){
+     el.position=offset;
+     return;
+    }
+   }
+   throw new Error('MathLive atom not found: '+atom);
+  },atom);
+  await caretAfter('b');
   await page.keyboard.press('Backspace');
-  await nestedFormula.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
-  await page.keyboard.type('y');
-  assert.match(await nestedFormula.evaluate(el=>el.getValue('latex')),/\{y\}/);
+  assert.equal(await nestedFormula.evaluate(el=>el.getValue('latex')),'\\sqrt{\\frac{ac}{def}}');
+  await caretAfter('e');
   await nestedFormula.evaluate(el=>{
    const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
    sink.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentBackward',bubbles:true,cancelable:true}));
   });
-  const nestedLatex=await nestedFormula.evaluate(el=>el.getValue('latex'));
-  assert.match(nestedLatex,/\\sqrt.*\\frac/,'Backspace must preserve the nested structures');
-  assert.doesNotMatch(nestedLatex,/\{[xy]\}/,'Physical and OS Backspace must remove the active character');
+  assert.equal(await nestedFormula.evaluate(el=>el.getValue('latex')),'\\sqrt{\\frac{ac}{df}}');
   assert.equal(await draft.locator('math-field').count(),2);
 
   // Backspace at the start of a completed formula removes only that formula object.
@@ -242,7 +251,7 @@ async function verifyFormulaEditor(page,size){
   assert.equal(await draft.locator('math-field').count(),0,'Delete must remove the final formula at its trailing boundary');
   assert.equal(await page.locator('#text').isVisible(),true,'Removing the final formula must restore the native input');
   assert.equal(await page.locator('#text').inputValue(),'证明  next 中文','Deleting formulas must preserve surrounding prose');
-  // Every custom structure keeps its own frame and accepts full-size input in every slot.
+  // Each template accepts typing in all of its slots.
   const editableTemplates=[
    ['overline',1,'overline'],['fraction',2,'frac'],['root',2,'sqrt'],
    ['vector',1,'vec'],['hat',1,'hat'],['sum',3,'sum'],['product',3,'prod'],
@@ -255,8 +264,6 @@ async function verifyFormulaEditor(page,size){
    const field=draft.locator('math-field').last();
    await field.waitFor();
    assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': newly inserted structure must own keyboard focus');
-   const initial=await field.evaluate(el=>el.getValue('latex'));
-   assert.match(initial,/^\\displaystyle/,id+': the complete structure must use display style');
    for(let slot=0;slot<slots;slot++){
     if(slot>0) await field.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
     await page.keyboard.type(String.fromCharCode(97+slot));
