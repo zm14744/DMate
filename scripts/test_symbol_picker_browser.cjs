@@ -243,7 +243,7 @@ async function verifyFormulaEditor(page,size){
   });
   await page.keyboard.press('Backspace');
   assert.equal(await nestedFormula.evaluate(el=>el.getValue('latex')),'\\frac{12}{34}');
-  assert.equal(await nestedFormula.evaluate(el=>el.hasFocus()),true);
+  assert.equal(await nestedFormula.evaluate(el=>el.shadowRoot.activeElement?.matches('[part~="keyboard-sink"]')),true);
   await page.keyboard.press('Backspace');
   assert.equal(await nestedFormula.evaluate(el=>el.getValue('latex')),'\\frac{12}{3}');
   await page.keyboard.press('Backspace');

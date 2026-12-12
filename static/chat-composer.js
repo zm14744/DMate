@@ -317,6 +317,11 @@
             const start = before.toString().length;
             textRanges.set(part,[start,start+selected.toString().length]);
         }
+        function focusFormula(field) {
+            const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
+            if (sink) sink.setAttribute('inputmode','text');
+            focusSafely(sink || field);
+        }
         function makeText(text) {
             const part = doc.createElement('span');
             part.className = 'dmate-draft-text';
@@ -351,7 +356,8 @@
                 if (!isMath(field)) return;
                 event.preventDefault();
                 event.stopPropagation();
-                focusSafely(field);
+                activePart = field;
+                focusFormula(field);
                 field.position = backward ? field.lastOffset : 0;
                 if (deleteContent) field.executeCommand(backward ? 'deleteBackward' : 'deleteForward');
             }
@@ -493,7 +499,7 @@
                 enableNativeKeyboard();
                 if (compact()) {
                     win.mathVirtualKeyboard?.hide();
-                    focusSafely(field);
+                    focusFormula(field);
                 }
             });
             field.addEventListener('mount',enableNativeKeyboard);
@@ -615,7 +621,7 @@
                 format:'latex',mode:'math',selectionMode:'placeholder',focus:false,feedback:false
             });
             activePart = field;
-            focusSafely(field);
+            focusFormula(field);
             syncDraft();
         }
         function selectedAsLatex(selected) {
@@ -665,11 +671,9 @@
             // Commit the draft before moving focus: the application's focus
             // listeners can synchronously refresh the composer.
             syncDraft();
-            const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
-            if (sink) sink.setAttribute('inputmode','text');
             field.position = 0;
             field.executeCommand('moveToNextPlaceholder');
-            focusSafely(field);
+            focusFormula(field);
         }
         function requestTemplate(template) {
             if (!template || pendingTemplate || input.disabled || input.readOnly) return;
@@ -890,7 +894,7 @@
                 const value = key.dataset.symbolValue || '';
                 if (rich && isMath(activePart)) {
                     if (input.disabled || input.readOnly) return;
-                    if (!compact()) focusSafely(activePart);
+                    if (!compact()) focusFormula(activePart);
                     activePart.insert(value,{format:'latex',mode:'math',selectionMode:'after',focus:false,feedback:false});
                     syncDraft();
                 } else if (rich) insertIntoText(activePart || rich.lastElementChild,value);
