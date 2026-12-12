@@ -232,7 +232,12 @@ async function verify(browser,engine,size){
  });
  try {
   const page=await context.newPage(),errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
+  page.on('pageerror',error=>{
+   // WebKit reports this benign ResizeObserver scheduling warning when MathLive
+   // adjusts inline formula metrics; it is not an uncaught application exception.
+   if(error.message==='ResizeObserver loop completed with undelivered notifications.') return;
+   errors.push(error.message);
+  });
   await provideMathLive(page);
   await page.setContent(fixture);
   await page.addScriptTag({content:source});
@@ -359,7 +364,12 @@ async function verifyTranslations(browser,engine,size){
  const label=engine+'/'+size.name+'/i18n';
  try {
   const page=await context.newPage(),errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
+  page.on('pageerror',error=>{
+   // WebKit reports this benign ResizeObserver scheduling warning when MathLive
+   // adjusts inline formula metrics; it is not an uncaught application exception.
+   if(error.message==='ResizeObserver loop completed with undelivered notifications.') return;
+   errors.push(error.message);
+  });
   // Exercise the real delayed tooltip without spending 360 ms per symbol.
   await page.clock.install();
   await provideMathLive(page);
