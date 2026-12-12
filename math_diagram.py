@@ -1013,15 +1013,15 @@ def _guidance_only_request(requirement):
         clause = clause.strip()
         if re.match(
             r"^(?:(?:请|麻烦|先)\s*)?(?:(?:只|仅)(?:要|想)?(?:解释|讲解|说明|指导|分析|检查|告诉我)|"
-            r"(?:不要|别|不用|无需)(?:(?:帮我|给我)\s*)?(?:画|绘制|生成|改图|改画板|动图))|"
+            r"(?:不要|别|不用|无需)(?:(?:帮我|给我)\s*)?(?:画图?|绘制|生成|改图|改画板|动图)(?:了)?\s*$)|"
             r"^(?:(?:please|for now)\s+)?(?:(?:only|just)\s+(?:explain|describe|check|tell me|give me steps)\b|"
-            r"(?:don't|do not)\s+(?:draw|change the canvas|modify the canvas)\b)",
+            r"(?:don't|do not)\s+(?:draw|change the canvas|modify the canvas)\s*$)",
             clause, flags=re.I,
         ):
             return True
         if re.match(
             r"^(?:(?:算了|还是|直接|那就|请|帮我|给我|再|现在|然后)\s*)*"
-            r"(?:画(?!法|板|图指导)|绘制|生成|改成|改为|把.+(?:改|删|加|连))|"
+            r"(?:画(?!法|板|图指导)|来|绘制|生成|改成|改为|把.+(?:改|删|加|连))|"
             r"^(?:(?:actually|instead|please|now|then)\s+)*(?:draw|generate|create|edit|change)\b",
             clause, flags=re.I,
         ):

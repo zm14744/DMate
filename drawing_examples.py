@@ -145,6 +145,8 @@ def drawing_subject(requirement, *, independent=False):
     """Strip drawing instructions and conversational particles from a whole request."""
     text = unicodedata.normalize("NFKC", requirement).strip()
     text = _REQUEST_END.sub("", text).strip()
+    text = re.sub(r"(?:不要|别)(?:画得)?太复杂(?:了)?", "", text).strip(" ,，;；")
+    text = re.sub(r",\s*(?:don't|do not)\s+draw\s+it\s+too\s+(?:large|complicated)[.!?]*$", "", text, flags=re.I)
     for pattern in _DRAW_REQUESTS:
         match = pattern.fullmatch(text)
         if match:

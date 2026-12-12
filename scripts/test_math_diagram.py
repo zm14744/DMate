@@ -208,7 +208,11 @@ class DrawingConversationTests(unittest.TestCase):
 
     def test_fixed_names_preserve_their_parameters(self):
         for conversational in (False, True):
-            for requirement, vertices, edges in (("给我画个 K5 吧", 5, 10), ("画布尔格 B3", 8, 12)):
+            for requirement, vertices, edges in (
+                ("给我画个 K5 吧", 5, 10), ("画布尔格 B3", 8, 12),
+                ("画 K3，不要画得太复杂", 3, 3), ("别画得太复杂，给我来个 K3", 3, 3),
+                ("Draw a K3, don't draw it too large", 3, 3),
+            ):
                 result = generate_diagram({"requirement": requirement}, conversational=conversational,
                                           completion=self.unexpected)
                 graph = result["document"]["graphs"][0]
