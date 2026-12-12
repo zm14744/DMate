@@ -92,8 +92,11 @@ async function assertVisibleSeparatedGraphs(page, document) {
     assert.ok(Number.isFinite(actual.left)&&Number.isFinite(actual.right));
     assert.ok(actual.left>right,'Each appended graph, including its visible labels and routed edges, must sit beside the previous graphs');
     right=actual.right;
+    assert.ok(/^[A-Za-z0-9]+$/.test(graph.name),'AI graph names contain only ASCII letters and digits');
+    assert.ok(graph.vertices.every(vertex=>/^[A-Za-z0-9]+$/.test(String(vertex.label??vertex.display_label??''))),
+      'AI vertex names contain only ASCII letters and digits');
     const names=graph.edges.map(edge=>String(edge.edge_label??'').trim());
-    assert.ok(names.every(Boolean),'Generated edge names must be visible and nonempty');
+    assert.ok(names.every(name=>/^[A-Za-z0-9]+$/.test(name)),'AI edge names contain only ASCII letters and digits');
     assert.equal(new Set(names).size,names.length,'Edge names are unique within each graph');
     assert.deepEqual([...actual.names].sort(),[...names].sort(),'The editor renders every generated edge name');
   }
@@ -223,12 +226,35 @@ async function run(width) {
     await lastAnswer(page,exampleAnswer);
     assert.deepEqual(assist.requests[0].current_document,initial.document);
     assert.deepEqual(assist.requests[0].history,[]);
-    const generated=await drawingState(page);
+    let generated=await drawingState(page);
     assertSamePage(generated,initial);
     assert.equal(generated.document.graphs.length,1,'Use the initially blank canvas without adding an empty graph');
     assert.equal(generated.document.graphs[0].vertices.length,3);
-    assert.ok(generated.document.graphs[0].edges.every(edge=>edge.edge_label.endsWith(' · +1')),
-      'The unique edge names must retain the original Cayley generator');
+    assert.ok(generated.document.graphs[0].edges.every((edge,index)=>edge.edge_label==='e'+(index+1)+'PLUS1'),
+      'Generator annotations are retained using letters and digits only');
+
+    const beforeEdgeDrag=generated.document.graphs[0];
+    const selectedEdgeId=beforeEdgeDrag.edges[0].id;
+    const dragPoint=await page.locator('.dge-overlay-edge[data-edge-id="'+selectedEdgeId+'"] .dge-overlay-hit').evaluate(path=>{
+      const point=path.getPointAtLength(path.getTotalLength()*.5);
+      const screen=new DOMPoint(point.x,point.y).matrixTransform(path.getScreenCTM());
+      return {x:screen.x,y:screen.y};
+    });
+    await page.mouse.move(dragPoint.x,dragPoint.y);
+    await page.mouse.down();
+    await page.mouse.move(dragPoint.x+18,dragPoint.y+14,{steps:4});
+    await page.mouse.up();
+    await settle(page);
+    generated=await drawingState(page);
+    const afterEdgeDrag=generated.document.graphs[0];
+    assert.deepEqual(afterEdgeDrag.vertices.map(vertex=>[vertex.id,vertex.x,vertex.y]),
+      beforeEdgeDrag.vertices.map(vertex=>[vertex.id,vertex.x,vertex.y]),
+      'Dragging one edge leaves every endpoint vertex fixed');
+    assert.notDeepEqual(afterEdgeDrag.edges.find(edge=>edge.id===selectedEdgeId).path,
+      beforeEdgeDrag.edges.find(edge=>edge.id===selectedEdgeId).path,'The dragged edge changes its own route');
+    for(const edge of afterEdgeDrag.edges.filter(edge=>edge.id!==selectedEdgeId))
+      assert.deepEqual(edge.path,beforeEdgeDrag.edges.find(row=>row.id===edge.id).path,
+        'Dragging one edge does not move any neighbouring edge');
     assert.equal(await page.evaluate(()=>window.__drawingCanvasBefore===document.querySelector('.dge-overlay-viewport')),true);
 
     const unclear='画一张课本里的蓝星关系图';
@@ -255,8 +281,8 @@ async function run(width) {
     assert.deepEqual(afterDefinition.document.graphs[0],generated.document.graphs[0],
       'Appending the Hasse diagram must preserve the entire Cayley graph');
     assert.equal(afterDefinition.document.graphs[1].edges.length,2);
-    assert.equal(afterDefinition.document.graphs[0].edges[0].edge_label.split(' · ')[0],
-      afterDefinition.document.graphs[1].edges[0].edge_label,
+    assert.equal(afterDefinition.document.graphs[0].edges[0].edge_label,'e1PLUS1');
+    assert.equal(afterDefinition.document.graphs[1].edges[0].edge_label,'e1',
       'Independent graphs may use the same edge name');
 
     const explanation='别帮我画，只告诉我怎么画';
