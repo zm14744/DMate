@@ -99,10 +99,10 @@
             ? [route[route.length - 1][0] + dx, route[route.length - 1][1] + dy]
             : route[route.length - 1];
         if (route.length < 3) return [movedStart, movedEnd];
-        return [movedStart, [
+        return singleBendPath([movedStart, [
             route[1][0] + dx * .5,
             route[1][1] + dy * .5
-        ], movedEnd];
+        ], movedEnd]);
     }
     const validBox = value => Array.isArray(value) && value.length === 4 && value.every(unit) && value[0] < value[2] && value[1] < value[3];
     const polygonValid = value => {
