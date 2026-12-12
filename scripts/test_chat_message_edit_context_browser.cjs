@@ -9,7 +9,8 @@ function context(question, id = 'confirmed-image-one') {
   return { document:{ body_text:question, graphs:[{
     id:'graph-' + id, name:'已确认图', complete:true, directed:false, weighted:false,
     multigraph:false, vertices:[{id:'v-a',label:'A'},{id:'v-b',label:'B'}],
-    edges:[{id:'edge-a-b',from:'v-a',to:'v-b',direction:'undirected',status:'accepted'}]
+    edges:[{id:'edge-a-b',from:'v-a',to:'v-b',direction:'undirected',status:'accepted',
+      weight:null,edge_label:null,color:null,style:null}]
   }] }, question_text:question + '\n[canonical graph ' + id + ']',
   rendered_question_text:'【题目文字】\n' + question, source_sha256:'a'.repeat(64),
   confirmation_token:'fixture-confirmation-' + id, document_sha256:'b'.repeat(64),

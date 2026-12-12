@@ -68,7 +68,9 @@ jobs:
           exit 1
       - name: Check context and safe editing on desktop and phone
         run: |
-          node scripts/test_conversation_context_browser.cjs
-          node scripts/test_chat_message_edit_browser.cjs
-          node scripts/test_chat_message_edit_context_browser.cjs
-          node scripts/test_chat_message_edit_ui_browser.cjs
+          chat_status=0
+          node scripts/test_conversation_context_browser.cjs || chat_status=1
+          node scripts/test_chat_message_edit_browser.cjs || chat_status=1
+          node scripts/test_chat_message_edit_context_browser.cjs || chat_status=1
+          node scripts/test_chat_message_edit_ui_browser.cjs || chat_status=1
+          exit "$chat_status"
