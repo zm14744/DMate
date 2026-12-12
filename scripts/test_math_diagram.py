@@ -218,9 +218,14 @@ class DrawingConversationTests(unittest.TestCase):
             {"role": "user", "content": "我想看一张带权有向图"},
             {"role": "assistant", "content": "有指定顶点或权值吗？"},
         ]
-        result = generate_diagram({"requirement": "你替我挑一个就好", "history": history},
-                                  conversational=True,
-                                  completion=self.reply({"kind": "sample", "category": "weighted_directed"}))
+        requirement = "再画一个图"
+        def completion(messages, **kwargs):
+            self.assertEqual(messages[1:-1], history)
+            self.assertEqual(json.loads(messages[-1]["content"])["requirement"], requirement)
+            return self.reply({"kind": "sample", "category": "weighted_directed"})(messages, **kwargs)
+
+        result = generate_diagram({"requirement": requirement, "history": history},
+                                  conversational=True, completion=completion)
         graph = result["document"]["graphs"][0]
         self.assertEqual(result["action"], "generate")
         self.assertTrue(graph["directed"])
@@ -244,14 +249,49 @@ class DrawingConversationTests(unittest.TestCase):
         guidance = guide_drawing({"requirement": requirement, "document": document}, completion=completion)
         self.assertEqual(guidance["answer"], answer)
 
+        history = [{"role": "user", "content": requirement}, {"role": "assistant", "content": answer}]
+        followup = "就是 1、2、4 按整除关系的那个，画出来"
+        spec = {
+            "kind": "hasse", "title": "整除关系",
+            "vertices": [{"id": "v1", "label": "1"}, {"id": "v2", "label": "2"}, {"id": "v4", "label": "4"}],
+            "order_relations": [["v1", "v2"], ["v2", "v4"], ["v1", "v4"]],
+        }
+        def draw(messages, **kwargs):
+            self.assertEqual(messages[1:-1], history)
+            self.assertEqual(json.loads(messages[-1]["content"])["requirement"], followup)
+            return self.reply(spec)(messages, **kwargs)
+
+        graph = generate_diagram({"requirement": followup, "history": history, "current_document": document},
+                                 conversational=True, completion=draw)["document"]["graphs"][0]
+        self.assertEqual({(edge["from"], edge["to"]) for edge in graph["edges"]}, {("v1", "v2"), ("v2", "v4")})
+
     def test_explanation_only_remains_read_only(self):
         def completion(messages, **kwargs):
             self.assertIn("不能凭空添加", messages[0]["content"])
             self.assertNotIn("response_format", kwargs)
             return {"ok": True, "content": "先确定偏序关系，再去掉传递边。"}
-        result = generate_diagram({"requirement": "不要帮我画一个环图，只解释画法"},
-                                  conversational=True, completion=completion)
-        self.assertEqual(result, {"ok": True, "action": "guidance", "answer": "先确定偏序关系，再去掉传递边。"})
+        for requirement in ("不要帮我画一个环图，只解释画法", "不用画图，讲讲画法", "先别改图了"):
+            with self.subTest(requirement=requirement):
+                result = generate_diagram({"requirement": requirement}, conversational=True, completion=completion)
+                self.assertEqual(result, {"ok": True, "action": "guidance", "answer": "先确定偏序关系，再去掉传递边。"})
+
+    def test_colloquial_generation_can_include_an_explanation(self):
+        answer = "每个顶点都与另外三个顶点相连，所以每个顶点的度都是 3。"
+        spec = {"kind": "standard_graph", "title": "完全图 K4",
+                "structure": {"family": "complete", "order": 4}, "answer": answer}
+        requirement = "只解释就好。算了，直接画张每个点恰好连着三个点的，顺便说说为什么。"
+        def completion(messages, **kwargs):
+            self.assertEqual(kwargs["reasoning_effort"], "high")
+            self.assertEqual(kwargs["response_format"], {"type": "json_object"})
+            self.assertEqual(json.loads(messages[-1]["content"])["requirement"], requirement)
+            return self.reply(spec)(messages, **kwargs)
+
+        result = generate_diagram({"requirement": requirement}, conversational=True, completion=completion)
+        self.assertEqual(result["action"], "generate")
+        self.assertEqual(result["answer"], answer)
+        graph = result["document"]["graphs"][0]
+        for vertex in graph["vertices"]:
+            self.assertEqual(sum(vertex["id"] in (edge["from"], edge["to"]) for edge in graph["edges"]), 3)
 
     def test_conversation_uses_current_vertices_for_colloquial_edit(self):
         vertices = [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]
@@ -316,7 +356,7 @@ class MathDiagramRequirementTests(unittest.TestCase):
     def test_requested_k5_cannot_be_replaced_with_k3(self):
         triangle = self.graph_spec(3, [(0, 1), (0, 2), (1, 2)], "complete")
         for requirement in ("画一个完全图K5", "K_5", "请绘制 $K_{5}$。", "Draw the complete graph K5.",
-                            "随机画 K5", "Randomly draw the complete graph K5"):
+                            "随机画 K5", "Randomly draw the complete graph K5", "给我画个 K5 吧"):
             with self.subTest(requirement=requirement):
                 self.assert_mismatch(requirement, triangle)
 

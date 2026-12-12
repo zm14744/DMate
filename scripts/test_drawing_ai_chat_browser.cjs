@@ -120,19 +120,31 @@ async function run(width) {
     assert.deepEqual(assist.requests[1].current_document,generated.document);
     assert.deepEqual(assist.requests[1].history,[{role:'user',content:example},{role:'assistant',content:exampleAnswer}]);
 
+    const definition='就是 1、2、4 按整除关系的那个，画出来';
+    const definitionAnswer='1 整除 2，2 整除 4，哈斯图省略 1 到 4 的传递边。';
+    assist.enqueue({...graph('整除关系',['1','2','4'],[[0,1],[1,2]]),kind:'hasse',answer:definitionAnswer});
+    await send(page,definition);
+    await lastAnswer(page,definitionAnswer);
+    assert.equal(assist.requests[2].requirement,definition);
+    assert.deepEqual(assist.requests[2].history.slice(-2),[
+      {role:'user',content:unclear},{role:'assistant',content:clarify}
+    ]);
+    const afterDefinition=await drawingState(page);
+    assert.equal(afterDefinition.document.graphs[0].edges.length,2);
+
     const explanation='别帮我画，只告诉我怎么画';
     const answer='先确定顶点，再按照定义连接。';
     assist.enqueue({ok:true,action:'guidance',answer});
     await send(page,explanation);
     await lastAnswer(page,answer);
-    assert.deepEqual((await drawingState(page)).document,generated.document,'Guidance is read only');
+    assert.deepEqual((await drawingState(page)).document,afterDefinition.document,'Guidance is read only');
 
     await dialog.getByRole('button',{name:'关闭',exact:true}).click();
     await dialog.waitFor({state:'hidden'});
     await entry.click();
     await lastAnswer(page,answer);
-    assert.equal(await page.locator('.ddw-ai-transcript > .msg.ai').count(),3,'The same canvas retains its transcript');
-    assert.equal(assist.requests.length,3);
+    assert.equal(await page.locator('.ddw-ai-transcript > .msg.ai').count(),4,'The same canvas retains its transcript');
+    assert.equal(assist.requests.length,4);
     assert.deepEqual(assist.unexpected,[]);
     assert.deepEqual(errors,[],'No browser runtime errors');
     console.log('PASS drawing assistant at width '+width+': example, clarification, read-only guidance, and current canvas context');

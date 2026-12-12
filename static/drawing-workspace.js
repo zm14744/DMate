@@ -73,8 +73,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const aiDrafts=new Map();
   function conversationHistory(messages){
    const result=[];let total=0;
-   for(const message of (Array.isArray(messages)?messages:[]).slice(-40).reverse()){
-    if(!message||!['user','assistant'].includes(message.role)||typeof message.content!=='string'||!message.content.trim()||message.status==='pending'||message.status==='cancelled')continue;
+   const completed=(Array.isArray(messages)?messages:[]).filter(message=>
+    message?.status==='complete'&&['user','assistant'].includes(message.role)&&
+    typeof message.content==='string'&&message.content.trim());
+   for(const message of completed.slice(-40).reverse()){
     const content=message.content.slice(0,6000);
     if(total+content.length>50000)break;
     result.push({role:message.role,content});total+=content.length;
@@ -520,7 +522,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      pendingMessage.content=result.answer||uiText('已在当前画板生成「'+result.title+'」。','Generated “'+result.title+'” on the current canvas.');
      pendingMessage.kind='generated';
     }else{
-     pendingMessage.content=result.answer;pendingMessage.kind='answer';
+     pendingMessage.content=result.answer;pendingMessage.kind=result.action;
     }
     pendingMessage.status='complete';page.updatedAt=Date.now();persist();
    }catch(error){

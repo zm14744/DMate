@@ -90,12 +90,12 @@ _ORDERED_GRAPH_TYPES = {
 }
 
 _DRAW_REQUESTS = (
-    re.compile(r"(?:(?:请|能不能|可以|帮我|给我|麻烦|再|重新|随便|随机|任选|任意)\s*)*"
+    re.compile(r"(?:(?:请(?:你)?|能不能|可以|帮我|给我|麻烦|再|重新|随便|随机(?:地)?|任选|任意)\s*)*"
                r"(?:画出?|绘制|生成|构造|来)\s*(?:(?:随机|随便|任选|任意)(?:的)?\s*|一[个张幅种棵条]\s*|个\s*)*"
                r"(.+?)[\s啊呀吧呢。！!？?]*"),
     re.compile(r"(?:随机|随便|任选|任意)\s*(?:一[个张幅种棵条]\s*)?(.+?)[\s啊呀吧呢。！!？?]*"),
-    re.compile(r"(?:(?:please|randomly|can you|could you)\s+)*(?:draw|generate|show|sketch)\s+(?:me\s+)?"
-               r"(?:(?:a|an|any|random|randomly|small|an example of)\s+)*(.+?)[\s.!?]*", re.I),
+    re.compile(r"(?:(?:please|randomly|can you|could you)\s+)*(?:draw|generate|create|plot|show|sketch)\s+(?:me\s+)?"
+               r"(?:(?:an example of|a|an|any|random|randomly|small)\s+)*(.+?)[\s.!?]*", re.I),
 )
 _LIST_REQUEST = (
     re.compile(r"(?:(?:请|你|现在|目前|DMate|随机画图|随机生图|绘图|随机绘图|AI生图)\s*)*"
@@ -108,16 +108,20 @@ _LIST_REQUEST = (
 )
 
 
-def example_type(requirement):
-    """Recognize a drawing request for an open type, with no specified parameters."""
+def drawing_subject(requirement):
+    """Strip drawing instructions and conversational particles from a whole request."""
     text = unicodedata.normalize("NFKC", requirement).strip()
     for pattern in _DRAW_REQUESTS:
         match = pattern.fullmatch(text)
         if match:
-            name = re.sub(r"\s+", "", match[1].casefold())
-            if name in _ALIASES:
-                return _ALIASES[name]
+            return match[1].strip()
     return None
+
+
+def example_type(requirement):
+    """Recognize a drawing request for an open type, with no specified parameters."""
+    subject = drawing_subject(requirement)
+    return _ALIASES.get(re.sub(r"\s+", "", subject.casefold())) if subject else None
 
 
 def _label(family, language):

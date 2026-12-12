@@ -16,7 +16,7 @@ import requests
 from jsonschema import Draft202012Validator
 
 from server_i18n import localized, normalize_language
-from drawing_examples import EXAMPLE_TYPES, example_type, example_type_list, sample_example
+from drawing_examples import EXAMPLE_TYPES, drawing_subject, example_type, example_type_list, sample_example
 from finite_algebra_diagrams import (
     AlgebraStructureError, cayley_structure, ideal_structure, standard_lattice_structure,
     subgroup_structure, zero_divisor_structure, semigroup_cayley_structure,
@@ -47,9 +47,13 @@ def _json(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-_PROMPT = """你是 DMate 的离散数学图结构解析器。只解析离散数学中的有限结构，不接受连续函数曲线、微积分、几何作图、物理示意、流程图、组织图或艺术图片。你只负责把用户的自然语言绘图要求转换为结构化数学数据，不负责绘图，不输出 DOT、SVG、HTML 或 Markdown。
-
-允许以下 kind：
+_GENERATOR_PROMPT = (
+    "你是 DMate 的离散数学图结构解析器。把用户的自然语言绘图要求转换为带校验的结构化数学数据，"
+    "不要输出 DOT、SVG、HTML 或 Markdown。\n"
+)
+_STRUCTURE_PROMPT = """
+【有限图结构规范】
+只绘制离散数学中的有限结构。允许以下 kind：
 1. graph：图论中的普通图、有向图、带权图、树、完全图、二部图、路径、回路、连通结构、生成树等。
 2. hasse：有限偏序集的哈斯图。vertices 给出元素，order_relations 给出用于定义偏序的严格小于关系边；只需给出能确定关系的边，程序会检查有向无环性并计算传递约简。
 3. cyclic_cayley：循环群 Z_n 的 Cayley 图。只输出 modulus 和 generators，群元素及边由程序根据模 n 加法计算。
@@ -225,9 +229,10 @@ _MODEL_SCHEMA = {
     },
 }
 _MODEL_VALIDATOR = Draft202012Validator(_MODEL_SCHEMA)
+_ANSWER_SCHEMA = {"type": "string", "minLength": 1, "maxLength": 5000}
 _ASSISTANT_VALIDATOR = Draft202012Validator({
     "oneOf": [
-        _MODEL_SCHEMA,
+        {**_MODEL_SCHEMA, "properties": {**_MODEL_SCHEMA["properties"], "answer": _ANSWER_SCHEMA}},
         {
             "type": "object",
             "additionalProperties": False,
@@ -243,18 +248,20 @@ _ASSISTANT_VALIDATOR = Draft202012Validator({
             "required": ["kind", "answer"],
             "properties": {
                 "kind": {"enum": ["guidance", "clarification"]},
-                "answer": {"type": "string", "minLength": 1, "maxLength": 5000},
+                "answer": _ANSWER_SCHEMA,
             },
         },
     ],
 })
 
-_ASSISTANT_PROMPT = """
+_ASSISTANT_PROMPT = """你是 DMate 画板里的离散数学助手。先理解用户在当前对话里想做什么，再选择输出。用户可以用口语、用性质描述结构，也可以补充、修改或引用上一轮的要求。以本轮最终意图为准。
+- 要看看某种结构的任意小例子，而且未指定参数或其他限制，返回 {"kind":"sample","category":"类型键"} 由程序抽样。单独的「环」指代数结构，「环图」指回路。
+- 要画特定结构、提出额外条件或要修改当前图，按后面的结构规范返回完整结构。保留用户给出的顶点、度数、大小、方向、权值、生成元等条件。用户授权任选时，可选择合适的剩余参数。要求画完再解释时，可在结构中同时返回 "answer"。
+- 问这个图是什么、怎么看、怎样手动画、哪里画错了，或明确说只讲解，返回 {"kind":"guidance","answer":"解释"}。关于当前图的事实使用 program_facts 和 document，区分边名、箭头、权值和未知项，交叉线本身不算顶点。
+- 名词有歧义、引用找不到对象、条件缺失且不能合理任选或条件矛盾时，返回 {"kind":"clarification","answer":"一个具体问题"}。只问决定结果的那一项。不要因用户没有说出标准术语而追问。
 
-【画板对话的输出规则】
-先结合本轮措辞、同一画板的对话和当前图理解用户意图。上面的图结构规范只用于实际画图或改图。询问画法、解释定义、检查当前图或明确说只解释时，返回 {"kind":"guidance","answer":"具体说明"}。根据 program_facts 回答可计算的事实，区分箭头、边名、权值与未知项；交叉线条本身不算顶点。
-遇到不确定的图名、疑似听写错误、顶点重名或缺少必要条件时，返回 {"kind":"clarification","answer":"一个能继续的简短问题"}。不要把不认识的名称自动当成一个已知的图，也不要声称已经生成或修改画板。用户要求随机画、随便选或给一个示例，且允许自由选择具体实例时，可返回 {"kind":"sample","category":"已支持的类型"}，由程序抽取并校验。判断「环」是代数的环，「环图」是图论的回路。指定名称、规模、参数或结构条件时，用完整图结构保留这些条件，即使用户也说了随机。用户要了解支持范围时，返回 guidance 并按图与树、偏序与格、有限代数结构列举具体类型。
-“把 A 和 B 连起来”可以是对当前图的编辑。根据当前图中已有的顶点和方向判断端点，缺少必要条件就先问；编辑时尽量保留本轮没有要求更改的结构。之前的指导或澄清不表示用户授权改图，含糊的确认需要结合之前的请求。输出一个 JSON 对象，文字回答使用所选界面语言或用户明确要求的语言。
+「给我来张每个点都连着三个点的，简单点」是要画一个 3-正则图，可以选小的合法实例，不能抽到其他度数。「挑个小的能画出子群包含关系的」可以用 subgroup_lattice 抽样。「还要上一张那种，但这次六个点」沿用前文类型，同时满足六个点。「就按刚才说的」结合上一轮待确认的事项决定要继续画还是只回答。用户补上刚才所问的定义后，接着完成原请求。
+编辑时保留与本轮修改无关的顶点、边、方向、标签和权值。只有用户明确要换图或新画一张时才替换整图。询问画法中提到「画」并不授权修改，之前的讲解也不构成当前授权。所有回复只输出一个 JSON 对象，文字使用所选界面语言或用户明确要求的语言。
 """
 
 
@@ -896,11 +903,9 @@ def _explicit_requirement_constraints(requirement):
     text = unicodedata.normalize("NFKC", requirement).strip()
     text = text.replace("$", "").replace(r"\(", "").replace(r"\)", "")
     text = re.sub(r"\s+", " ", text).strip(" .!。!！?？")
-    chinese_random = r"(?:随机(?:地|的)?|随便|任意|任选)\s*"
-    text = re.sub(rf"^(?:(?:请(?:你)?(?:帮我)?|帮我)\s*)?(?:{chinese_random})?(?:画出?|绘制|生成)\s*", "", text)
-    text = re.sub(rf"^(?:(?:{chinese_random})|(?:一个|一幅|一张|一棵|一条)\s*)+", "", text)
-    text = re.sub(r"^(?:please\s+)?(?:randomly\s+)?(?:draw|generate|create|plot|show)(?:\s+me)?\s+", "", text, flags=re.I)
-    text = re.sub(r"^(?:(?:an?|the|random|randomly|any)\s+)+", "", text, flags=re.I)
+    text = drawing_subject(text) or text
+    text = re.sub(r"^(?:一个|一幅|一张|一棵|一条)\s*", "", text)
+    text = re.sub(r"^(?:an?|the)\s+", "", text, flags=re.I)
     algebra = _explicit_algebra_constraints(text)
     if algebra is not None:
         return algebra
@@ -1081,14 +1086,26 @@ def _draw_example(category, requirement, language, conversational):
 
 
 def _guidance_only_request(requirement):
-    return bool(re.search(
-        r"(?:^|[，,。；;！!？?\s])\s*(?:(?:请|麻烦)\s*)?"
-        r"(?:(?:只|仅)(?:要|想)?(?:解释|讲解|说明|指导|分析|检查|告诉我)|"
-        r"(?:不要|别|不用|无需)(?:(?:帮我|给我)\s*)?(?:画|绘制|生成|改图|改画板)(?=[，,。；;！!？?]|$))|"
-        r"\b(?:only|just)\s+(?:explain|describe|check|tell me|give me steps)\b|"
-        r"\b(?:don't|do not)\s+(?:draw|change the canvas|modify the canvas)(?=\s*[,.;!?]|\s*$)",
-        requirement, flags=re.I,
-    ))
+    """Handle explicit read-only clauses while allowing a later draw command."""
+    clauses = re.split(r"[，,。；;！!？?\n]+", requirement)
+    for clause in reversed(clauses):
+        clause = clause.strip()
+        if re.match(
+            r"^(?:(?:请|麻烦|先)\s*)?(?:(?:只|仅)(?:要|想)?(?:解释|讲解|说明|指导|分析|检查|告诉我)|"
+            r"(?:不要|别|不用|无需)(?:(?:帮我|给我)\s*)?(?:画|绘制|生成|改图|改画板|动图))|"
+            r"^(?:(?:please|for now)\s+)?(?:(?:only|just)\s+(?:explain|describe|check|tell me|give me steps)\b|"
+            r"(?:don't|do not)\s+(?:draw|change the canvas|modify the canvas)\b)",
+            clause, flags=re.I,
+        ):
+            return True
+        if re.match(
+            r"^(?:(?:算了|还是|直接|那就|请|帮我|给我|再|现在|然后)\s*)*"
+            r"(?:画(?!法|板|图指导)|绘制|生成|改成|改为|把.+(?:改|删|加|连))|"
+            r"^(?:(?:actually|instead|please|now|then)\s+)*(?:draw|generate|create|edit|change)\b",
+            clause, flags=re.I,
+        ):
+            return False
+    return False
 
 
 def generate_diagram(payload, *, completion=None, conversational=False):
@@ -1117,7 +1134,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
             source.pop("history")
             source["program_facts"] = inspect_drawing(source["document"])
 
-        category = example_type(requirement)
+        category = example_type(requirement) if not (conversational and history) else None
         if category is not None and (
             conversational or category in ("group", "hasse")
             or re.search(r"随机|随便|任意|任选|\b(?:random(?:ly)?|any|an example of)\b", requirement, flags=re.I)
@@ -1143,11 +1160,13 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 "如果本轮明确要求在当前画板基础上继续或修改，请尽可能保留未要求更改的结构，并输出完整的新结构；如果明确要求生成一幅新图，则按本轮要求生成。"
             )
             user_content = requirement
-            prompt = _PROMPT + language_instruction + context_instruction
             if conversational:
-                prompt += _ASSISTANT_PROMPT + "\n可抽取小型实例的 category：" + ", ".join(EXAMPLE_TYPES)
+                prompt = _ASSISTANT_PROMPT + "\n可抽取小型实例的 category：" + ", ".join(EXAMPLE_TYPES) + "\n"
                 user_content = _json(source)
-            elif current_document is not None:
+            else:
+                prompt = _GENERATOR_PROMPT
+            prompt += _STRUCTURE_PROMPT + language_instruction + context_instruction
+            if not conversational and current_document is not None:
                 user_content = (
                     "【当前画板数据，仅作上下文参考】\n" + _json(current_document)
                     + "\n\n【本轮绘图要求】\n" + requirement
@@ -1161,9 +1180,9 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 response = completion(
                     messages,
                     retries=0,
-                    reasoning_effort="none",
-                    max_tokens=5000,
-                    timeout=(8, 60),
+                    reasoning_effort="high" if conversational else "none",
+                    max_tokens=12000 if conversational else 5000,
+                    timeout=(8, 90 if conversational else 60),
                     response_format={"type": "json_object"},
                 )
             except requests.Timeout as exc:
@@ -1180,12 +1199,15 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 _require_discrete_scope(requirement, require_indicator=False)
             if outcome["kind"] == "sample":
                 return _draw_example(outcome["category"], requirement, language, conversational)
+            answer = outcome.pop("answer", "").strip()
             spec = _normalize_model_vertex_ids(outcome)
             document, kind = build_document(spec, language=language)
             _validate_requirement_constraints(requirement, spec, document)
             result = {"ok": True, "kind": kind, "title": document["graphs"][0]["name"], "document": document}
             if conversational:
                 result["action"] = "generate"
+                if answer:
+                    result["answer"] = answer
             return result
         finally:
             _ACTIVE.release()
