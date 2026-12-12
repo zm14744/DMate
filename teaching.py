@@ -4,7 +4,7 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
-from exercise_intent import classify_exercise_request, is_generic_continuation, resolve_exercise_request
+from exercise_intent import classify_exercise_request, is_generic_continuation, resolve_exercise_request, references_prior_material
 from exercise_relation_check import is_routine_small_relation_question
 from question_knowledge_graph import build_question_graph
 from question_topic_structure import structural_topic_ids
@@ -2705,6 +2705,9 @@ def _looks_like_user_question_for_context(text):
         return _looks_like_formal_image_request(
             _extract_image_user_request(value)
         )
+
+    if references_prior_material(value):
+        return False
 
     compact = re.sub(r"\s+", "", value)
 

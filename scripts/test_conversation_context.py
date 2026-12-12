@@ -14,12 +14,34 @@ sys.path.insert(0, str(ROOT))
 
 import ai
 from chat_limits import MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES
-from teaching import analyze_messages, teaching_prompt
+from exercise_intent import references_prior_material
+from teaching import _active_question_from_messages, analyze_messages, teaching_prompt
 import test_tutoring_chat as _chat_support
 
 
 def message(role, content):
     return {"role": role, "content": content}
+
+
+class PriorMaterialContextTests(unittest.TestCase):
+    def test_raw_graph_requests_keep_or_replace_the_active_question(self):
+        original = (
+            "[图片识题]\n【题目文字】\n给定带权无向图 G，求最小生成树。\n\n"
+            "【图形信息】\n顶点：A、B、C；带权边：AB=1、BC=2、AC=3。"
+        )
+        history = [message("user", original), message("assistant", "先比较各边的权值。")]
+        for request, refers_back in (
+            ("计算这张图的邻接矩阵", True),
+            ("求上面这张图中从 A 到 C 的最短路径", True),
+            ("Compute the adjacency matrix of this graph", True),
+            ("计算这张图的邻接矩阵，V={X,Y}，E={{X,Y}}。", False),
+            ("Compute the adjacency matrix of this graph with V={X,Y}, E={{X,Y}}.", False),
+        ):
+            with self.subTest(request=request):
+                self.assertEqual(references_prior_material(request), refers_back)
+                active = _active_question_from_messages(history + [message("user", request)])
+                self.assertIsNotNone(active)
+                self.assertEqual(active[0], original if refers_back else request)
 
 
 class ConversationRouteTests(unittest.TestCase):

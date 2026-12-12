@@ -16,6 +16,111 @@ function context(question, id = 'confirmed-image-one') {
   revision:1, request_id:id, profile:'editable-v1' };
 }
 
+async function checkMobileImageEdits(browser) {
+  const browserContext=await browser.newContext({viewport:{width:390,height:844},
+    isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  const page=await browserContext.newPage(),requests=[],imageRequests=[],errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const json=value=>({contentType:'application/json',body:JSON.stringify(value)});
+  await page.route('**/auth/me',route=>route.fulfill(json({configured:true,authenticated:false})));
+  await page.route('**/analyze-questions',route=>route.fulfill(json({entries:[]})));
+  await page.route('**/conversation/title',route=>route.fulfill(json({})));
+  await page.route(/\/(?:ocr(?:\/|$)|graph\/)/,route=>{
+    imageRequests.push(route.request().url());return route.abort();
+  });
+  await page.route('**/chat',route=>{requests.push({route,payload:route.request().postDataJSON()});});
+  try {
+    await page.goto(baseURL,{waitUntil:'networkidle'});
+    await page.waitForFunction(()=>!accountVerificationOperation);
+    const signed=context('求图中顶点 A 的度数','confirmed-mobile-image');
+    const original={role:'user',source:'ocr',ocrIsQuestion:true,
+      text:signed.rendered_question_text+marker+'旧手机要求',
+      apiText:signed.question_text+'\n旧手机要求',semanticContext:signed};
+    const seed=()=>page.evaluate(messages=>{
+      stopCurrentAiReply();newChat();const session=getCurrent();
+      session.name='保留手机标题';session.nameSource='user';session.messages=messages;
+      ensureSessionMessageIds(session);saveState();renderChat();renderSessions();
+      return JSON.parse(JSON.stringify(session));
+    },[original,{role:'ai',text:'原手机图片回答 KEEP_MOBILE_REPLY'}]);
+    const input=page.locator('#text'),bar=page.locator('#chatComposerEditBar');
+    const open=async()=>{
+      await page.locator('.msg.user > .msg-bubble').tap();
+      await page.locator('.msg.user .chat-message-edit-button').click();
+      await bar.waitFor({state:'visible'});
+    };
+    const send=async request=>{
+      const count=requests.length+1;
+      await input.fill(request);await page.locator('#sendBtn').click();
+      for(let n=0;n<200&&requests.length<count;n++)await page.waitForTimeout(20);
+      assert.equal(requests.length,count,'one chat request for each phone edit send');
+      return requests[count-1].payload;
+    };
+    const finish=async()=>{
+      await requests.at(-1).route.fulfill(json({reply:'手机图片修改后的回答'}));
+      await page.waitForFunction(()=>!isSessionBusy(currentId));
+    };
+    const latest=()=>page.evaluate(()=>JSON.parse(JSON.stringify(getLatestUserMessage(getCurrent()))));
+
+    await seed();await open();
+    assert.equal(await input.inputValue(),'旧手机要求','The phone composer edits only the image requirement');
+    assert.equal(await page.locator('.chat-message-edit-input').count(),0);
+    assert.equal(await page.locator('#imagePickerWrap').isHidden(),true);
+    const originalBubble=page.locator('.msg.user > .msg-bubble');
+    assert.ok((await originalBubble.textContent()).includes(signed.rendered_question_text),
+      'The original confirmed question stays visible in the phone message bubble');
+    assert.equal(await originalBubble.locator('textarea,input,[contenteditable="true"]').count(),0,
+      'The confirmed image question is read-only');
+    assert.equal(await page.evaluate(()=>getCurrent().messages[0].text),original.text);
+    let payload=await send('改为解释图中顶点 B，先不要计算');
+    let edited=await latest();
+    assert.equal(edited.text,signed.rendered_question_text+marker+'改为解释图中顶点 B，先不要计算');
+    assert.deepEqual(edited.semanticContext,signed);
+    assert.deepEqual(payload.semantic_context,signed);
+    assert.ok(payload.messages.at(-1).content.includes(signed.question_text));
+    assert.ok(payload.messages.at(-1).content.includes('改为解释图中顶点 B，先不要计算'));
+    assert.ok(!payload.messages.at(-1).content.includes('旧手机要求'));
+    await finish();
+    assert.equal(await bar.isHidden(),true);
+
+    await open();
+    assert.equal(await input.inputValue(),'改为解释图中顶点 B，先不要计算');
+    payload=await send('');
+    edited=await latest();
+    assert.equal(edited.text,signed.rendered_question_text);
+    assert.equal(edited.apiText,signed.question_text);
+    assert.deepEqual(payload.semantic_context,signed);
+    await finish();
+
+    const committed=await seed();await open();
+    payload=await send('失败后保留的手机图片要求 MOBILE_RETRY');
+    assert.equal(payload.semantic_context.confirmation_token,signed.confirmation_token);
+    const pending=await page.evaluate(()=>{
+      const saved=collectCloudSnapshot().sessions.sessions.find(session=>session.id===currentId);
+      return {messages:saved.messages,deleted:saved.deletedMessageIds};
+    });
+    assert.deepEqual(pending.messages,committed.messages);
+    assert.deepEqual(pending.deleted,committed.deletedMessageIds);
+    await requests.at(-1).route.fulfill({status:409,
+      ...json({error:'图片确认信息已失效，请重新核对。',code:'confirmation_expired'})});
+    await bar.waitFor({state:'visible'});
+    await page.waitForFunction(()=>!isSessionBusy(currentId));
+    assert.equal(await input.inputValue(),'失败后保留的手机图片要求 MOBILE_RETRY');
+    const restored=await page.evaluate(()=>JSON.parse(JSON.stringify(getCurrent())));
+    assert.deepEqual(restored.messages,committed.messages);
+    assert.deepEqual(restored.deletedMessageIds,committed.deletedMessageIds);
+    assert.equal(restored.name,committed.name);
+    assert.deepEqual(restored.messages[0].semanticContext,signed);
+    assert.ok((await page.locator('.msg.user > .msg-bubble').textContent()).includes(signed.rendered_question_text));
+    assert.equal(await page.locator('#imagePickerWrap').isHidden(),true);
+    await page.locator('#chatComposerEditCancel').click();
+    assert.equal(await bar.isHidden(),true);
+    assert.equal(await input.inputValue(),'');
+    assert.deepEqual(imageRequests,[],'Phone edits never re-upload or re-confirm the image');
+    assert.deepEqual(errors,[]);
+    console.log('PASS phone image edits keep the confirmed question read-only, send and clear request-only text, and restore a failed draft');
+  } finally {await browserContext.close();}
+}
+
 (async () => {
   const browser = await chromium.launch({headless:true,
     ...(process.env.CHROMIUM_EXECUTABLE_PATH ? {executablePath:process.env.CHROMIUM_EXECUTABLE_PATH} : {})});
@@ -38,12 +143,16 @@ function context(question, id = 'confirmed-image-one') {
       session.name = '手动标题'; session.nameSource = 'user'; session.messages = messages;
       session.retest = retest; ensureSessionMessageIds(session); renderChat(); renderSessions();
     },{messages,retest});
-    const sendEdit = async (index,text) => {
-      const count = requests.length + 1;
+    const openEdit = async index => {
       await page.locator(`.msg[data-message-index="${index}"]`).hover();
       await page.locator(`.msg[data-message-index="${index}"] .chat-message-edit-button`).click();
-      await page.locator('.chat-message-edit-input').fill(text);
-      await page.locator('.chat-message-edit-input').press('Enter');
+      return page.locator('.chat-message-edit-input');
+    };
+    const sendEdit = async (index,text) => {
+      const count = requests.length + 1;
+      const input = await openEdit(index);
+      await input.fill(text);
+      await page.locator('.chat-message-edit-send').click();
       await assert.doesNotReject(async () => {
         for (let n = 0; n < 200 && requests.length < count; n++) await page.waitForTimeout(20);
         assert.equal(requests.length,count,'one chat request is made for the edited message');
@@ -51,6 +160,10 @@ function context(question, id = 'confirmed-image-one') {
       return requests[count - 1].payload;
     };
     const message = () => page.evaluate(() => JSON.parse(JSON.stringify(getLatestUserMessage(getCurrent()))));
+    const finish = async () => {
+      await requests.at(-1).route.fulfill(json({reply:'已根据修改后的要求回答。'}));
+      await page.waitForFunction(() => !isSessionBusy(currentId));
+    };
 
     // An unchanged confirmed question may reuse its exact signed graph snapshot.
     const signed = context('求图中顶点 A 的度数');
@@ -60,7 +173,12 @@ function context(question, id = 'confirmed-image-one') {
     await seed([original]);
     assert.equal(await page.evaluate(() => Boolean(sanitizeSemanticContext(
       getCurrent().messages[0].semanticContext,getCurrent().messages[0]))),true,'fixture passes the actual client schema');
-    let payload = await sendEdit(0,signed.rendered_question_text + marker + '先说明每条边如何计数');
+    const initialInput = await openEdit(0);
+    assert.equal(await initialInput.inputValue(),'旧要求','Only the editable requirement enters the text field');
+    assert.equal(await page.locator('[data-chat-message-edit-attachment]').textContent()
+      .then(text=>text.includes(signed.rendered_question_text)),true,'The confirmed image content remains visible separately');
+    await page.locator('.chat-message-edit-cancel').click();
+    let payload = await sendEdit(0,'先说明每条边如何计数');
     let edited = await message();
     assert.equal(edited.source,'ocr'); assert.equal(edited.ocrIsQuestion,true);
     assert.deepEqual(payload.semantic_context,edited.semanticContext);
@@ -69,21 +187,55 @@ function context(question, id = 'confirmed-image-one') {
     assert.ok(payload.messages.at(-1).content.endsWith(edited.apiText));
     assert.ok(edited.apiText.includes(signed.question_text));
     assert.ok(edited.apiText.includes('先说明每条边如何计数')); assert.ok(!edited.apiText.includes('旧要求'));
+    await finish();
     console.log('PASS requirement-only edit preserves the confirmed graph, token and canonical question');
 
-    // Altering the visible question must never keep the old signature or hidden canonical question.
+    // New wording changes the request, while the confirmed image stays attached.
     await seed([original]);
-    payload = await sendEdit(0,'改为求图中顶点 B 的度数' + marker + '使用新的条件');
+    payload = await sendEdit(0,'改为求图中顶点 B 的度数，使用新的条件');
     edited = await message();
-    for (const key of ['source','semanticContext','semanticContexts','ocrGroup','apiText'])
-      assert.equal(edited[key],undefined,'changed question drops ' + key);
-    assert.equal(edited.manualIsQuestion,true);
-    assert.equal(edited.text,'改为求图中顶点 B 的度数\n\n使用新的条件');
-    assert.equal(payload.semantic_context,undefined); assert.equal(payload.semantic_contexts,undefined);
-    assert.ok(payload.messages.at(-1).content.includes(edited.text));
-    assert.ok(!JSON.stringify(payload).includes(signed.confirmation_token));
-    assert.ok(!JSON.stringify(payload).includes('[canonical graph'));
-    console.log('PASS changed OCR question becomes fresh text without stale graph signatures or hidden context');
+    assert.equal(edited.source,'ocr');
+    assert.deepEqual(edited.semanticContext,signed);
+    assert.equal(edited.text,signed.rendered_question_text + marker + '改为求图中顶点 B 的度数，使用新的条件');
+    assert.equal(payload.semantic_context.confirmation_token,signed.confirmation_token);
+    assert.ok(payload.messages.at(-1).content.includes(signed.question_text));
+    assert.ok(payload.messages.at(-1).content.includes('改为求图中顶点 B 的度数，使用新的条件'));
+    await finish();
+    console.log('PASS edited image request keeps its original confirmed attachment');
+
+    // Removing the old requirement is valid and sends the original confirmed image alone.
+    await seed([original]);
+    payload = await sendEdit(0,'');
+    edited = await message();
+    assert.equal(edited.text,signed.rendered_question_text);
+    assert.equal(edited.apiText,signed.question_text);
+    assert.deepEqual(payload.semantic_context,signed);
+    await finish();
+    console.log('PASS clearing an image requirement preserves the confirmed question');
+
+    // A stale confirmation must restore the old branch and the typed retry draft.
+    await seed([original,{role:'ai',text:'原图片回答 KEEP_OLD_REPLY'}]);
+    const committedBeforeFailure=await page.evaluate(()=>JSON.parse(JSON.stringify(getCurrent())));
+    payload=await sendEdit(0,'请重新解释图片中的顶点 B');
+    const whilePending=await page.evaluate(()=>{
+      const saved=collectCloudSnapshot().sessions.sessions.find(session=>session.id===currentId);
+      return {messages:saved.messages,deleted:saved.deletedMessageIds};
+    });
+    assert.deepEqual(whilePending.messages,committedBeforeFailure.messages,
+      'No provisional image edit is serialized to cloud while the request is pending');
+    assert.deepEqual(whilePending.deleted,committedBeforeFailure.deletedMessageIds);
+    await requests.at(-1).route.fulfill({
+      status:409,...json({error:'图片确认信息已失效，请重新核对。',code:'confirmation_expired'})
+    });
+    await page.locator('.chat-message-edit-input').waitFor();
+    await page.waitForFunction(()=>!isSessionBusy(currentId));
+    assert.equal(await page.locator('.chat-message-edit-input').inputValue(),'请重新解释图片中的顶点 B');
+    const restored=await page.evaluate(()=>JSON.parse(JSON.stringify(getCurrent())));
+    assert.deepEqual(restored.messages,committedBeforeFailure.messages);
+    assert.deepEqual(restored.deletedMessageIds,committedBeforeFailure.deletedMessageIds);
+    assert.deepEqual(restored.messages[0].semanticContext,signed);
+    await page.locator('.chat-message-edit-cancel').click();
+    console.log('PASS failed image edit retains the original conversation, attachment and editable draft');
 
     // Group identity, order and question/supporting flags survive an edit to requirements only.
     const grouped = [context('第一张图的问题','image-one'),context('第二张图的补充材料','image-two')];
@@ -112,13 +264,14 @@ function context(question, id = 'confirmed-image-one') {
     assert.ok(!assembled.message.apiText.includes('OTHER_GROUP_ONLY'),'Requirements never leak from another group');
     assert.deepEqual(assembled.message.semanticContexts.map(context=>context.request_id),['image-one','image-two']);
     await seed([assembled.message]);
-    payload = await sendEdit(0,assembled.message.text);
+    payload = await sendEdit(0,assembled.message.text.slice(assembled.message.text.indexOf(marker)+marker.length) + '\n继续使用相同图片顺序。');
     assert.ok(payload.messages.at(-1).content.includes('要求适用于本组全部图片'));
     assert.ok(payload.messages.at(-1).content.includes(assembled.original[1]));
     assert.ok(!JSON.stringify(payload).includes('OTHER_GROUP_ONLY'));
+    await finish();
     await seed([{role:'user',source:'ocr',ocrIsQuestion:true,text:rendered + marker + '旧组合要求',
       apiText:canonical,semanticContexts:grouped,ocrGroup}]);
-    payload = await sendEdit(0,rendered + marker + '结合第二张图解释');
+    payload = await sendEdit(0,'结合第二张图解释');
     edited = await message();
     assert.deepEqual(edited.ocrGroup,ocrGroup);
     assert.deepEqual(payload.semantic_contexts.map(value => value.request_id),['image-one','image-two']);
@@ -126,6 +279,7 @@ function context(question, id = 'confirmed-image-one') {
     assert.deepEqual(payload.semantic_contexts,edited.semanticContexts);
     assert.ok(payload.messages.at(-1).content.includes('要求适用于本组全部图片'));
     assert.ok(payload.messages.at(-1).content.includes('结合第二张图解释'));
+    await finish();
     console.log('PASS grouped OCR edits preserve confirmed image order and question/supporting membership');
 
     // A student answer is rechecked against the retained generated question and reference answer.
@@ -150,6 +304,7 @@ function context(question, id = 'confirmed-image-one') {
     assert.ok(!edited.apiText.includes('OLD_STUDENT_ANSWER')); assert.ok(!edited.apiText.includes('OLD_CHECK'));
     assert.ok(payload.messages.at(-1).content.includes(edited.apiText));
     assert.ok(!JSON.stringify(payload.messages).includes('OLD_FEEDBACK'));
+    await finish();
     console.log('PASS edited retest answer reuses the retained question/reference and clears the previous assessment');
 
     // Editing the generation prompt becomes an ordinary new request, with no obsolete retest state.
@@ -164,10 +319,12 @@ function context(question, id = 'confirmed-image-one') {
     for (const stale of ['STALE_GENERATION_PROMPT','ORIGINAL_REFERENCE','HIDDEN_REFERENCE','GENERATED_QUESTION'])
       assert.ok(!JSON.stringify(payload).includes(stale),'new request excludes ' + stale);
     assert.ok(payload.messages.at(-1).content.includes(edited.text));
+    await finish();
     assert.deepEqual(imageRequests,[],'re-editing never starts OCR, recognition or graph confirmation');
     assert.deepEqual(errors,[]);
     await page.evaluate(() => stopCurrentAiReply());
     await browserContext.close();
     console.log('PASS edited generation prompt exits the old retest without leaking its cached reference');
+    await checkMobileImageEdits(browser);
   } finally { await browser.close(); }
 })().catch(error => {console.error(error);process.exitCode = 1;});

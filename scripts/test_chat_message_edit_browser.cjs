@@ -146,13 +146,23 @@ async function checkPhoneComposer(browser) {
     tombstones:getCurrent().deletedMessageIds, oldSame:getCurrent().messages[0]===editFixture.originals[0],
     busy:isSessionBusy(currentId),name:getCurrent().name}));
   assert.equal(branch.oldSame,false);assert.notEqual(branch.messages[0].messageId,ids[0]);
-  assert.equal(await page.evaluate(()=>DMateChatEditDraft.snapshot()),null,'Send closes the draft lock before its replacement generates');
-  assert.ok(branch.tombstones[ids[0]]);assert.equal(branch.busy,true);
+  const pendingDraft=await page.evaluate(()=>DMateChatEditDraft.snapshot());
+  if(pendingDraft){
+   assert.equal(pendingDraft.messageId,ids[0],'A pending retry draft still refers to the committed original');
+   assert.equal(pendingDraft.value,'修改后的输入');
+  }
+  assert.equal(branch.tombstones[ids[0]],undefined,'The original is not tombstoned before the replacement succeeds');
+  const pendingSnapshot=await page.evaluate(()=>collectCloudSnapshot().sessions.sessions.find(session=>session.id===currentId));
+  assert.deepEqual(pendingSnapshot.messages.map(message=>message.messageId),ids);
+  assert.equal(pendingSnapshot.messages[0].text,'旧输入');
+  assert.equal(branch.busy,true);
   assert.equal(branch.name,'保留手动标题');
   assert.equal(requests[2].payload.messages.at(-1).content,'修改后的输入');
   await requests[1].route.fulfill(reply('不应复活的旧回答')).catch(()=>{});
   await finish(2,'修改后的回答');
   assert.deepEqual(await page.evaluate(()=>getCurrent().messages.map(message=>message.text)),['修改后的输入','修改后的回答']);
+  assert.equal(await page.evaluate(id=>Boolean(getCurrent().deletedMessageIds[id]),ids[0]),true,
+   'The discarded user identity is tombstoned only after a successful replacement');
   assert.equal(await page.evaluate(()=>isSessionBusy(currentId)),false);
   assert.equal(await page.evaluate(()=>cloudUiEditInProgress()),false,'completed edited reply releases the cloud UI lock');
   console.log('PASS Send during generation aborts old work, tombstones old user identity, and commits only the new answer');
@@ -178,12 +188,20 @@ async function checkPhoneComposer(browser) {
     learning:JSON.stringify(learningState)}));
   assert.deepEqual(branch.ids.slice(0,2),oldIds.slice(0,2));
   assert.deepEqual(branch.texts,history.slice(0,2).map(message=>message.text).concat('重新写第二段 NEW_REQUEST'));
-  for(const id of oldIds.slice(2))assert.ok(branch.deleted[id]);
+  for(const id of oldIds.slice(2))assert.equal(branch.deleted[id],undefined,'Pending edits do not publish branch deletions');
+  const beforeCommit=await page.evaluate(()=>collectCloudSnapshot().sessions.sessions.find(session=>session.id===currentId));
+  assert.deepEqual(beforeCommit.messages.map(message=>message.messageId),oldIds,
+   'Only the committed branch is eligible for persistence and cloud sync during a request');
+  assert.deepEqual(beforeCommit.messages.map(message=>message.text),history.map(message=>message.text));
+  assert.deepEqual(await page.evaluate(()=>editFixture.oldSnapshot.sessions.sessions.find(session=>session.id===currentId).messages.map(message=>message.text)),
+   history.map(message=>message.text),'A snapshot collected before editing cannot alias the staged branch');
   assert.equal(branch.learning,saved,'committed study events and independently saved notes remain intact');
   const payload=JSON.stringify(requests[3].payload.messages);
   assert.ok(payload.includes('TASK_START'));assert.ok(payload.includes('KEEP_PREFIX'));assert.ok(payload.includes('NEW_REQUEST'));
   for(const old of ['OLD_REQUEST','OLD_ANSWER','OLD_SUFFIX'])assert.ok(!payload.includes(old));
   await finish(3,'新的第二段');
+  for(const id of oldIds.slice(2))assert.equal(
+   await page.evaluate(id=>Boolean(getCurrent().deletedMessageIds[id]),id),true,'Successful replacement commits descendant tombstones');
   const merged=await page.evaluate(()=>mergeCloudSnapshots(collectCloudSnapshot(),editFixture.oldSnapshot)
     .sessions.sessions.flatMap(session=>session.messages.map(message=>message.text)));
   for(const old of ['OLD_REQUEST','OLD_ANSWER','OLD_SUFFIX'])assert.ok(!merged.some(text=>text.includes(old)),
@@ -270,6 +288,60 @@ async function checkPhoneComposer(browser) {
   assert.deepEqual(errors,[]);
   await context.close();
   console.log('PASS mobile/desktop Lucide action dimensions and user-only availability; no browser errors');
+
+  // Failed or explicitly stopped sends keep the old branch and the user's retry draft.
+  const retry=await browser.newPage({viewport:{width:1440,height:1000},serviceWorkers:'block'});
+  const retryRequests=[];
+  await retry.route('**/auth/me',route=>route.fulfill({json:{authenticated:false}}));
+  await retry.route('**/analyze-questions',route=>route.fulfill({json:{entries:[]}}));
+  await retry.route('**/conversation/title',route=>route.fulfill({json:{}}));
+  await retry.route('**/chat',route=>{retryRequests.push(route);});
+  await retry.goto(baseURL,{waitUntil:'networkidle'});
+  await retry.waitForFunction(()=>!accountVerificationOperation);
+  const originalRetry=await retry.evaluate(()=>{
+   newChat();const session=getCurrent();
+   session.name='失败后保留的标题';session.nameSource='user';
+   session.messages=[{role:'user',text:'原请求 KEEP_REQUEST',manualIsQuestion:false},
+    {role:'ai',text:'原回答 KEEP_REPLY'}];
+   ensureSessionMessageIds(session);saveState();renderChat();renderSessions();
+   return JSON.parse(JSON.stringify(session));
+  });
+  const retryInput=()=>retry.locator('.chat-message-edit-input');
+  const openRetry=async()=>{
+   await retry.locator('.msg.user').hover();
+   await retry.locator('.chat-message-edit-button').first().click();
+  };
+  await openRetry();await retryInput().fill('失败后仍保留的修改 RETRY_TEXT');
+  await retryInput().press('Enter');
+  for(let n=0;n<200&&!retryRequests.length;n++)await pause(20);
+  assert.equal(retryRequests.length,1);
+  const heldSnapshot=await retry.evaluate(()=>collectCloudSnapshot().sessions.sessions.find(session=>session.id===currentId));
+  assert.deepEqual(heldSnapshot.messages,originalRetry.messages);
+  assert.deepEqual(heldSnapshot.deletedMessageIds,originalRetry.deletedMessageIds);
+  await retryRequests[0].fulfill({status:503,json:{error:'测试服务暂不可用'}});
+  await retryInput().waitFor();
+  await retry.waitForFunction(()=>!isSessionBusy(currentId));
+  assert.equal(await retryInput().inputValue(),'失败后仍保留的修改 RETRY_TEXT');
+  let restoredRetry=await retry.evaluate(()=>JSON.parse(JSON.stringify(getCurrent())));
+  assert.deepEqual(restoredRetry.messages,originalRetry.messages);
+  assert.deepEqual(restoredRetry.deletedMessageIds,originalRetry.deletedMessageIds);
+  assert.equal(restoredRetry.name,originalRetry.name);
+  await retryInput().fill('停止后仍保留的修改 CANCEL_TEXT');
+  await retryInput().press('Enter');
+  for(let n=0;n<200&&retryRequests.length<2;n++)await pause(20);
+  assert.equal(retryRequests.length,2);
+  await retry.evaluate(()=>stopCurrentAiReply());
+  await retryInput().waitFor();
+  await retry.waitForFunction(()=>!isSessionBusy(currentId));
+  assert.equal(await retryInput().inputValue(),'停止后仍保留的修改 CANCEL_TEXT');
+  await retryRequests[1].fulfill(reply('停止后迟到的回复 MUST_NOT_RETURN')).catch(()=>{});
+  await pause(50);
+  restoredRetry=await retry.evaluate(()=>JSON.parse(JSON.stringify(getCurrent())));
+  assert.deepEqual(restoredRetry.messages,originalRetry.messages);
+  assert.deepEqual(restoredRetry.deletedMessageIds,originalRetry.deletedMessageIds);
+  await retry.locator('.chat-message-edit-cancel').click();
+  await retry.close();
+  console.log('PASS failed and stopped edits restore the committed conversation and the editable retry draft');
 
   // Cloud polling and an upload conflict must not replace a pending editor's objects.
   const cloud=await browser.newPage({viewport:{width:1440,height:1000},serviceWorkers:'block'});

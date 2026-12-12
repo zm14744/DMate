@@ -31,6 +31,17 @@ _GENERIC_CONTINUATION = [re.compile(pattern) for pattern in EXERCISE_INTENT_RULE
 _CONVERSATION_TASK = [re.compile(pattern, re.I) for pattern in EXERCISE_INTENT_RULES.get("conversation_task", [])]
 
 
+_PRIOR_CONTEXT_REFERENCE = [re.compile(pattern, re.I) for pattern in EXERCISE_INTENT_RULES.get("prior_context_reference", [])]
+_SELF_CONTAINED_GRAPH = [re.compile(pattern, re.I) for pattern in EXERCISE_INTENT_RULES.get("self_contained_graph_definition", [])]
+
+
+def references_prior_material(text):
+    """Keep explicit references to earlier material attached to that conversation."""
+    value = unicodedata.normalize("NFKC", str(text or "")).strip()
+    return (not any(pattern.search(value) for pattern in _SELF_CONTAINED_GRAPH)
+            and any(pattern.search(value) for pattern in _PRIOR_CONTEXT_REFERENCE))
+
+
 def is_generic_continuation(text):
     """A noun-free continuation needs the preceding task to establish intent."""
     value = re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(text or "")).lower())

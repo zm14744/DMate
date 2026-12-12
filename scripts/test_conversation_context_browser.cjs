@@ -54,6 +54,62 @@ const textOf = messages => messages.map(message => message.content).join('\n');
   }
   console.log('PASS mathematical follow-ups retain constraints, corrections and recent reasoning');
 
+  const makeImageContext=(id,weight=2)=>({
+   document:{body_text:'求图中 A 到 C 的最短路径。',graphs:[{
+    id:'graph-'+id,name:'已确认图',complete:true,directed:false,weighted:true,multigraph:false,
+    vertices:[{id:'a',label:'A'},{id:'b',label:'B'},{id:'c',label:'C'}],
+    edges:[{id:'ab',from:'a',to:'b',direction:'undirected',weight,status:'accepted'},
+     {id:'bc',from:'b',to:'c',direction:'undirected',weight:3,status:'accepted'}]
+   }]},
+   question_text:'求图中 A 到 C 的最短路径。\n[canonical graph '+id+']',
+   rendered_question_text:'【题目文字】\n求图中 A 到 C 的最短路径。',
+   source_sha256:'a'.repeat(64),confirmation_token:'fixture-confirmation-'+id,
+   document_sha256:'b'.repeat(64),revision:1,request_id:id,profile:'editable-v1'
+  });
+  const imageMessage=context=>({role:'user',source:'ocr',ocrIsQuestion:true,
+   text:context.rendered_question_text,apiText:context.question_text,semanticContext:context});
+  const sendConversation=async messages=>{
+   const count=payloads.length+1;
+   await page.evaluate(async messages=>{
+    stopCurrentAiReply();newChat();const session=getCurrent();session.messages=messages;
+    ensureSessionMessageIds(session);renderChat();
+    await requestAiReply(session,{completeImmediately:true});
+   },messages);
+   assert.equal(payloads.length,count,'The real reply pipeline issues one scoped request');
+   return payloads.at(-1);
+  };
+  const firstImage=makeImageContext('first-image');
+  for(const followup of ['求上面这张图中从 A 到 C 的最短路径','计算这张图的邻接矩阵',
+                         'Compute the adjacency matrix of this graph']){
+   const payload=await sendConversation([user(preference),imageMessage(firstImage),
+    ai('先沿 A 到 B 再到 C。IMAGE_PREVIOUS_REASONING'),user(followup)]);
+   assert.equal(payload.request_kind,'chat');
+   assert.equal(payload.semantic_context.request_id,firstImage.request_id,
+    followup+' retains the exact confirmed source image');
+   assert.ok(payload.messages.at(-1).content.includes(firstImage.question_text));
+   assert.ok(payload.messages.at(-1).content.includes(followup));
+   assert.ok(textOf(payload.messages).includes('IMAGE_PREVIOUS_REASONING'));
+   assert.ok(textOf(payload.messages).includes('PERSISTENT_PREFERENCE'));
+  }
+  for(const newProblem of ['给定图 G=(V,E)，V={A,B}，E={{A,B}}，计算其邻接矩阵。',
+                           'Compute the adjacency matrix of the following graph: V={A,B}, E={AB}']){
+   const payload=await sendConversation([imageMessage(firstImage),ai('OLD_IMAGE_REASONING'),problem(newProblem)]);
+   assert.equal(payload.semantic_context,undefined,'A self-contained new graph never borrows old signed data');
+   assert.equal(payload.semantic_contexts,undefined);
+   assert.ok(!textOf(payload.messages).includes(firstImage.question_text));
+   assert.ok(!textOf(payload.messages).includes('OLD_IMAGE_REASONING'));
+   assert.ok(payload.messages.at(-1).content.includes(newProblem));
+  }
+  const laterImage=makeImageContext('second-image',7);
+  const latestImagePayload=await sendConversation([imageMessage(firstImage),ai('EARLIER_IMAGE_ANSWER'),
+   imageMessage(laterImage),ai('LATEST_IMAGE_ANSWER'),user('再解释一下这张图')]);
+  assert.equal(latestImagePayload.semantic_context.request_id,laterImage.request_id,
+   'Repeated visible OCR text must bind to the latest actual image turn');
+  assert.equal(latestImagePayload.semantic_context.document.graphs[0].edges[0].weight,7);
+  assert.ok(!JSON.stringify(latestImagePayload).includes(firstImage.confirmation_token));
+  assert.ok(textOf(latestImagePayload.messages).includes('LATEST_IMAGE_ANSWER'));
+  console.log('PASS action-first image follow-ups retain context; explicit new problems and repeated pictures keep source identity');
+
   const second='已知整数84和30，求它们的最大公约数。QUESTION_TWO';
   result=await build([user(preference),problem(question),ai('OLD_TOPIC_ANSWER'),problem(second)]);
   assert.ok(!textOf(result.messages).includes('QUESTION_ONE'));
@@ -81,7 +137,7 @@ const textOf = messages => messages.map(message => message.content).join('\n');
   for(let index=0;index<75;index++)crowded.push(user('请说详细一点，第'+index+'轮继续。'),ai('第'+index+'轮的解释。CROWDED_LATEST_'+index));
   crowded.push(user('继续，保留最新要求。CROWDED_LATEST_USER'));
   result=await build(crowded);
-  for(const marker of ['OLD_GLOBAL_PREFERENCE','TASK_ORIGIN','CROWDED_LATEST_74','CROWDED_LATEST_USER'])assert.ok(textOf(result.messages).includes(marker),marker+' survives >70 rounds');
+  for(const marker of ['OLD_GLOBAL_PREFERENCE','TASK_ORIGIN','CROWDED_LATEST_73','CROWDED_LATEST_74','CROWDED_LATEST_USER'])assert.ok(textOf(result.messages).includes(marker),marker+' survives >70 rounds');
   assert.ok(result.messages.length<=64);
   const originLarge=origin+'甲'.repeat(18000);
   const correction='不对，撤销旧条件，使用新的输入数据。RECENT_CORRECTION'+'乙'.repeat(18000);

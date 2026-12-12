@@ -169,3 +169,16 @@ body[data-appearance-theme] .msg.user:has(> .msg-bubble > .chat-message-edit) > 
         cursor:not-allowed;
     }
 }
+
+.chat-message-edit-attachment {
+    min-width:0;
+    max-width:100%;
+    color:var(--text-secondary);
+}
+.chat-message-edit-attachment-content {
+    max-height:240px;
+    overflow-y:auto;
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+    margin-top:8px;
+}

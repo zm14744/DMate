@@ -17,6 +17,8 @@
         const negative = patterns("negative");
         const positive = patterns("positive");
         const implicit = patterns("implicit");
+        const priorReferences = (rules.prior_context_reference || []).map(pattern => new RegExp(pattern, "iu"));
+        const graphDefinitions = (rules.self_contained_graph_definition || []).map(pattern => new RegExp(pattern, "iu"));
         const maxLength = Number(rules.max_length || 20000);
         const matches = (list, text) => list.some(pattern => pattern.test(text));
 
@@ -53,7 +55,12 @@
             return {...result, blocked:!result.is_exercise && blocked};
         }
 
-        return {classify, normalize};
+        function referencesPriorMaterial(text) {
+            const value = String(text ?? "").normalize("NFKC").trim();
+            return !matches(graphDefinitions, value) && matches(priorReferences, value);
+        }
+
+        return {classify, normalize, referencesPriorMaterial};
     }
 
     const source = root.document?.getElementById("exerciseIntentRules");

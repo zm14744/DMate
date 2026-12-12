@@ -1047,6 +1047,18 @@ let knowledgeGraphSideMode = "detail";
 let knowledgeGraphLoading = false;
 
 let sessions = [];
+const pendingChatMessageEdits = new WeakMap();
+function pendingChatMessageEdit(session) {
+    const edit = pendingChatMessageEdits.get(session);
+    return edit?.state.contextVersion === cloudSyncContextVersion ? edit : null;
+}
+function committedChatSession(session) {
+    return pendingChatMessageEdit(session)?.committed || session;
+}
+function restoreCommittedChatSession(session, committed) {
+    for (const key of Object.keys(session)) if (!Object.hasOwn(committed, key)) delete session[key];
+    Object.assign(session, committed);
+}
 let currentId = null;
 // Guest/home drafts belong to this tab; verified account conversation drafts also
 // survive closing the browser. Composer state never enters cloud sessions.
@@ -1343,6 +1355,12 @@ function clearCloudSyncMeta() {
 }
 
 function bumpCloudSyncContext() {
+    for (const session of sessions) {
+        const pending = pendingChatMessageEdits.get(session);
+        if (pending && session.messages === pending.staged && !deletedSessionIds[sessionBusyKey(session.id)])
+            restoreCommittedChatSession(session, pending.committed);
+        pendingChatMessageEdits.delete(session);
+    }
     if (cloudSyncTimer) window.clearTimeout(cloudSyncTimer);
     if (cloudSyncIndicatorTimer) window.clearTimeout(cloudSyncIndicatorTimer);
     cloudSyncTimer = 0;
@@ -1698,7 +1716,10 @@ function collectCloudSnapshot() {
         sessions: {
             sessions: sessions.filter(item => (
                 item && !deletedSessionIds[String(item.id)]
-            )),
+            )).map(committedChatSession).map(session => ({ ...session,
+                messages:session.messages.map(message => ({ ...message })),
+                deletedMessageIds:{ ...session.deletedMessageIds }
+            })),
             currentId,
             deletedSessionIds: { ...deletedSessionIds }
         },
@@ -1743,7 +1764,7 @@ function applyCloudSnapshot(snapshot, { selectionId = currentId, skipComposerTra
     // A push that was already in flight can finish with a conflict merge after
     // editing starts. Keep the draft's original objects until it is closed;
     // the existing dirty-sync retry will then apply remote edits/deletions.
-    if (window.DMateChatEditDraft?.snapshot()) return false;
+    if (window.DMateChatEditDraft?.snapshot() || sessions.some(pendingChatMessageEdit)) return false;
     cloudApplyingSnapshot = true;
     const previous = { sessions, currentId, deletedSessionIds, learningState };
     const written = [];
@@ -4429,7 +4450,7 @@ function stopCurrentAiReply() {
 function handleSendOrStop() {
     if (composerMessageEdit) {
         const input = document.getElementById("text");
-        if (input && !input.disabled && input.value.trim()
+        if (input && !input.disabled && (input.value.trim() || composerMessageEdit.ocrEdit?.request)
             && window.dmateChatComposer?.canSubmit?.() !== false
             && (!window.dmateVoiceInput || window.dmateVoiceInput.state === "idle")) {
             void submitChatMessageEdit(composerMessageEdit, input.value);
@@ -4441,6 +4462,7 @@ function handleSendOrStop() {
         stopCurrentAiReply();
         return;
     }
+    if (pendingChatMessageEdit(getCurrent())) return;
     if (window.dmateVoiceInput?.state && window.dmateVoiceInput.state !== "idle") return;
     if (getSessionOcrTasks().length > 0) {
         void sendOcrBatch();
@@ -4568,7 +4590,7 @@ function refreshInputAvailability() {
     // not as a second line beneath the composer.
     syncAiThinkingPlaceholder();
 
-    const editLimit = editing ? chatMessageEditLimit(composerMessageEdit.message) : 0;
+    const editLimit = editing ? chatMessageEditLimit(composerMessageEdit.message, composerMessageEdit.ocrEdit) : 0;
     const editOverLimit = editing && Array.from(input?.value || "").length > editLimit;
     if (editOverLimit) statusText = dmateUiText(`单条文字消息最多 ${editLimit} 字符`, `A message can contain at most ${editLimit} characters`);
     if (input) {
@@ -4594,7 +4616,8 @@ function refreshInputAvailability() {
 
     if (sendBtn) {
         const sendVisible = visibleMode !== "ocr";
-        const hasContent = Boolean(input?.value.trim()) || (!editing && getSessionOcrTasks().length > 0);
+        const hasContent = Boolean(input?.value.trim()) || editing && Boolean(composerMessageEdit.ocrEdit?.request)
+            || (!editing && getSessionOcrTasks().length > 0);
         sendBtn.disabled = !sendVisible || editOverLimit || (!stoppingAllowed && !hasContent);
         sendBtn.textContent = stoppingAllowed ? "停止" : "发送";
         sendBtn.classList.toggle("ai-stop-button", stoppingAllowed);
@@ -6909,7 +6932,8 @@ function isIndependentConversationTask(text) {
 
 function isContextDependentChatFollowUp(text) {
     const value = String(text || "").trim();
-    return isGenericConversationContinuation(value)
+    return Boolean(window.DMateExerciseIntent?.referencesPriorMaterial(value))
+        || isGenericConversationContinuation(value)
         || isPersistentConversationPreference(value)
         || isQuestionNavigationFollowUp(value)
         || /^(?:继续|然后呢|下一步|为什么[。？?]?$|这一步|这个|这里|这段|这份|上述|上面|前面|刚才|之前|按(?:照)?(?:上|前|刚才)|根据(?:上|前|刚才)|仍然|还是|不对|不是|更正|纠正|改成|改用|换(?:个|一种)(?:写法|方式|表示)|用(?:中文|英文|英语|矩阵|大括号)|只给|先只|不要|别|再(?:讲|解释|说明|写|列|展开))/.test(value)
@@ -11133,6 +11157,7 @@ function semanticContextForRequest(session, targetCandidate, apiMessages, option
         // New typed problems and generated exercises never inherit an old
         // image just because a previous graph remains in the same session.
         if ((latest.manualIsQuestion === true || looksLikeActualLearningProblem(latest))
+            && !window.DMateExerciseIntent?.referencesPriorMaterial(latest.text)
             && !isQuestionNavigationFollowUp(latest.text)) return undefined;
         const selectedCandidate = supportingFollowUp || targetCandidate;
         if (!Number.isInteger(selectedCandidate?.index) || selectedCandidate.index < 0
@@ -11158,12 +11183,13 @@ function semanticContextForRequest(session, targetCandidate, apiMessages, option
 
 function saveState({sync = true, parts = CLOUD_SYNC_PARTS} = {}) {
     sessions.forEach(session => ensureSessionMessageIds(session));
+    const persistedSessions = sessions.map(committedChatSession);
     if (shouldPersistClientState()) {
         try {
             localStorage.setItem(
                 STORAGE_KEY,
                 JSON.stringify({
-                    sessions,
+                    sessions:persistedSessions,
                     currentId,
                     deletedSessionIds: { ...deletedSessionIds }
                 })
@@ -11171,7 +11197,7 @@ function saveState({sync = true, parts = CLOUD_SYNC_PARTS} = {}) {
         } catch (error) {
             console.warn("本地会话保存失败：", error);
         }
-    } else if (window.DMateGuestSession && !window.DMateGuestSession.write("sessions", { sessions, currentId, deletedSessionIds:{...deletedSessionIds} })) reportGuestSaveFailure();
+    } else if (window.DMateGuestSession && !window.DMateGuestSession.write("sessions", { sessions:persistedSessions, currentId, deletedSessionIds:{...deletedSessionIds} })) reportGuestSaveFailure();
     if (sync) scheduleCloudSync(parts);
 }
 
@@ -14011,7 +14037,7 @@ function conversationTitleContext(session) {
 }
 
 function scheduleSemanticSessionTitle(session = getCurrent()) {
-    if (!session || session.nameSource === "user" || session.retest || navigator.onLine === false) return;
+    if (!session || pendingChatMessageEdit(session) || session.nameSource === "user" || session.retest || navigator.onLine === false) return;
     const first = firstSessionNamingMessage(session);
     if (!first || !canRefreshAutoSessionName(session, first)) return;
     const context = conversationTitleContext(session);
@@ -14035,7 +14061,7 @@ function scheduleSemanticSessionTitle(session = getCurrent()) {
     job.timer = window.setTimeout(async () => {
         job.timer = 0;
         const timeout = window.setTimeout(() => controller.abort(), 23000);
-        const isCurrent = () => semanticTitleJobs.get(session) === job && sessions.includes(session)
+        const isCurrent = () => semanticTitleJobs.get(session) === job && sessions.includes(session) && !pendingChatMessageEdit(session)
             && cloudSyncContextVersion === accountVersion
             && `${accountState.authenticated ? "account:" + accountState.username : "guest"}` === account
             && session.name === originalName && session.nameSource === originalSource && !session.retest
@@ -14546,7 +14572,6 @@ function boundedConversationMessages(history, latest, taskStart) {
     for (const entry of [...history].reverse()) {
         if (entry.role === "user" && isPersistentConversationPreference(entry.content)) add(entry);
     }
-    for (const entry of [...history].reverse()) if (entry.role === "user") add(entry);
     for (const entry of [...history].reverse()) add(entry);
     return [...selected.values()].sort((left, right) => left.index - right.index)
         .map(({ role, content }) => ({ role, content }));
@@ -14601,9 +14626,11 @@ function buildApiMessages(session, targetCandidate = null) {
     const history = relevant.map(({ message, index }) => {
         let content = messageContent(message);
         const characters = Array.from(content);
-        if (characters.length > MAX_CHAT_MESSAGE_CHARS) {
+        const historyLimit = message.source === "ocr" ? 28000
+            : /^【当前指向题目】/.test(content) ? 42000 : MAX_CHAT_MESSAGE_CHARS;
+        if (characters.length > historyLimit) {
             const marker = "\n[历史消息较长，中间部分已省略；完整原文仍保留在对话中]\n";
-            const half = Math.floor((MAX_CHAT_MESSAGE_CHARS - Array.from(marker).length) / 2);
+            const half = Math.floor((historyLimit - Array.from(marker).length) / 2);
             content = characters.slice(0, half).join("") + marker + characters.slice(-half).join("");
         }
         return { index, role: message.role === "user" ? "user" : "assistant", content };
@@ -14690,7 +14717,11 @@ function attachTeachingSnapshotToLatestQuestion(
 
 
 async function requestAiReply(session, options = {}) {
-    if (!session) return { status: "skipped" };
+    if (!session || pendingChatMessageEdit(session) && !options.commitEditedBranch) return { status:"skipped" };
+    function fail(message) {
+        if (!options.commitEditedBranch) showAssistantMessage(session, message, { isError:true });
+        return { status:"error", message };
+    }
     ensureSessionMessageIds(session);
 
     const latestUserBeforeRequest = getLatestUserMessage(
@@ -14741,8 +14772,7 @@ async function requestAiReply(session, options = {}) {
     // must not overwrite an earlier problem or create learning statistics.
     const supportingFollowUp = supportingOcrFollowUpCandidate(session, latestUserBeforeRequest);
     if (supportingFollowUp?.invalidSemanticContext) {
-        showAssistantMessage(session, "图片确认信息已失效，请重新上传并确认后继续。", { isError: true });
-        return { status: "error" };
+        return fail("图片确认信息已失效，请重新上传并确认后继续。");
     }
     const supportingImagesOnly = !latestIsExerciseRequest && !latestIsRetestGeneration
         && (latestUserBeforeRequest?.source === "ocr" && latestUserBeforeRequest.ocrIsQuestion === false
@@ -14767,15 +14797,10 @@ async function requestAiReply(session, options = {}) {
         && !navigationCandidate
         && !latestIsExerciseRequest
     ) {
-        showAssistantMessage(
-            session,
-            questionNavigationFailureMessage(
+        return fail(questionNavigationFailureMessage(
                 session,
                 latestText
-            ),
-            { isError: true }
-        );
-        return { status: "error" };
+            ));
     }
 
     // 普通“同知识点出题”从当前会话里找参照题；
@@ -14812,12 +14837,7 @@ async function requestAiReply(session, options = {}) {
         )
         && !exerciseReference
     ) {
-        showAssistantMessage(
-            session,
-            "还没找到要参照的题目。你可以说“第一道题 / 上一道题 / 数论那道题”，也可以直接说明要练习的知识点",
-            { isError: true }
-        );
-        return { status: "error" };
+        return fail("还没找到要参照的题目。你可以说“第一道题 / 上一道题 / 数论那道题”，也可以直接说明要练习的知识点");
     }
 
     if (
@@ -14825,12 +14845,7 @@ async function requestAiReply(session, options = {}) {
         && !retestReferenceQuestion
     ) {
         rollbackRetestAfterRequestFailure(session);
-        showAssistantMessage(
-            session,
-            "复测原题已经丢失，请回到错题本重新发起复测",
-            { isError: true }
-        );
-        return { status: "error" };
+        return fail("复测原题已经丢失，请回到错题本重新发起复测");
     }
 
     const requestTargetCandidate = latestIsExerciseRequest
@@ -15045,12 +15060,7 @@ async function requestAiReply(session, options = {}) {
             )
         ) {
             rollbackRetestAfterRequestFailure(session);
-            showAssistantMessage(
-                session,
-                "练习题生成结果未完成题目登记，请重新出题",
-                { isError: true }
-            );
-            return { status: "error" };
+            return fail("练习题生成结果未完成题目登记，请重新出题");
         }
 
         const returnedTeaching = (
@@ -15064,12 +15074,7 @@ async function requestAiReply(session, options = {}) {
 
             rollbackRetestAfterRequestFailure(session);
 
-            showAssistantMessage(
-                session,
-                message,
-                { isError: true }
-            );
-            return { status: "error" };
+            return fail(message);
         }
 
         if (
@@ -15078,12 +15083,7 @@ async function requestAiReply(session, options = {}) {
         ) {
             rollbackRetestAfterRequestFailure(session);
 
-            showAssistantMessage(
-                session,
-                "AI 服务没有返回有效内容，请重新发送",
-                { isError: true }
-            );
-            return { status: "error" };
+            return fail("AI 服务没有返回有效内容，请重新发送");
         }
 
         // Complete asynchronous formatting before committing answer-derived
@@ -15233,6 +15233,7 @@ async function requestAiReply(session, options = {}) {
         if (activeRequest.streaming) {
             discardRequestStreamPreview(activeRequest);
             addAssistantMessage(session, data.reply, assistantMeta);
+            options.commitEditedBranch?.();
             commitAnswerLearning();
             saveState();
             renderSessions();
@@ -15256,6 +15257,7 @@ async function requestAiReply(session, options = {}) {
                 data.reply,
                 assistantMeta
             );
+            options.commitEditedBranch?.();
             commitAnswerLearning();
             saveState();
             renderSessions();
@@ -15271,12 +15273,7 @@ async function requestAiReply(session, options = {}) {
 
         rollbackRetestAfterRequestFailure(session);
 
-        showAssistantMessage(
-            session,
-            activeRequest.streaming ? (error?.data?.error || "回答连接中断，请重试") : "网络连接失败，请检查网络后重试",
-            { isError: true }
-        );
-        return { status: "error" };
+        return fail(activeRequest.streaming ? (error?.data?.error || "回答连接中断，请重试") : "网络连接失败，请检查网络后重试");
 
     } finally {
         discardRequestStreamPreview(activeRequest);
@@ -15382,6 +15379,7 @@ function prepareQuestionNavigationMessage(session, message) {
 }
 
 function send() {
+    if (pendingChatMessageEdit(getCurrent())) return;
     if (window.dmateVoiceInput?.state && window.dmateVoiceInput.state !== "idle") return;
     if (getSessionOcrTasks().length > 0) { void sendOcrBatch(); return; }
     if (ocrReviewInProgress || isCurrentSessionTyping() || isSessionBusy(currentId)) return;
@@ -17306,6 +17304,7 @@ async function solveOcrTask(id) {
         || task.dirty || task.sending || ocrEditorTaskId) return;
     const session = sessions.find(item => item.id === task.sessionId);
     if (!session) { task.error = "原会话已删除，请重新上传图片。"; renderOcrTasks(); return; }
+    if (pendingChatMessageEdit(session)) return;
     if (ocrSolvingSessions.has(session.id) || isSessionBusy(session.id) || isSessionPendingAiStart(session.id)
         || session.id === currentId && isCurrentSessionTyping()) {
         task.error = "当前会话仍在回答，请结束后再解这张图片。";
@@ -17416,7 +17415,7 @@ async function sendOcrBatch() {
     const tasks = getSessionOcrTasks();
     if (composerMessageEdit || isOcrBatchPreparing() || ocrEditorTaskId || !tasks.length) return;
     const session = getCurrent();
-    if (!session || tasks.some(task => !isLiveOcrTask(task))) return;
+    if (!session || pendingChatMessageEdit(session) || tasks.some(task => !isLiveOcrTask(task))) return;
     if (currentId !== session.id || ocrSolvingSessions.has(session.id) || isSessionBusy(session.id)
         || isSessionPendingAiStart(session.id) || isCurrentSessionTyping()) return;
     if (tasks.some(task => task.state === "recognizing" || task.confirming)) {
@@ -18019,8 +18018,26 @@ const chatMessageEditPhone = window.matchMedia("(max-width:680px)");
 let chatMessageEditState = null;
 let composerMessageEdit = null;
 
-function chatMessageEditLimit(message) {
-    return message.source === "ocr" ? 28000 : MAX_CHAT_MESSAGE_CHARS;
+function ocrChatMessageEditContext(message) {
+    if (message?.source !== "ocr") return null;
+    const contexts = sanitizeSemanticContexts(message.semanticContexts, message);
+    const context = contexts ? null : sanitizeSemanticContext(message.semanticContext, message);
+    if (!contexts && !context) return null;
+    const marker = "\n\n【我的要求】\n";
+    const position = message.text.indexOf(marker);
+    const question = position >= 0 ? message.text.slice(0, position) : message.text;
+    return {
+        question, apiQuestion:contexts ? ocrBatchQuestion(contexts, "question_text") : context.question_text,
+        request:position >= 0 ? message.text.slice(position + marker.length).trim() : "",
+        contexts, context, group:contexts ? sanitizeOcrGroup(message.ocrGroup, message) : null
+    };
+}
+
+function chatMessageEditLimit(message, ocrEdit = null) {
+    if (!ocrEdit) return message.source === "ocr" ? 28000 : MAX_CHAT_MESSAGE_CHARS;
+    const sample = editedUserMessage(message, "x", ocrEdit);
+    return Math.max(1, Math.min(28000 - Array.from(sample.text).length + 1,
+        28000 - Array.from("[图片识题]\n" + sample.apiText).length + 1));
 }
 
 function chatMessageEditSelection(input) {
@@ -18081,11 +18098,18 @@ function syncComposerMessageEdit(session) {
 function beginChatMessageEdit(sessionId, messageIndex) {
     const session = sessions.find(item => String(item.id) === String(sessionId));
     const message = session?.messages?.[messageIndex];
-    if (!session || message?.role !== "user" || !window.DMateChatMessageEdit?.mount) return;
+    if (!session || message?.role !== "user" || !window.DMateChatMessageEdit?.mount
+        || pendingChatMessageEdit(session)) return;
+    const ocrEdit = ocrChatMessageEditContext(message);
+    if (message.source === "ocr" && !ocrEdit) {
+        showCopyToast(dmateUiText("这张图片的确认信息不可用，请重新上传并核对。", "This image confirmation is unavailable. Upload and review it again."));
+        return;
+    }
+    const value = ocrEdit ? ocrEdit.request : message.text || "";
     ensureSessionMessageIds(session);
     chatMessageEditState?.controller?.destroy();
-    chatMessageEditState = { session, message, value:message.text || "", contextVersion:cloudSyncContextVersion,
-        selection:{ start:String(message.text || "").length, end:String(message.text || "").length }, focusOnRender:true };
+    chatMessageEditState = { session, message, value, ocrEdit, contextVersion:cloudSyncContextVersion,
+        selection:{ start:value.length, end:value.length }, focusOnRender:true };
     preserveChatScrollOnce = document.getElementById("chat")?.scrollTop ?? null;
     renderChat();
     notifyChatMessageEditChange();
@@ -18121,7 +18145,10 @@ function renderChatMessageEdit(session, message, bubble) {
     const state = chatMessageEditState;
     if (composerMessageEdit === state || !validChatMessageEdit(state) || state.session !== session || state.message !== message) return false;
     const controller = window.DMateChatMessageEdit.mount({ host:bubble, value:state.value,
-        maxCharacters:chatMessageEditLimit(message),
+        maxCharacters:chatMessageEditLimit(message, state.ocrEdit),
+        contextText:state.ocrEdit?.question,
+        label:state.ocrEdit ? dmateUiText("修改图片要求", "Edit the image request") : undefined,
+        allowEmpty:Boolean(state.ocrEdit?.request),
         onChange:(value, selection) => {
             if (chatMessageEditState !== state || !validChatMessageEdit(state)) return;
             state.value = value; state.selection = selection; notifyChatMessageEditChange();
@@ -18146,8 +18173,10 @@ function renderChatMessageEdit(session, message, bubble) {
 // The guest tab snapshot stores text only, never controllers or rendered HTML.
 window.DMateChatEditDraft = {
     snapshot() {
-        const state = chatMessageEditState;
-        return validChatMessageEdit(state) ? { sessionId:String(state.session.id), messageId:state.message.messageId,
+        const active = chatMessageEditState;
+        const pending = pendingChatMessageEdit(getCurrent());
+        const state = validChatMessageEdit(active) ? active : pending?.state;
+        return state ? { sessionId:String(state.session.id), messageId:state.message.messageId,
             value:state.value, selection:state.selection } : null;
     },
     restore(value) {
@@ -18156,55 +18185,47 @@ window.DMateChatEditDraft = {
         const message = session?.messages?.find(item => item.messageId === value.messageId && item.role === "user");
         if (!message) return false;
         chatMessageEditState?.controller?.destroy();
-        chatMessageEditState = { session, message, value:value.value, selection:value.selection,
+        const ocrEdit = ocrChatMessageEditContext(message);
+        if (message.source === "ocr" && !ocrEdit) return false;
+        chatMessageEditState = { session, message, value:value.value, selection:value.selection, ocrEdit,
             contextVersion:cloudSyncContextVersion, focusOnRender:false };
         return true;
     }
 };
 
-function editedUserMessage(original, value) {
-    let text = value.trim();
-    const message = { role:"user", text, createdAt:messageAppearanceTimestamp(original.createdAt) || Date.now() };
+function editedUserMessage(original, value, ocrEdit = ocrChatMessageEditContext(original)) {
+    const request = value.trim();
+    const message = { role:"user", text:request, createdAt:messageAppearanceTimestamp(original.createdAt) || Date.now() };
     if (original.createdAtEstimated === true) message.createdAtEstimated = true;
     if (typeof original.manualIsQuestion === "boolean") message.manualIsQuestion = original.manualIsQuestion;
     if (original.source === "ocr") {
-        const marker = "\n\n【我的要求】\n";
-        const position = original.text.indexOf(marker);
-        const question = position >= 0 ? original.text.slice(0, position) : original.text;
-        const contexts = sanitizeSemanticContexts(original.semanticContexts, original);
-        const context = contexts ? null : sanitizeSemanticContext(original.semanticContext, original);
-        if ((context || contexts) && (text === question || text.startsWith(question + marker))) {
-            const request = text === question ? "" : text.slice(question.length + marker.length).trim();
-            const apiQuestion = contexts ? ocrBatchQuestion(contexts, "question_text") : context.question_text;
-            message.source = "ocr";
-            message.ocrIsQuestion = original.ocrIsQuestion !== false;
-            message.apiText = request ? ["【当前指向题目】", apiQuestion, "【当前指向题目结束】", "",
-                "【本轮唯一需要执行的用户请求】", contexts ? ocrGroupRequestForApi(request, contexts.length) : request,
-                "【本轮请求结束】"].join("\n") : apiQuestion;
-            if (contexts) {
-                message.semanticContexts = contexts;
-                const group = sanitizeOcrGroup(original.ocrGroup, original);
-                if (group) message.ocrGroup = group;
-            } else message.semanticContext = context;
-        } else {
-            // A changed confirmed question is new user text, not a valid use of
-            // the old graph signature. Keep its visible content without stale
-            // OCR scaffolding or a hidden instruction that contradicts it.
-            message.text = text.replace(marker, "\n\n");
-            message.manualIsQuestion = original.ocrIsQuestion !== false;
-        }
+        if (!ocrEdit) throw new Error(dmateUiText("图片确认信息不可用，请重新上传并核对。", "The image confirmation is unavailable. Upload and review the image again."));
+        message.source = "ocr";
+        message.ocrIsQuestion = original.ocrIsQuestion !== false;
+        message.text = ocrEdit.question + (request ? "\n\n【我的要求】\n" + request : "");
+        message.apiText = request ? ["【当前指向题目】", ocrEdit.apiQuestion, "【当前指向题目结束】", "",
+            "【本轮唯一需要执行的用户请求】", ocrEdit.contexts ? ocrGroupRequestForApi(request, ocrEdit.contexts.length) : request,
+            "【本轮请求结束】"].join("\n") : ocrEdit.apiQuestion;
+        if (ocrEdit.contexts) {
+            message.semanticContexts = ocrEdit.contexts;
+            if (ocrEdit.group) message.ocrGroup = ocrEdit.group;
+        } else message.semanticContext = ocrEdit.context;
     }
     return message;
 }
 
 async function submitChatMessageEdit(state, value) {
     if (chatMessageEditState !== state || !validChatMessageEdit(state)
-        || getCurrent() !== state.session) return;
+        || getCurrent() !== state.session || pendingChatMessageEdit(state.session)) return;
     const session = state.session, original = state.message;
-    const replacement = editedUserMessage(original, value);
+    state.value = value;
+    let replacement;
+    try { replacement = editedUserMessage(original, value, state.ocrEdit); }
+    catch (error) { showCopyToast(error.message); return; }
     const limit = chatMessageEditLimit(replacement);
-    if (!replacement.text.trim() || Array.from(replacement.text).length > limit) {
-        showCopyToast(dmateUiText(`单条文字消息最多 ${limit} 字符`, `A message can contain at most ${limit} characters`));
+    if (!replacement.text.trim() || Array.from(replacement.text).length > limit
+        || replacement.source === "ocr" && Array.from("[图片识题]\n" + replacement.apiText).length > 28000) {
+        showCopyToast(dmateUiText("图片题目与要求或消息内容过长，请缩短后发送。", "The image question and request or message is too long. Shorten it before sending."));
         return;
     }
     const index = session.messages.indexOf(original);
@@ -18216,8 +18237,6 @@ async function submitChatMessageEdit(state, value) {
         && session.messages.slice(0, index).some(message => message.role === "ai"
             && wrongQuestionFingerprint(message.generatedQuestion || message.text) === wrongQuestionFingerprint(retest.generatedQuestion));
 
-    // Opening/canceling a draft never changes generation. Only sending the edit
-    // invalidates the old branch and its unfinished stream/typing work.
     chatMessageEditState = null;
     state.controller?.destroy();
     cancelOcrBatchRun(session.id);
@@ -18229,32 +18248,81 @@ async function submitChatMessageEdit(state, value) {
     if (typingContext?.session === session) clearTypingState(true);
     busySessionIds.delete(key); pendingAiStartSessionIds.delete(key);
     ensureSessionMessageIds(session);
-    const removed = session.messages.splice(index);
-    for (const message of removed) session.deletedMessageIds[message.messageId] = Math.max(
-        Date.now(), session.deletedMessageIds[message.messageId] || 0);
-    session.messages.push(replacement);
+    const committed = { ...session, deletedMessageIds:{ ...session.deletedMessageIds } };
+    const staged = committed.messages.slice(0, index).map(message => ({ ...message }));
+    staged.push(replacement);
+    const pending = { state, committed, staged };
+    pendingChatMessageEdits.set(session, pending);
+    session.messages = staged;
+    session.deletedMessageIds = { ...committed.deletedMessageIds };
     ensureSessionMessageIds(session);
-    session.teaching = null; session.learningQuestion = null; session.solverEffortPreference = null;
-    if (keepRetestAnswer) {
-        session.retest = { ...retest, stage:"awaiting_answer", result:"" };
-        prepareRetestAnswerMessage(session, replacement);
-    } else if (retest) session.retest = null;
-    prepareQuestionNavigationMessage(session, replacement);
-    const candidate = activeQuestionCandidateFromHistory(session);
-    const teaching = candidate && candidateTeachingSnapshot(session, candidate);
-    if (candidate && teaching) applyQuestionCandidateAsCurrent(session, candidate, teaching);
-    if (refreshName) {
-        session.name = deriveSessionName(replacement.text, replacement.source || "text");
-        session.nameSource = replacement.source === "ocr" && session.name === "图片识题" ? "ocr" : "content";
-        delete session.titleSummary;
+    const ownsEdit = () => pendingChatMessageEdit(session) === pending
+        && sessions.includes(session) && !deletedSessionIds[sessionBusyKey(session.id)]
+        && session.messages === staged && getLatestUserMessage(session) === replacement;
+    let accepted = false;
+    let result;
+    try {
+        session.teaching = null; session.learningQuestion = null; session.solverEffortPreference = null;
+        if (keepRetestAnswer) {
+            session.retest = { ...retest, stage:"awaiting_answer", result:"" };
+            prepareRetestAnswerMessage(session, replacement);
+        } else if (retest) session.retest = null;
+        if (replacement.source !== "ocr") prepareQuestionNavigationMessage(session, replacement);
+        const candidate = activeQuestionCandidateFromHistory(session);
+        const teaching = candidate && candidateTeachingSnapshot(session, candidate);
+        if (candidate && teaching) applyQuestionCandidateAsCurrent(session, candidate, teaching);
+        if (refreshName) {
+            session.name = deriveSessionName(replacement.text, replacement.source || "text");
+            session.nameSource = replacement.source === "ocr" && session.name === "图片识题" ? "ocr" : "content";
+            delete session.titleSummary;
+        }
+        knowledgeGraphSelectedNodeId = "";
+        forceChatBottomOnce = true;
+        renderChat(); renderSessions(); renderInfo(); renderLearningSummary();
+        notifyChatMessageEditChange();
+        refreshInputAvailability();
+        result = await requestAiReply(session, {
+            completeImmediately:true, expectedUserMessage:replacement,
+            commitEditedBranch() {
+                if (!ownsEdit()) throw new DOMException("Edited message changed", "AbortError");
+                const deletedAt = Date.now();
+                for (const message of committed.messages.slice(index)) session.deletedMessageIds[message.messageId] = Math.max(
+                    deletedAt, session.deletedMessageIds[message.messageId] || 0);
+                pendingChatMessageEdits.delete(session);
+                accepted = true;
+            }
+        });
+    } catch (error) {
+        if (error?.name !== "AbortError") console.error("修改消息失败：", error);
+    } finally {
+        const restore = !accepted && ownsEdit();
+        if (pendingChatMessageEdits.get(session) === pending) pendingChatMessageEdits.delete(session);
+        if (restore) {
+            restoreCommittedChatSession(session, committed);
+            if (!chatMessageEditState) {
+                state.controller = null; state.focusOnRender = false;
+                chatMessageEditState = state;
+            }
+            if (getCurrent() === session) showCopyToast(result?.message || dmateUiText(
+                result?.status === "cancelled" ? "已停止，修改已保留" : "修改发送失败，请重试",
+                result?.status === "cancelled" ? "Stopped. Your edit is still available." : "Could not send the edit. Please try again."));
+        }
+        if ((restore || accepted) && state.contextVersion === cloudSyncContextVersion
+            && sessions.includes(session) && !deletedSessionIds[sessionBusyKey(session.id)]) {
+            if (accepted) {
+                for (const task of [...ocrTasks.values()]) {
+                    if (task.sessionId !== session.id || task.submission?.message !== original) continue;
+                    consumeAccountOcrDraft(task); ocrTasks.delete(task.id); URL.revokeObjectURL(task.originalUrl);
+                }
+                renderOcrTasks();
+                queueManualQuestionClassification(session, replacement);
+                saveState();
+            }
+            renderChat(); renderSessions(); renderInfo(); renderLearningSummary();
+            notifyChatMessageEditChange();
+            refreshInputAvailability();
+        }
     }
-    knowledgeGraphSelectedNodeId = "";
-    queueManualQuestionClassification(session, replacement);
-    forceChatBottomOnce = true;
-    saveState(); renderChat(); renderSessions(); renderInfo(); renderLearningSummary();
-    notifyChatMessageEditChange();
-    refreshInputAvailability();
-    await requestAiReply(session, { expectedUserMessage:replacement });
 }
 
 async function deleteChatMessage(sessionId, messageIndex) {
@@ -18264,6 +18332,7 @@ async function deleteChatMessage(sessionId, messageIndex) {
 
     if (
         !session
+        || pendingChatMessageEdit(session)
         || !Array.isArray(session.messages)
         || !session.messages[messageIndex]
     ) {
@@ -18278,7 +18347,7 @@ async function deleteChatMessage(sessionId, messageIndex) {
         confirmTone: "danger"
     });
 
-    if (!confirmed || !sessions.includes(session)
+    if (!confirmed || !sessions.includes(session) || pendingChatMessageEdit(session)
         || session.messages[messageIndex] !== expectedMessage) return;
 
     ensureSessionMessageIds(session);
@@ -18818,7 +18887,9 @@ function renderChat(preparedReply = null, options = {}) {
         if (message.isError || message.isNotice) content.setAttribute("data-i18n-ui", "");
 
         if (message.role === "user") {
-            content.textContent = message.text;
+            const edit = chatMessageEditState;
+            content.textContent = edit?.message === message && validChatMessageEdit(edit) && edit.ocrEdit
+                ? edit.ocrEdit.question : message.text;
             content.style.whiteSpace = "pre-wrap";
             mathSections.push(content);
         } else {
@@ -18870,6 +18941,8 @@ function renderChat(preparedReply = null, options = {}) {
         }
 
         if (message.role === "user" && renderChatMessageEdit(session, message, bubble)) {
+            const attachmentContent = bubble.querySelector(".chat-message-edit-attachment-content");
+            if (attachmentContent) mathSections.push(attachmentContent);
             chat.appendChild(div);
             continue;
         }
@@ -19069,6 +19142,8 @@ function renameSession(session) {
         if (name && (edited || name !== displayedName)) {
             session.name = name.slice(0, 80);
             session.nameSource = "user";
+            const committed = pendingChatMessageEdit(session)?.committed;
+            if (committed) { committed.name=session.name; committed.nameSource="user"; delete committed.titleSummary; }
             delete session.titleSummary;
             saveState();
             renderSessions();
@@ -19829,9 +19904,7 @@ function activeQuestionCandidateFromHistory(session) {
         return null;
     }
 
-    const candidates = collectConversationQuestionCandidates(
-        session
-    );
+    const candidates = collectConversationQuestionCandidates(session, {deduplicate:false});
 
     if (!candidates.length) {
         return null;

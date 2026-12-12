@@ -19,7 +19,7 @@
         input.className = 'chat-message-edit-input';
         input.rows = 3;
         input.value = typeof options.value === 'string' ? options.value : '';
-        input.setAttribute('aria-label', uiText('重新编辑消息', 'Edit message'));
+        input.setAttribute('aria-label', options.label || uiText('重新编辑消息', 'Edit message'));
         input.setAttribute('data-i18n-content', '');
 
         const error = doc.createElement('p');
@@ -39,6 +39,19 @@
         send.className = 'chat-message-edit-send';
         send.textContent = uiText('发送', 'Send');
         actions.append(cancel, send);
+        if (typeof options.contextText === 'string' && options.contextText) {
+            const attachment = doc.createElement('details');
+            attachment.className = 'chat-message-edit-attachment';
+            attachment.setAttribute('data-chat-message-edit-attachment', '');
+            const summary = doc.createElement('summary');
+            summary.textContent = uiText('已保留的图片内容', 'Retained image content');
+            const content = doc.createElement('div');
+            content.className = 'chat-message-edit-attachment-content';
+            content.setAttribute('data-i18n-content', '');
+            content.textContent = options.contextText;
+            attachment.append(summary, content);
+            editor.append(attachment);
+        }
         editor.append(input, error, actions);
         host.replaceChildren(editor);
 
@@ -48,7 +61,7 @@
         function sync() {
             if (destroyed) return;
             const invalid = overLimit();
-            send.disabled = submitting || invalid || !input.value.trim();
+            send.disabled = submitting || invalid || (!options.allowEmpty && !input.value.trim());
             cancel.disabled = submitting;
             send.setAttribute('aria-busy', String(submitting));
             input.setAttribute('aria-invalid', String(invalid));
@@ -70,7 +83,7 @@
             options.onChange?.(input.value, selection());
         }
         async function submit() {
-            if (destroyed || submitting || composing || overLimit() || !input.value.trim()) return;
+            if (destroyed || submitting || composing || overLimit() || (!options.allowEmpty && !input.value.trim())) return;
             failure = '';
             submitting = true;
             sync();

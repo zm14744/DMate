@@ -265,5 +265,15 @@
     "^(?:(?:请|帮我|给我|为我|麻烦你?|能否|能不能|可以|请你)(?:再)?){0,3}(?:写(?:一|个|段|篇|份|一些|点|出|代码|程序|邮件|文)|生成|输出|设计|创作|制作|整理|编写|介绍|讲解|解释|说明|讨论|测试|修改|修复)",
     "^(?:什么是|什么叫|如何理解|如何判断|怎么理解)",
     "^(?:please\\s+)?(?:write|generate|create|design|tell me|discuss|describe|explain|what (?:is|are)|how (?:does|do))\\b"
+  ],
+  "prior_context_reference": [
+    "(?:上(?:面|述|一(?:张|幅|道|个))?|前(?:面|述|一(?:张|幅|道|个))?|刚才|之前|原来|这|那|该|此)(?:的|张|幅|个|道)?(?:图(?:片|形)?|题(?:目)?|问题|步骤|条件|数据|矩阵|集合|关系|公式|结论|回答|解答)",
+    "(?:图|图片|子图)\\s*(?:[1-9][0-9]*|[一二三四五六七八九十]+)",
+    "\\b(?:this|that|these|those|the (?:same|above|previous|earlier|last|first|second|third))\\s+(?:graphs?|images?|figures?|problems?|questions?|steps?|matrix|matrices|sets?|relations?|formulas?|formulae|answers?)\\b",
+    "\\b(?:graph|figure|image)\\s*[1-9][0-9]*\\b"
+  ],
+  "self_contained_graph_definition": [
+    "\\bV\\s*=\\s*\\{[^}]*\\}[\\s\\S]*\\bE\\s*=\\s*\\{",
+    "顶点集\\s*(?:为|是|=|：|:)\\s*\\{[^}]*\\}[\\s\\S]*边集\\s*(?:为|是|=|：|:)\\s*\\{"
   ]
 }
