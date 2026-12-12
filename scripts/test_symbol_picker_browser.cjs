@@ -203,24 +203,38 @@ async function verifyFormulaEditor(page,size){
   await customKey('root').click();
   assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
   assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
-  // MathLive owns deletion: Backspace removes typed content one character at a time.
+  // Deleting one empty slot must not remove its surrounding structure or sibling slots.
   await customKey('fraction').click();
   const nestedFormula=draft.locator('math-field').last();
-  await page.keyboard.type('x');
   await page.keyboard.press('Backspace');
-  let nestedLatex=await nestedFormula.evaluate(el=>el.getValue('latex'));
-  assert.match(nestedLatex,/\\sqrt/,'The outer root structure must remain after Backspace');
-  assert.match(nestedLatex,/\\frac/,'The nested fraction structure must remain after Backspace');
-  assert.doesNotMatch(nestedLatex,/x/,'Backspace must remove only the character entered in the active slot');
-  await nestedFormula.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
-  await page.keyboard.type('y');
-  await page.keyboard.press('Backspace');
-  nestedLatex=await nestedFormula.evaluate(el=>el.getValue('latex'));
-  assert.match(nestedLatex,/\\sqrt/,'Deleting the second slot must preserve the outer root');
-  assert.match(nestedLatex,/\\frac/,'Deleting the second slot must preserve the fraction');
-  assert.doesNotMatch(nestedLatex,/y/,'Backspace in the second slot must remove only its character');
-  assert.equal(await draft.locator('math-field').count(),2,'Native deletion must not remove the containing formula or its sibling formula');
-  assert.doesNotMatch(nestedLatex,/\\displaystyle\\placeholder/,'Display style must not be injected into individual placeholders');
+  assert.equal(await draft.locator('math-field').count(),2,'Deleting one placeholder must not remove the formula or another formula');
+  const nestedLatex=await nestedFormula.evaluate(el=>el.getValue('latex'));
+  assert.match(nestedLatex,/\\sqrt/,'The outer root structure must remain');
+  assert.match(nestedLatex,/\\frac/,'The nested fraction structure must remain');
+  assert.ok((nestedLatex.match(/\\placeholder/g)||[]).length>=2,'The other editable slots must remain after deleting one slot');
+
+  // Backspace at the start of a completed formula removes only that formula object.
+  await nestedFormula.evaluate(el=>{
+   el.value='\\frac{x}{y}';
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+   el.selection=0; el.position=0;
+   const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
+   sink.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,composed:true,cancelable:true}));
+  });
+  assert.equal(await draft.locator('math-field').count(),1,'Backspace at a formula boundary must remove only that formula');
+
+  // Delete at the end of the remaining completed formula must do the same.
+  const remainingFormula=draft.locator('math-field').first();
+  await remainingFormula.evaluate(el=>{
+   el.value='\\sqrt{x}';
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+   el.selection=el.lastOffset; el.position=el.lastOffset;
+   const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
+   sink.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentForward',bubbles:true,composed:true,cancelable:true}));
+  });
+  assert.equal(await draft.locator('math-field').count(),0,'Delete must remove the final formula at its trailing boundary');
+  assert.equal(await page.locator('#text').isVisible(),true,'Removing the final formula must restore the native input');
+  assert.equal(await page.locator('#text').inputValue(),'证明  next 中文','Deleting formulas must preserve surrounding prose');
   // Every custom structure keeps its own frame and accepts full-size input in every slot.
   const editableTemplates=[
    ['overline',1,'overline'],['fraction',2,'frac'],['root',2,'sqrt'],
@@ -235,8 +249,7 @@ async function verifyFormulaEditor(page,size){
    await field.waitFor();
    assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': newly inserted structure must own keyboard focus');
    const initial=await field.evaluate(el=>el.getValue('latex'));
-   assert.match(initial,/^\\displaystyle/,id+': the complete structure must use display style');
-   assert.doesNotMatch(initial,/\\displaystyle\\placeholder/,id+': display style must not be forced separately into every slot');
+   assert.match(initial,/\\displaystyle\\placeholder/,id+': empty slots must retain full-size display style');
    for(let slot=0;slot<slots;slot++){
     if(slot>0) await field.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
     await page.keyboard.type(String.fromCharCode(97+slot));
@@ -356,29 +369,24 @@ async function verify(browser,engine,size){
   assert.equal(await page.locator('#text').inputValue(),'A∈B',label+': click did not insert');
   if(size.compact) assert.equal(await page.locator('#text').evaluate(el=>el===document.activeElement),false,label+': symbol must not focus mobile textarea');
   await page.locator('.dmate-symbol-tab[data-symbol-category="custom"]').click();
-  await page.locator('[data-math-template="fraction"] math-field.dmate-template-render').waitFor();
+  await page.locator('[data-math-template="fraction"] svg').waitFor();
   assert.equal(await page.locator('.dmate-symbol-empty').count(),0,'No loading placeholder in the picker');
   const customLayout=await page.locator('.dmate-symbol-grid').evaluate(el=>({
     keys:el.querySelectorAll('.dmate-symbol-key').length,
-    previewSize:(()=>{const r=el.querySelector('.dmate-template-render').getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)];})(),
-    previewFontSize:getComputedStyle(el.querySelector('.dmate-template-render')).fontSize,
-    previewLatex:el.querySelector('.dmate-template-render').getValue('latex'),
+    previewSize:(()=>{const r=el.querySelector('.dmate-template-preview').getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)];})(),
     keyStyle:(()=>{const s=getComputedStyle(el.querySelector('.dmate-template-key'));return {height:Math.round(el.querySelector('.dmate-template-key').getBoundingClientRect().height),border:s.borderTopWidth,bg:s.backgroundColor,padding:s.padding};})(),
     fields:el.querySelectorAll('input,textarea').length,
     overflow:el.scrollWidth>el.clientWidth+1,
     display:getComputedStyle(el).display
   }));
   assert.equal(customLayout.keys,14,label+': only non-redundant discrete math structures should remain');
-  assert.ok(customLayout.previewSize[0]>0&&customLayout.previewSize[1]>0,label+': MathLive formula preview must be visible');
-  assert.equal(customLayout.previewFontSize,'16px',label+': MathLive preview must use normal symbol text size');
-  assert.doesNotMatch(customLayout.previewLatex,/\\\\displaystyle/,label+': compact key previews use inline MathLive style');
+  assert.deepEqual(customLayout.previewSize,[28,23],label+': formula previews must match ordinary symbol text size');
   assert.deepEqual({border:customLayout.keyStyle.border,bg:customLayout.keyStyle.bg,padding:customLayout.keyStyle.padding},{border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': custom keys must be borderless and unfilled');
   assert.equal(await page.locator('[data-slot-direction]').count(),0,label+': custom cursor arrows must be removed');
   await page.locator('.dmate-symbol-tab[data-symbol-category="logic"]').click();
-  const ordinaryKeyStyle=await page.locator('.dmate-symbol-key').first().evaluate(el=>{const s=getComputedStyle(el);return {height:Math.round(el.getBoundingClientRect().height),fontSize:s.fontSize,border:s.borderTopWidth,bg:s.backgroundColor,padding:s.padding};});
+  const ordinaryKeyStyle=await page.locator('.dmate-symbol-key').first().evaluate(el=>{const s=getComputedStyle(el);return {height:Math.round(el.getBoundingClientRect().height),border:s.borderTopWidth,bg:s.backgroundColor,padding:s.padding};});
   assert.deepEqual({border:ordinaryKeyStyle.border,bg:ordinaryKeyStyle.bg,padding:ordinaryKeyStyle.padding},{border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': every symbol category must use borderless, unfilled keys');
   assert.equal(customLayout.keyStyle.height,ordinaryKeyStyle.height,label+': custom formula keys must match the other symbol keys in size');
-  assert.equal(customLayout.previewFontSize,ordinaryKeyStyle.fontSize,label+': MathLive preview glyphs must match ordinary symbol typography');
   assert.equal(customLayout.keyStyle.height,size.compact?31:36,label+': key height must use the shared category sizing');
   for(const group of symbols){
    await page.locator('.dmate-symbol-tab[data-symbol-category="'+group.id+'"]').click();
@@ -400,8 +408,8 @@ async function verify(browser,engine,size){
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
   assert.equal(customLayout.display,'grid',label+': custom uses the ordinary symbol grid');
-  assert.equal(await page.locator('.dmate-template-render').count(),14);
-  assert.equal(await page.locator('.dmate-symbol-grid math-field[read-only]').count(),14,'Every custom keycap must use a read-only MathLive preview');
+  assert.equal(await page.locator('.dmate-template-preview').count(),14);
+  assert.equal(await page.locator('.dmate-symbol-grid math-field').count(),0,'Keycaps must not instantiate editors');
   if(size.compact){
    const keyBounds=await page.locator('[data-math-template="both"]').boundingBox();
    const gridBounds=await page.locator('.dmate-symbol-grid').boundingBox();
