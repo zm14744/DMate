@@ -86,7 +86,11 @@ const textOf = messages => messages.map(message => message.content).join('\n');
    assert.equal(payload.request_kind,'chat');
    assert.equal(payload.semantic_context.request_id,firstImage.request_id,
     followup+' retains the exact confirmed source image');
-   assert.ok(payload.messages.at(-1).content.includes(firstImage.question_text));
+   assert.equal(payload.semantic_context.confirmation_token,firstImage.confirmation_token);
+   assert.ok(textOf(payload.messages).includes(firstImage.question_text),
+    'The complete canonical question stays in the scoped history');
+   assert.ok(payload.messages.at(-1).content.includes(firstImage.document.body_text),
+    'The latest request carries the readable question anchor');
    assert.ok(payload.messages.at(-1).content.includes(followup));
    assert.ok(textOf(payload.messages).includes('IMAGE_PREVIOUS_REASONING'));
    assert.ok(textOf(payload.messages).includes('PERSISTENT_PREFERENCE'));

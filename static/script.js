@@ -6655,9 +6655,11 @@ function extractQuestionOnlyFromMessage(message) {
 
     if (message.role === "user") {
         if (message.source === "ocr") {
-            return extractOcrQuestionPayload(
-                message.text
-            );
+            const contexts = sanitizeSemanticContexts(message.semanticContexts, message);
+            const context = contexts ? null : sanitizeSemanticContext(message.semanticContext, message);
+            if (contexts) return ocrBatchQuestion(contexts, "rendered_question_text");
+            if (context) return context.rendered_question_text;
+            return extractOcrQuestionPayload(message.text);
         }
 
         return cutQuestionAfterMetaSections(
@@ -10920,6 +10922,13 @@ function getFriendlyInputSource(value) {
 // -----------------------------
 // OCR semantic snapshots keep edge instances and literal labels. They never
 // carry image coordinates, paths, pixel proofs, or arbitrary worker metadata.
+function ocrMessageMatchesRendered(text, rendered) {
+    if (typeof text !== "string" || typeof rendered !== "string") return false;
+    const value = text.trim(), question = rendered.trim();
+    return value === question || value.startsWith(question + "\n\n【我的要求】\n")
+        || extractOcrQuestionPayload(value) === extractOcrQuestionPayload(question);
+}
+
 function sanitizeSemanticContext(value, message = null) {
     const object = item => item && typeof item === "object" && !Array.isArray(item);
     const string = (item, limit, nonempty = false) => typeof item === "string"
@@ -11051,7 +11060,7 @@ function sanitizeSemanticContext(value, message = null) {
     }
     if (message !== null && (message?.role !== "user" || message?.source !== "ocr"
         || typeof message.text !== "string" || typeof message.apiText !== "string"
-        || extractOcrQuestionPayload(message.text) !== extractOcrQuestionPayload(result.rendered_question_text)
+        || !ocrMessageMatchesRendered(message.text, result.rendered_question_text)
         || !message.apiText.includes(result.question_text))) return null;
     try {
         if (new TextEncoder().encode(JSON.stringify(result)).byteLength > 200000) {
@@ -11091,7 +11100,7 @@ function sanitizeSemanticContexts(values, message = null) {
     catch (_error) { return null; }
     if (message !== null && (message?.role !== "user" || message?.source !== "ocr"
         || typeof message.text !== "string" || typeof message.apiText !== "string"
-        || extractOcrQuestionPayload(message.text) !== extractOcrQuestionPayload(rendered)
+        || !ocrMessageMatchesRendered(message.text, rendered)
         || !message.apiText.includes(question))) return null;
     return contexts;
 }
@@ -11174,10 +11183,9 @@ function semanticContextForRequest(session, targetCandidate, apiMessages, option
         !== extractOcrQuestionPayload(context.rendered_question_text)) return undefined;
     const current = [...apiMessages].reverse().find(row => row?.role === "user");
     const visibleAnchor = extractOcrQuestionPayload(context.rendered_question_text);
-    if (!visibleAnchor) return undefined;
     if (typeof current?.content !== "string" || !(current.content.includes(context.question_text)
         || current.content.includes(context.rendered_question_text)
-        || current.content.includes(visibleAnchor))) return undefined;
+        || visibleAnchor && current.content.includes(visibleAnchor))) return undefined;
     return contexts || context;
 }
 
@@ -14968,6 +14976,11 @@ async function requestAiReply(session, options = {}) {
         const semanticContext = semanticContextForRequest(session, requestTargetCandidate, apiMessages, {
             exerciseRequest: latestIsExerciseRequest, retestGeneration: latestIsRetestGeneration
         });
+        if (options.commitEditedBranch && latestUserBeforeRequest?.source === "ocr" && !semanticContext) {
+            return fail(latestIsExerciseRequest
+                ? dmateUiText("请在新消息中提出出题要求；图片修改会保留原来的已确认内容。", "Request a new exercise in a new message. Editing this image retains its confirmed content.")
+                : dmateUiText("图片确认信息无法用于这次修改，请重新核对图片。", "The image confirmation cannot be used for this edit. Review the image again."));
+        }
         const wantsStream = Boolean(window.DMateChatStream?.read);
         const response = await fetch("/chat", {
             method: "POST",
@@ -15269,6 +15282,8 @@ async function requestAiReply(session, options = {}) {
     } catch (error) {
         // 用户主动停止不是网络故障，不显示错误消息，也不保存迟到的回复。
         if (activeRequest.cancelled || error?.name === "AbortError") return { status: "cancelled" };
+        try { throwIfAiRequestCancelled(activeRequest); }
+        catch (_cancelled) { return { status:"cancelled" }; }
         console.error("聊天请求失败：", error);
 
         rollbackRetestAfterRequestFailure(session);
@@ -18024,8 +18039,9 @@ function ocrChatMessageEditContext(message) {
     const context = contexts ? null : sanitizeSemanticContext(message.semanticContext, message);
     if (!contexts && !context) return null;
     const marker = "\n\n【我的要求】\n";
-    const position = message.text.indexOf(marker);
-    const question = position >= 0 ? message.text.slice(0, position) : message.text;
+    const question = contexts ? ocrBatchQuestion(contexts, "rendered_question_text") : context.rendered_question_text;
+    const questionPosition = message.text.indexOf(question);
+    const position = message.text.indexOf(marker, questionPosition >= 0 ? questionPosition + question.length : 0);
     return {
         question, apiQuestion:contexts ? ocrBatchQuestion(contexts, "question_text") : context.question_text,
         request:position >= 0 ? message.text.slice(position + marker.length).trim() : "",
@@ -19714,9 +19730,8 @@ function looksLikeFormalStudyQuestionForHistory(
     text,
     message = null
 ) {
-    const value = sanitizeStoredWrongQuestionText(
-        text
-    ).trim();
+    const value = message?.source === "ocr" ? String(text || "").trim()
+        : sanitizeStoredWrongQuestionText(text).trim();
 
     if (!value) {
         return false;

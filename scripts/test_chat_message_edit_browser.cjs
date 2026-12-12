@@ -340,6 +340,34 @@ async function checkPhoneComposer(browser) {
   assert.deepEqual(restoredRetry.messages,originalRetry.messages);
   assert.deepEqual(restoredRetry.deletedMessageIds,originalRetry.deletedMessageIds);
   await retry.locator('.chat-message-edit-cancel').click();
+
+  // A network rejection after an account-context change cannot roll back or save the old workspace.
+  await retry.evaluate(()=>{
+   getCurrent().retest={wrongQuestionId:'stale-account-retest',stage:'finished',targetPoints:['关系'],
+    referenceQuestion:'保留原复测',targetDifficulty:'中等',generatedQuestion:'保留复测题',
+    generatedAnswer:'保留参考答案',startedAt:1,result:'wrong'};
+  });
+  await openRetry();await retryInput().fill('账户切换期间的修改');
+  await retryInput().press('Enter');
+  for(let n=0;n<200&&retryRequests.length<3;n++)await pause(20);
+  assert.equal(retryRequests.length,3);
+  await retry.evaluate(()=>{
+   bumpCloudSyncContext();
+   window.staleAccountEdit={original:rollbackRetestAfterRequestFailure,calls:0,
+    committed:JSON.stringify(getCurrent())};
+   rollbackRetestAfterRequestFailure=(...args)=>{
+    staleAccountEdit.calls++;return staleAccountEdit.original(...args);
+   };
+  });
+  await retryRequests[2].abort('failed');
+  await retry.waitForFunction(()=>!isSessionBusy(currentId));
+  const staleAccount=await retry.evaluate(()=>{
+   const fixture=staleAccountEdit;
+   rollbackRetestAfterRequestFailure=fixture.original;
+   return {calls:fixture.calls,same:JSON.stringify(getCurrent())===fixture.committed,
+    draft:DMateChatEditDraft.snapshot()};
+  });
+  assert.deepEqual(staleAccount,{calls:0,same:true,draft:null});
   await retry.close();
   console.log('PASS failed and stopped edits restore the committed conversation and the editable retry draft');
 

@@ -213,6 +213,82 @@ async function checkMobileImageEdits(browser) {
     await finish();
     console.log('PASS clearing an image requirement preserves the confirmed question');
 
+    // Pure graph OCR has no question-text heading and still retains its signed attachment.
+    const graphOnly=context('','confirmed-graph-only');
+    graphOnly.rendered_question_text='【图结构】\n顶点：A、B\n边：A—B';
+    graphOnly.question_text=graphOnly.rendered_question_text+'\n[canonical graph confirmed-graph-only]';
+    const graphOnlyMessage={role:'user',source:'ocr',ocrIsQuestion:true,
+      text:graphOnly.rendered_question_text,apiText:graphOnly.question_text,semanticContext:graphOnly};
+    await seed([graphOnlyMessage]);
+    const graphOnlyInput=await openEdit(0);
+    assert.equal(await graphOnlyInput.inputValue(),'','A pure graph starts with an empty editable requirement');
+    assert.ok((await page.locator('[data-chat-message-edit-attachment]').textContent())
+      .includes(graphOnly.rendered_question_text));
+    await page.locator('.chat-message-edit-cancel').click();
+    payload=await sendEdit(0,'先解释这张图是否连通 GRAPH_ONLY_REQUEST');
+    edited=await message();
+    assert.equal(edited.text,graphOnly.rendered_question_text+marker+'先解释这张图是否连通 GRAPH_ONLY_REQUEST');
+    assert.ok(edited.apiText.includes(graphOnly.question_text));
+    assert.deepEqual(edited.semanticContext,graphOnly);
+    assert.deepEqual(payload.semantic_context,graphOnly);
+    await finish();
+    const graphFollowupCount=requests.length+1;
+    await page.evaluate(()=>{
+      const session=getCurrent();
+      session.messages.push({role:'user',text:'计算这张图的邻接矩阵',manualIsQuestion:false});
+      ensureSessionMessageIds(session);renderChat();
+      requestAiReply(session,{completeImmediately:true});
+    });
+    for(let n=0;n<200&&requests.length<graphFollowupCount;n++)await page.waitForTimeout(20);
+    assert.equal(requests.length,graphFollowupCount);
+    payload=requests.at(-1).payload;
+    assert.deepEqual(payload.semantic_context,graphOnly,
+      'A normal follow-up after editing a pure graph retains the original confirmation');
+    assert.ok(payload.messages.at(-1).content.includes('计算这张图的邻接矩阵'));
+    await finish();
+    payload=await sendEdit(0,'');
+    edited=await message();
+    assert.equal(edited.text,graphOnly.rendered_question_text);
+    assert.equal(edited.apiText,graphOnly.question_text);
+    assert.deepEqual(edited.semanticContext,graphOnly);
+    assert.deepEqual(payload.semantic_context,graphOnly);
+    await finish();
+
+    // A request-like marker inside the confirmed question is immutable source content.
+    const embeddedMarker=context('原题前半 QUESTION_BEFORE_MARKER'+marker+'原题后半 QUESTION_AFTER_MARKER',
+      'confirmed-question-with-marker');
+    await seed([{role:'user',source:'ocr',ocrIsQuestion:true,
+      text:embeddedMarker.rendered_question_text+marker+'原附加要求 EXTERNAL_REQUEST',
+      apiText:embeddedMarker.question_text+'\n原附加要求 EXTERNAL_REQUEST',semanticContext:embeddedMarker}]);
+    const markerInput=await openEdit(0);
+    assert.equal(await markerInput.inputValue(),'原附加要求 EXTERNAL_REQUEST',
+      'A marker inside the signed question is never parsed as the editable requirement');
+    assert.ok((await page.locator('[data-chat-message-edit-attachment]').textContent())
+      .includes(embeddedMarker.rendered_question_text));
+    await page.locator('.chat-message-edit-cancel').click();
+    payload=await sendEdit(0,'修改真正的附加要求 NEW_EXTERNAL_REQUEST');
+    edited=await message();
+    assert.equal(edited.text,embeddedMarker.rendered_question_text+marker+'修改真正的附加要求 NEW_EXTERNAL_REQUEST');
+    assert.ok(edited.apiText.includes(embeddedMarker.question_text));
+    assert.ok(!edited.apiText.includes('原附加要求 EXTERNAL_REQUEST'));
+    assert.deepEqual(edited.semanticContext,embeddedMarker);
+    assert.deepEqual(payload.semantic_context,embeddedMarker);
+    await finish();
+    console.log('PASS pure graph edits and embedded request markers retain the complete confirmed attachment');
+
+    // An image edit never silently turns into an unrelated unsigned exercise request.
+    await seed([original,{role:'ai',text:'保留图片回答 BEFORE_EXERCISE_EDIT'}]);
+    const beforeExerciseEdit=await page.evaluate(()=>JSON.parse(JSON.stringify(getCurrent())));
+    const beforeExerciseRequests=requests.length;
+    const exerciseEditInput=await openEdit(0);
+    await exerciseEditInput.fill('根据这张图给我出一道练习题');
+    await page.locator('.chat-message-edit-send').click();
+    await page.waitForFunction(()=>Boolean(chatMessageEditState) && !isSessionBusy(currentId));
+    assert.equal(requests.length,beforeExerciseRequests,'An image edit cannot issue an unsigned generation request');
+    assert.equal(await page.locator('.chat-message-edit-input').inputValue(),'根据这张图给我出一道练习题');
+    assert.deepEqual(await page.evaluate(()=>getCurrent().messages),beforeExerciseEdit.messages);
+    await page.locator('.chat-message-edit-cancel').click();
+
     // A stale confirmation must restore the old branch and the typed retry draft.
     await seed([original,{role:'ai',text:'原图片回答 KEEP_OLD_REPLY'}]);
     const committedBeforeFailure=await page.evaluate(()=>JSON.parse(JSON.stringify(getCurrent())));
