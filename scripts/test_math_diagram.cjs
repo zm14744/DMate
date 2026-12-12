@@ -208,16 +208,26 @@ const api = require('../static/math-diagram.js');
   assert.deepEqual(movedRoutes.get('out')[0], [.4,.35], 'Outgoing route follows the moved vertex exactly');
   assert.deepEqual(movedRoutes.get('out').at(-1), originalRoutes.get('out').at(-1),
     'Outgoing route keeps its opposite endpoint fixed');
-  assert.ok(Math.abs(movedRoutes.get('out')[1][0]-(originalOut[1][0]+delta[0]*.5))<1e-12
-    && Math.abs(movedRoutes.get('out')[1][1]-(originalOut[1][1]+delta[1]*.5))<1e-12,
-    'Outgoing single bend moves by exactly half the endpoint displacement');
+  const expectedOut=model.singleBendPath([
+    [originalOut[0][0]+delta[0],originalOut[0][1]+delta[1]],
+    [originalOut[1][0]+delta[0]*.5,originalOut[1][1]+delta[1]*.5],
+    originalOut[2]
+  ]);
+  assert.ok(Math.hypot(movedRoutes.get('out')[1][0]-expectedOut[1][0],
+    movedRoutes.get('out')[1][1]-expectedOut[1][1])<1e-12,
+    'Outgoing single bend moves halfway, then remains within the regular arc bounds');
   assert.equal(movedRoutes.get('in').length,3,'Incoming edge is reduced to one smooth bend');
   assert.deepEqual(movedRoutes.get('in')[0], originalRoutes.get('in')[0],
     'Incoming route keeps its opposite endpoint fixed');
   assert.deepEqual(movedRoutes.get('in').at(-1), [.4,.35], 'Incoming route follows the moved vertex exactly');
-  assert.ok(Math.abs(movedRoutes.get('in')[1][0]-(originalIn[1][0]+delta[0]*.5))<1e-12
-    && Math.abs(movedRoutes.get('in')[1][1]-(originalIn[1][1]+delta[1]*.5))<1e-12,
-    'Incoming single bend moves by exactly half the endpoint displacement');
+  const expectedIn=model.singleBendPath([
+    originalIn[0],
+    [originalIn[1][0]+delta[0]*.5,originalIn[1][1]+delta[1]*.5],
+    [originalIn[2][0]+delta[0],originalIn[2][1]+delta[1]]
+  ]);
+  assert.ok(Math.hypot(movedRoutes.get('in')[1][0]-expectedIn[1][0],
+    movedRoutes.get('in')[1][1]-expectedIn[1][1])<1e-12,
+    'Incoming single bend moves halfway, then remains within the regular arc bounds');
   assert.ok(movedRoutes.get('loop').every((point,index) => point.every((value,axis) =>
     Math.abs(value - (originalRoutes.get('loop')[index][axis] + delta[axis])) < 1e-12)),
     'A self-loop translates as a whole with its vertex');
