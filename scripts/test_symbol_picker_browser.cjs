@@ -325,13 +325,19 @@ async function verify(browser,engine,size){
   const customLayout=await page.locator('.dmate-symbol-grid').evaluate(el=>({
     keys:el.querySelectorAll('.dmate-symbol-key').length,
     previewSize:(()=>{const r=el.querySelector('.dmate-template-preview').getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)];})(),
+    keyStyle:(()=>{const s=getComputedStyle(el.querySelector('.dmate-template-key'));return {height:Math.round(el.querySelector('.dmate-template-key').getBoundingClientRect().height),border:s.borderTopWidth,bg:s.backgroundColor,padding:s.padding};})(),
     fields:el.querySelectorAll('input,textarea').length,
     overflow:el.scrollWidth>el.clientWidth+1,
     display:getComputedStyle(el).display
   }));
   assert.equal(customLayout.keys,14,label+': only non-redundant discrete math structures should remain');
-  assert.deepEqual(customLayout.previewSize,[28,23],label+': formula keycaps should be text-sized rather than oversized');
+  assert.deepEqual(customLayout.previewSize,[20,17],label+': formula previews must match ordinary symbol text size');
+  assert.deepEqual(customLayout.keyStyle,{height:size.compact?(size.width<=680?31:40):36,border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': custom keys must be unboxed and use the shared key size');
   assert.equal(await page.locator('[data-slot-direction]').count(),0,label+': custom cursor arrows must be removed');
+  await page.locator('.dmate-symbol-tab[data-symbol-category="logic"]').click();
+  const ordinaryKeyStyle=await page.locator('.dmate-symbol-key').first().evaluate(el=>{const s=getComputedStyle(el);return {border:s.borderTopWidth,bg:s.backgroundColor,padding:s.padding};});
+  assert.deepEqual(ordinaryKeyStyle,{border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': every symbol category must use borderless, unfilled keys');
+  await page.locator('.dmate-symbol-tab[data-symbol-category="custom"]').click();
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
   assert.equal(customLayout.display,'grid',label+': custom uses the ordinary symbol grid');

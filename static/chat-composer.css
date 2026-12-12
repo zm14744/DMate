@@ -599,10 +599,10 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key {
     min-width:0 !important;
     min-height:36px !important;
     margin:0 !important;
-    padding:4px 3px !important;
-    border:1px solid var(--border-soft,var(--border-strong,#cbd5e1)) !important;
-    border-radius:8px !important;
-    background:var(--surface-2,#f8fafc) !important;
+    padding:0 !important;
+    border:0 !important;
+    border-radius:0 !important;
+    background:transparent !important;
     color:var(--text-primary,#334155) !important;
     font-size:17px !important;
     line-height:1.15 !important;
@@ -613,7 +613,7 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key {
 }
 body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key.is-text {
     min-height:38px !important;
-    padding:4px 3px !important;
+    padding:0 !important;
     font-size:11px !important;
     font-weight:500 !important;
     line-height:1.2 !important;
@@ -633,8 +633,8 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:not(.is-text
 }
 /* Use the same neutral hover feedback as ordinary buttons. */
 body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:hover {
-    border-color:var(--dm-control-hover-border,var(--border-strong)) !important;
-    background:var(--dm-control-hover-bg,var(--surface-3)) !important;
+    border-color:transparent !important;
+    background:transparent !important;
 }
 body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:focus-visible {
     outline:2px solid var(--dm-selected-ring,var(--text-secondary)) !important;
@@ -683,8 +683,10 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key:focus-visibl
         height:31px !important;
         min-height:31px !important;
         max-height:31px !important;
-        padding:2px 1px !important;
-        border-radius:6px !important;
+        padding:0 !important;
+        border:0 !important;
+        border-radius:0 !important;
+        background:transparent !important;
     }
     body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-key {
         font-size:16px !important;
@@ -750,14 +752,15 @@ body[data-appearance-theme] .center.chat-empty > .input-wrap:not([hidden]) > .dm
 }
 
 
-/* Real MathLive previews and editable inline formulas. */
-body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-grid.is-template-grid { grid-auto-rows:46px; }
+/* Custom formula structures use the same key size and rhythm as every other category. */
 body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-grid .dmate-template-key {
-    height:46px!important; min-height:46px!important; max-height:46px!important;
-    padding:1px!important; border-color:transparent!important; background:transparent!important;
+    padding:0 !important;
+    border:0 !important;
+    border-radius:0 !important;
+    background:transparent !important;
 }
 body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-grid .dmate-template-key:hover {
-    background:var(--dm-control-hover-bg,var(--surface-3))!important;
+    background:transparent !important;
 }
 .dmate-template-render,.dmate-draft-formula {
     display:inline-block; color:inherit; background:transparent; border:0; padding:0; margin:0;
@@ -808,11 +811,11 @@ body[data-appearance-theme] .dmate-math-draft {
 
 /* Formula keycaps are static vector shapes: the picker never waits for MathLive. */
 .dmate-template-preview {
-    display:block; width:28px; height:23px; max-width:100%;
+    display:block; width:20px; height:17px; max-width:100%;
     margin:auto; pointer-events:none; overflow:visible;
 }
 .dmate-template-preview rect,.dmate-template-preview path {
-    fill:none; stroke:currentColor; stroke-width:1.5;
+    fill:none; stroke:currentColor; stroke-width:2;
     stroke-linecap:round; stroke-linejoin:round;
 }
 .dmate-template-preview text { fill:currentColor; stroke:none; font-family:serif; text-anchor:middle; }
