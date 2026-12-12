@@ -319,8 +319,8 @@ async function verifyFormulaEditor(page,size){
     await field.evaluate(el=>{el.position=el.lastOffset;});
     const placeholder=field.locator('[part~="content"]').getByText(/^[▢□]$/);
     if(size.compact){
-     // MathLive routes touch through the surrounding field and hit-tests by coordinates.
-     await placeholder.scrollIntoViewIfNeeded();
+     // Wait for MathLive to paint the collapsed selection before hit-testing the slot.
+     await field.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
      const slot=await placeholder.boundingBox();
      assert.ok(slot,id+': the slot must have a touch target');
      await page.touchscreen.tap(slot.x+slot.width/2,slot.y+slot.height/2);
