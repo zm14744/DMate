@@ -785,7 +785,7 @@ body[data-appearance-theme] > .dmate-symbol-panel .dmate-symbol-grid .dmate-temp
     --_selection-color:#fff !important;
     --placeholder-color:var(--text-secondary,currentColor);
 }
-.dmate-template-render { font-size:1em; line-height:inherit; max-width:100%; pointer-events:none; }
+.dmate-template-render { font-size:1em; line-height:inherit; max-width:100%; min-width:0; pointer-events:none; }
 .dmate-template-key[data-math-template="indexed-union"] .dmate-template-render,
 .dmate-template-key[data-math-template="indexed-intersection"] .dmate-template-render { font-size:1em; }
 .dmate-template-render::part(menu-toggle),.dmate-template-render::part(virtual-keyboard-toggle),

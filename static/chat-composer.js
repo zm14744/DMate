@@ -286,7 +286,6 @@
         let nativeFormulaFallback = false;
         let richComposing = false, richCommitUntil = 0, destroyed = false;
         const textRanges = new WeakMap();
-        const formulaDeletionCleanups = new WeakMap();
         const isMath = node => node?.localName === 'math-field';
         const compact = () => Boolean(win.matchMedia?.('(max-width:1100px), (pointer:coarse)').matches);
         function plainText(node) { return (node?.innerText || '').replace(/\u00a0/g,' '); }
@@ -396,93 +395,6 @@
             field.addEventListener('input',event => {
                 event.stopPropagation(); activePart = field; syncDraft();
             });
-            function removeFormulaAtBoundary(direction) {
-                if (!rich || !rich.contains(field)) return;
-                const children = Array.from(rich.children);
-                const index = children.indexOf(field);
-                const previous = field.previousElementSibling;
-                const next = field.nextElementSibling;
-                const leftPart = previous && !isMath(previous) ? previous : null;
-                const rightPart = next && !isMath(next) ? next : null;
-                const left = plainText(leftPart);
-                const right = plainText(rightPart);
-                const cursorBefore = children.slice(0,index).reduce((length,part) =>
-                    length + (isMath(part) ? part.getValue('latex').length + 2 : plainText(part).length),0);
-                const target = leftPart || rightPart || makeText('');
-                const caret = leftPart ? left.length : 0;
-                if (!leftPart && !rightPart) rich.insertBefore(target,field);
-                if (leftPart) {
-                    leftPart.textContent = left + right;
-                    textRanges.set(leftPart,[caret,caret]);
-                } else {
-                    target.textContent = left + right;
-                    textRanges.set(target,[0,0]);
-                }
-                formulaDeletionCleanups.get(field)?.();
-                formulaDeletionCleanups.delete(field);
-                field.remove();
-                if (rightPart && rightPart !== target) rightPart.remove();
-                syncDraft();
-                if (rich?.querySelector('math-field')) {
-                    if (rich.contains(target)) placeTextCaret(target,caret);
-                } else {
-                    const plain = input.value;
-                    closeRich();
-                    focusSafely(input);
-                    const position = Math.min(cursorBefore,plain.length);
-                    try { input.setSelectionRange(position,position); } catch (_error) {}
-                    input.dispatchEvent(new win.Event('input',{bubbles:true}));
-                }
-            }
-            function handleFormulaDeletion(event) {
-                if (!event.composedPath?.().includes(field)) return;
-                if (event.isComposing || event.keyCode === 229) return;
-                const direction = event.type === 'keydown'
-                    ? (event.key === 'Backspace' ? 'backward' : event.key === 'Delete' ? 'forward' : null)
-                    : (event.inputType?.endsWith('Backward') ? 'backward' : event.inputType?.endsWith('Forward') ? 'forward' : null);
-                if (!direction) return;
-                const range = field.selection?.ranges?.[0] || [field.position,field.position];
-                const start = Math.min(range[0],range[1]);
-                const end = Math.max(range[0],range[1]);
-                const collapsed = start === end;
-                const wholeSelection = !collapsed && start <= 0 && end >= field.lastOffset;
-                const atBoundary = collapsed && (direction === 'backward' ? start <= 0 : end >= field.lastOffset);
-                const hasUnfilledSlots = /\\placeholder/.test(field.getValue('latex') || '');
-                // Never let the browser remove the entire math-field while it
-                // still contains editable slots. Selected placeholders remain
-                // editable by MathLive; boundary deletion is safely ignored.
-                if (hasUnfilledSlots) {
-                    if (collapsed && atBoundary) {
-                        event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
-                    }
-                    return;
-                }
-                if (!wholeSelection && !atBoundary) return;
-                event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
-                removeFormulaAtBoundary(direction);
-            }
-            let keyboardSink = null;
-            function bindKeyboardSink() {
-                const sink = field.shadowRoot?.querySelector('[part~="keyboard-sink"]');
-                if (!sink || sink === keyboardSink) return;
-                keyboardSink = sink;
-                sink.addEventListener('keydown',handleFormulaDeletion,true);
-                sink.addEventListener('beforeinput',handleFormulaDeletion,true);
-            }
-            field.addEventListener('keydown',handleFormulaDeletion,true);
-            field.addEventListener('beforeinput',handleFormulaDeletion,true);
-            doc.addEventListener('keydown',handleFormulaDeletion,true);
-            doc.addEventListener('beforeinput',handleFormulaDeletion,true);
-            formulaDeletionCleanups.set(field,() => {
-                doc.removeEventListener('keydown',handleFormulaDeletion,true);
-                doc.removeEventListener('beforeinput',handleFormulaDeletion,true);
-                field.removeEventListener('keydown',handleFormulaDeletion,true);
-                field.removeEventListener('beforeinput',handleFormulaDeletion,true);
-                if (keyboardSink) {
-                    keyboardSink.removeEventListener('keydown',handleFormulaDeletion,true);
-                    keyboardSink.removeEventListener('beforeinput',handleFormulaDeletion,true);
-                }
-            });
             field.addEventListener('move-out',event => {
                 const direction = event.detail?.direction;
                 const neighbor = direction === 'backward' ? field.previousElementSibling
@@ -497,10 +409,6 @@
         function closeRich() {
             if (!rich) return;
             if (isMath(activePart)) win.mathVirtualKeyboard?.hide();
-            for (const field of rich.querySelectorAll('math-field')) {
-                formulaDeletionCleanups.get(field)?.();
-                formulaDeletionCleanups.delete(field);
-            }
             rich.remove(); rich = null; activePart = null; lastSource = null;
             host.classList.remove('dmate-math-draft-active');
             input.removeAttribute('aria-hidden');
@@ -587,10 +495,10 @@
         }
         function templateInsertString(template) {
             let index = 0;
-            return template.latex.replaceAll('□',() => {
-                const marker = template.postfix && index++ === 0 ? '#@' : '#?';
-                return '\\displaystyle' + marker;
-            });
+            const structure = template.latex.replaceAll('□',() =>
+                template.postfix && index++ === 0 ? '#@' : '#?'
+            );
+            return '\\displaystyle' + structure;
         }
         function insertMathTemplate(field,template) {
             field.insert(templateInsertString(template),{
@@ -612,13 +520,14 @@
         }
         function templateLatex(template,selected='',placeholder='\\placeholder{}') {
             let selectedUsed = false;
-            return template.latex.replaceAll('□',() => {
+            const structure = template.latex.replaceAll('□',() => {
                 if (selected && !selectedUsed) {
                     selectedUsed = true;
-                    return '\\displaystyle' + selectedAsLatex(selected);
+                    return selectedAsLatex(selected);
                 }
-                return '\\displaystyle' + placeholder;
+                return placeholder;
             });
+            return '\\displaystyle' + structure;
         }
         function insertTemplate(template) {
             if (!template || input.disabled || input.readOnly) return;
@@ -685,7 +594,20 @@
                 key.append(makeTemplatePreview(doc,item.id));
                 grid.append(key);
             }
-            warmMathLive();
+
+            // The vector preview appears immediately; once MathLive is ready,
+            // use the same read-only MathLive field and LaTeX as the editor.
+            ensureMathLive(win).then(() => {
+                for (const item of DISCRETE_TEMPLATES) {
+                    const key = Array.from(grid.children).find(node =>
+                        node.dataset.mathTemplate === item.id
+                    );
+                    if (!key) continue;
+                    const preview = createMathfield(doc,templateLatex(item),true);
+                    preview.className = 'dmate-template-render';
+                    key.replaceChildren(preview);
+                }
+            }).catch(() => {});
         }
         function renderGroup() {
             syncSymbolKeyTypography();
