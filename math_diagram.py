@@ -1069,6 +1069,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
         )
         if conversational:
             return {"ok": True, "action": "clarification", "answer": answer}
+        _require_discrete_scope(requirement)
         raise MathDiagramError("drawing_request_needs_definition", answer, status=422)
     except MathDiagramError as error:
         raise _localize_error(error, language)
