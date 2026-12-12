@@ -332,11 +332,12 @@ async function verify(browser,engine,size){
   }));
   assert.equal(customLayout.keys,14,label+': only non-redundant discrete math structures should remain');
   assert.deepEqual(customLayout.previewSize,[20,17],label+': formula previews must match ordinary symbol text size');
-  assert.deepEqual(customLayout.keyStyle,{height:size.compact?(size.width<=680?31:40):36,border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': custom keys must be unboxed and use the shared key size');
+  assert.deepEqual({border:customLayout.keyStyle.border,bg:customLayout.keyStyle.bg,padding:customLayout.keyStyle.padding},{border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': custom keys must be borderless and unfilled');
   assert.equal(await page.locator('[data-slot-direction]').count(),0,label+': custom cursor arrows must be removed');
   await page.locator('.dmate-symbol-tab[data-symbol-category="logic"]').click();
-  const ordinaryKeyStyle=await page.locator('.dmate-symbol-key').first().evaluate(el=>{const s=getComputedStyle(el);return {border:s.borderTopWidth,bg:s.backgroundColor,padding:s.padding};});
-  assert.deepEqual(ordinaryKeyStyle,{border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': every symbol category must use borderless, unfilled keys');
+  const ordinaryKeyStyle=await page.locator('.dmate-symbol-key').first().evaluate(el=>{const s=getComputedStyle(el);return {height:Math.round(el.getBoundingClientRect().height),border:s.borderTopWidth,bg:s.backgroundColor,padding:s.padding};});
+  assert.deepEqual({border:ordinaryKeyStyle.border,bg:ordinaryKeyStyle.bg,padding:ordinaryKeyStyle.padding},{border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': every symbol category must use borderless, unfilled keys');
+  assert.equal(customLayout.keyStyle.height,ordinaryKeyStyle.height,label+': custom formula keys must match the other symbol keys in size');
   await page.locator('.dmate-symbol-tab[data-symbol-category="custom"]').click();
   assert.equal(customLayout.fields,0,label+': no separate formula fields');
   assert.equal(customLayout.overflow,false,label+': custom keyboard overflows horizontally');
