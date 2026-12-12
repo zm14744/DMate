@@ -234,6 +234,32 @@ const api = require('../static/math-diagram.js');
   assert.deepEqual(movedRoutes.get('untouched'), originalRoutes.get('untouched'),
     'Edges unrelated to the moved vertex remain unchanged');
 
+  // Dragging one edge changes only its own route; endpoints and neighbouring
+  // edges (including parallel edges) remain exactly where they were.
+  const edgeDragInput={body_text:'',graphs:[{id:'Gdrag',name:'Independent edge drag',directed:false,weighted:false,
+    vertices:[{id:'a',label:'A',x:.1,y:.2},{id:'b',label:'B',x:.4,y:.2},{id:'c',label:'C',x:.7,y:.2}],
+    edges:[
+      {id:'selected',from:'a',to:'b',direction:'undirected',path:[[.1,.2],[.25,.24],[.4,.2]]},
+      {id:'parallel',from:'a',to:'b',direction:'undirected',path:[[.1,.2],[.25,.15],[.4,.2]]},
+      {id:'adjacent',from:'a',to:'c',direction:'undirected',path:[[.1,.2],[.4,.35],[.7,.2]]}
+    ]}]};
+  const edgeDragModel=model.createModel(edgeDragInput,edgeDragInput,{drawingOnly:true});
+  const edgeDragBefore=edgeDragModel.getDocument().graphs[0];
+  const verticesBefore=edgeDragBefore.vertices.map(vertex=>[vertex.id,vertex.x,vertex.y]);
+  const untouchedBefore=new Map(edgeDragBefore.edges.filter(edge=>edge.id!=='selected').map(edge=>[edge.id,edge.path]));
+  edgeDragModel.moveEdge('Gdrag','selected',.03,.04,[[.1,.2],[.18,.22],[.25,.24],[.32,.23],[.4,.2]]);
+  const edgeDragAfter=edgeDragModel.getDocument().graphs[0];
+  const selectedAfter=edgeDragAfter.edges.find(edge=>edge.id==='selected');
+  assert.deepEqual(edgeDragAfter.vertices.map(vertex=>[vertex.id,vertex.x,vertex.y]),verticesBefore,
+    'Dragging an edge never moves either endpoint vertex');
+  assert.deepEqual(selectedAfter.path[0],[.1,.2],'The selected edge keeps its source endpoint fixed');
+  assert.deepEqual(selectedAfter.path.at(-1),[.4,.2],'The selected edge keeps its target endpoint fixed');
+  assert.equal(selectedAfter.path.length,3,'The dragged edge remains one regular bend');
+  assert.notDeepEqual(selectedAfter.path,edgeDragBefore.edges.find(edge=>edge.id==='selected').path,
+    'The selected edge itself moves');
+  for(const edge of edgeDragAfter.edges.filter(edge=>edge.id!=='selected'))
+    assert.deepEqual(edge.path,untouchedBefore.get(edge.id),edge.id+' is not affected by another edge drag');
+
   const liveModel = model.createModel(graphDocument, graphDocument, {drawingOnly:true});
   const replacementDocument = {
     body_text: '',
