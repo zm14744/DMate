@@ -318,8 +318,13 @@ async function verifyFormulaEditor(page,size){
     // Move off the slot first so this exercises pointer selection, not auto-selection.
     await field.evaluate(el=>{el.position=el.lastOffset;});
     const placeholder=field.locator('[part~="content"]').getByText(/^[▢□]$/);
-    if(size.compact) await placeholder.tap();
-    else await placeholder.click();
+    if(size.compact){
+     // MathLive routes touch through the surrounding field and hit-tests by coordinates.
+     await placeholder.scrollIntoViewIfNeeded();
+     const slot=await placeholder.boundingBox();
+     assert.ok(slot,id+': the slot must have a touch target');
+     await page.touchscreen.tap(slot.x+slot.width/2,slot.y+slot.height/2);
+    } else await placeholder.click();
    }
    for(let slot=0;slot<slots;slot++){
     if(slot>0) await field.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));

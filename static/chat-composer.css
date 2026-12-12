@@ -810,6 +810,10 @@ body[data-appearance-theme] .dmate-math-draft {
     vertical-align:baseline;
 }
 .dmate-draft-formula:focus-within { outline:0; }
+@media(pointer:coarse) {
+    /* WebKit can focus the keyboard sink without matching :focus on the host. */
+    .dmate-draft-formula:focus-within::part(container) { pointer-events:auto; }
+}
 
 /* Keep the entire capsule above the OS keyboard, including enlarged inline formulas. */
 @media(max-width:1100px) {
