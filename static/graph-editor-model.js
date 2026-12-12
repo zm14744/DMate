@@ -16,27 +16,80 @@
     const coordinate = value => typeof value === 'number' && Number.isFinite(value);
     const point = value => Array.isArray(value) && value.length === 2 && value.every(coordinate);
     const validPath = value => Array.isArray(value) && value.length >= 2 && value.length <= 128 && value.every(point);
-    // Deform a stored polyline smoothly when one endpoint vertex moves.
-    // Arc-length weighting keeps the result stable even when path samples are uneven.
+    // Reduce any sampled route to one regular quadratic arc.
+    // The stored middle point is the actual curve midpoint, not a Bézier handle.
+    function singleBendPath(path, startPosition, endPosition) {
+        if (!validPath(path)) return path;
+        const start = point(startPosition) ? [...startPosition] : [...path[0]];
+        const end = point(endPosition) ? [...endPosition] : [...path[path.length - 1]];
+        if (path.length < 3) return [start, end];
+
+        const dx = end[0] - start[0], dy = end[1] - start[1], length = Math.hypot(dx, dy);
+        if (length <= 1e-9) return [start, end];
+
+        let midpoint;
+        if (path.length === 3) {
+            midpoint = [...path[1]];
+        } else {
+            const cumulative = [0];
+            for (let i = 1; i < path.length; i++) {
+                cumulative.push(cumulative[i - 1] + Math.hypot(
+                    path[i][0] - path[i - 1][0],
+                    path[i][1] - path[i - 1][1]
+                ));
+            }
+            const total = cumulative[cumulative.length - 1];
+            if (total <= 1e-9) return [start, end];
+
+            let numeratorX = 0, numeratorY = 0, denominator = 0;
+            for (let i = 1; i < path.length - 1; i++) {
+                const t = cumulative[i] / total, u = 1 - t, basis = 2 * u * t;
+                const baseX = u * u * start[0] + t * t * end[0];
+                const baseY = u * u * start[1] + t * t * end[1];
+                numeratorX += basis * (path[i][0] - baseX);
+                numeratorY += basis * (path[i][1] - baseY);
+                denominator += basis * basis;
+            }
+            if (denominator <= 1e-12) return [start, end];
+            const controlX = numeratorX / denominator, controlY = numeratorY / denominator;
+            midpoint = [
+                .25 * start[0] + .5 * controlX + .25 * end[0],
+                .25 * start[1] + .5 * controlY + .25 * end[1]
+            ];
+        }
+
+        // Keep the bend centred on the chord and cap its depth. A quadratic
+        // with this geometry has one smooth arc, never an S-curve or a loop.
+        const chordMid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
+        const normal = [-dy / length, dx / length];
+        const rawOffset = (midpoint[0] - chordMid[0]) * normal[0]
+            + (midpoint[1] - chordMid[1]) * normal[1];
+        const maxOffset = length * .28;
+        const offset = Math.max(-maxOffset, Math.min(maxOffset, rawOffset));
+        if (Math.abs(offset) <= Math.max(1e-5, length * .001)) return [start, end];
+        return [start, [
+            chordMid[0] + normal[0] * offset,
+            chordMid[1] + normal[1] * offset
+        ], end];
+    }
+
+    // A moved endpoint takes its full displacement; the single bend takes half.
+    // The opposite endpoint remains fixed, so the edge changes as one clean arc.
     function deformPathForVertexMove(path, moveFrom, moveTo, dx, dy) {
         if (!validPath(path) || !coordinate(dx) || !coordinate(dy)) return path;
-        if (!moveFrom && !moveTo) return path.map(p => [...p]);
+        if (!moveFrom && !moveTo) return singleBendPath(path);
         if (moveFrom && moveTo) return path.map(p => [p[0] + dx, p[1] + dy]);
 
-        const cumulative = [0];
-        for (let i = 1; i < path.length; i++) {
-            cumulative.push(cumulative[i - 1] + Math.hypot(
-                path[i][0] - path[i - 1][0],
-                path[i][1] - path[i - 1][1]
-            ));
-        }
-        const total = cumulative[cumulative.length - 1];
-        return path.map((p, i) => {
-            const t = total > 1e-9 ? cumulative[i] / total : i / (path.length - 1);
-            const smooth = t * t * (3 - 2 * t);
-            const weight = moveFrom ? 1 - smooth : smooth;
-            return [p[0] + dx * weight, p[1] + dy * weight];
-        });
+        const route = singleBendPath(path);
+        const movedStart = moveFrom ? [route[0][0] + dx, route[0][1] + dy] : route[0];
+        const movedEnd = moveTo
+            ? [route[route.length - 1][0] + dx, route[route.length - 1][1] + dy]
+            : route[route.length - 1];
+        if (route.length < 3) return [movedStart, movedEnd];
+        return [movedStart, [
+            route[1][0] + dx * .5,
+            route[1][1] + dy * .5
+        ], movedEnd];
     }
     const validBox = value => Array.isArray(value) && value.length === 4 && value.every(unit) && value[0] < value[2] && value[1] < value[3];
     const polygonValid = value => {
@@ -290,6 +343,7 @@
         }
         const api = {
             getDocument: () => copy(state),
+            singleBendPath,
             deformPathForVertexMove,
             validate: () => validateDocument(state),
             replaceDocument: value => {
@@ -385,9 +439,14 @@
                     v.x+=dx;v.y+=dy;
                 }
                 for(const e of g.edges)if(validPath(e.path)){
-                    if(moved.has(e.from)&&moved.has(e.to))e.path=e.path.map(p=>[p[0]+dx,p[1]+dy]);
-                    else {if(moved.has(e.from))e.path[0]=[e.path[0][0]+dx,e.path[0][1]+dy];
-                          if(moved.has(e.to)){const i=e.path.length-1;e.path[i]=[e.path[i][0]+dx,e.path[i][1]+dy];}}
+                    const moveFrom=moved.has(e.from),moveTo=moved.has(e.to);
+                    if(moveFrom&&moveTo)e.path=e.path.map(p=>[p[0]+dx,p[1]+dy]);
+                    else if(moveFrom||moveTo){
+                        const route=deformPathForVertexMove(e.path,moveFrom,moveTo,dx,dy);
+                        if(moveFrom){const vertex=g.vertices.find(v=>v.id===e.from);route[0]=[vertex.x,vertex.y];}
+                        if(moveTo){const vertex=g.vertices.find(v=>v.id===e.to);route[route.length-1]=[vertex.x,vertex.y];}
+                        e.path=route;
+                    }
                 }
             }),
             setGraphBounds: (gid, bbox) => change(draft => {
