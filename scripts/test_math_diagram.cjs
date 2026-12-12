@@ -148,6 +148,42 @@ const api = require('../static/math-diagram.js');
   assert.deepEqual(imported.graphs[0].edges.map(edge => edge.path), routedGraph.edges.map(edge => edge.path),
     'Importing a generated diagram must preserve all editable edge routes');
 
+  // Moving a high-degree vertex must deform every incident saved route smoothly,
+  // not drag only the endpoint away from its original interior path.
+  const deformationInput = {body_text:'', graphs:[{id:'Gmove', name:'Shared endpoint', directed:false, weighted:false,
+    vertices:[
+      {id:'hub',label:'H',x:.2,y:.2},{id:'right',label:'R',x:.8,y:.2},
+      {id:'left',label:'L',x:.1,y:.7},{id:'lower',label:'D',x:.8,y:.8}
+    ],
+    edges:[
+      {id:'out',from:'hub',to:'right',direction:'undirected',path:[[.2,.2],[.32,.22],[.48,.24],[.8,.2]]},
+      {id:'in',from:'left',to:'hub',direction:'undirected',path:[[.1,.7],[.15,.55],[.18,.38],[.2,.2]]},
+      {id:'loop',from:'hub',to:'hub',direction:'undirected',path:[[.2,.2],[.12,.12],[.2,.04],[.28,.12],[.2,.2]]},
+      {id:'untouched',from:'right',to:'lower',direction:'undirected',path:[[.8,.2],[.8,.5],[.8,.8]]}
+    ]}]};
+  const deformationModel = model.createModel(deformationInput, deformationInput, {drawingOnly:true});
+  const originalRoutes = new Map(deformationInput.graphs[0].edges.map(edge => [edge.id, edge.path]));
+  deformationModel.moveVertex('Gmove','hub',.4,.35,[.2,.2]);
+  const movedGraph = deformationModel.getDocument().graphs[0];
+  const movedRoutes = new Map(movedGraph.edges.map(edge => [edge.id, edge.path]));
+  const delta = [.2,.15];
+  assert.deepEqual(movedRoutes.get('out')[0], [.4,.35], 'Outgoing route follows the moved vertex exactly');
+  assert.deepEqual(movedRoutes.get('out').at(-1), originalRoutes.get('out').at(-1),
+    'Outgoing route keeps its opposite endpoint fixed');
+  assert.ok(movedRoutes.get('out')[1][0] > originalRoutes.get('out')[1][0]
+    && movedRoutes.get('out')[1][0] < originalRoutes.get('out')[1][0] + delta[0],
+    'Outgoing route interior receives a gradual partial displacement');
+  assert.deepEqual(movedRoutes.get('in')[0], originalRoutes.get('in')[0],
+    'Incoming route keeps its opposite endpoint fixed');
+  assert.deepEqual(movedRoutes.get('in').at(-1), [.4,.35], 'Incoming route follows the moved vertex exactly');
+  assert.ok(movedRoutes.get('in')[2][1] > originalRoutes.get('in')[2][1]
+    && movedRoutes.get('in')[2][1] < originalRoutes.get('in')[2][1] + delta[1],
+    'Incoming route interior receives a gradual partial displacement');
+  assert.deepEqual(movedRoutes.get('loop'), originalRoutes.get('loop').map(([x,y]) => [x+delta[0],y+delta[1]]),
+    'A self-loop translates as a whole with its vertex');
+  assert.deepEqual(movedRoutes.get('untouched'), originalRoutes.get('untouched'),
+    'Edges unrelated to the moved vertex remain unchanged');
+
   const liveModel = model.createModel(graphDocument, graphDocument, {drawingOnly:true});
   const replacementDocument = {
     body_text: '',
