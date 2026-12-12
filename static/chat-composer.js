@@ -603,7 +603,7 @@
                         node.dataset.mathTemplate === item.id
                     );
                     if (!key) continue;
-                    const preview = createMathfield(doc,templateLatex(item),true);
+                    const preview = createMathfield(doc,item.latex.replaceAll('□','\\placeholder{}'),true);
                     preview.className = 'dmate-template-render';
                     key.replaceChildren(preview);
                 }

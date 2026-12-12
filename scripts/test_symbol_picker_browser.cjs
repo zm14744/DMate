@@ -362,6 +362,7 @@ async function verify(browser,engine,size){
     keys:el.querySelectorAll('.dmate-symbol-key').length,
     previewSize:(()=>{const r=el.querySelector('.dmate-template-render').getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)];})(),
     previewFontSize:getComputedStyle(el.querySelector('.dmate-template-render')).fontSize,
+    previewLatex:el.querySelector('.dmate-template-render').getValue('latex'),
     keyStyle:(()=>{const s=getComputedStyle(el.querySelector('.dmate-template-key'));return {height:Math.round(el.querySelector('.dmate-template-key').getBoundingClientRect().height),border:s.borderTopWidth,bg:s.backgroundColor,padding:s.padding};})(),
     fields:el.querySelectorAll('input,textarea').length,
     overflow:el.scrollWidth>el.clientWidth+1,
@@ -370,6 +371,7 @@ async function verify(browser,engine,size){
   assert.equal(customLayout.keys,14,label+': only non-redundant discrete math structures should remain');
   assert.ok(customLayout.previewSize[0]>0&&customLayout.previewSize[1]>0,label+': MathLive formula preview must be visible');
   assert.equal(customLayout.previewFontSize,'16px',label+': MathLive preview must use normal symbol text size');
+  assert.doesNotMatch(customLayout.previewLatex,/\\\\displaystyle/,label+': compact key previews use inline MathLive style');
   assert.deepEqual({border:customLayout.keyStyle.border,bg:customLayout.keyStyle.bg,padding:customLayout.keyStyle.padding},{border:'0px',bg:'rgba(0, 0, 0, 0)',padding:'0px'},label+': custom keys must be borderless and unfilled');
   assert.equal(await page.locator('[data-slot-direction]').count(),0,label+': custom cursor arrows must be removed');
   await page.locator('.dmate-symbol-tab[data-symbol-category="logic"]').click();
