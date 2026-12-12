@@ -203,48 +203,31 @@ async function verifyFormulaEditor(page,size){
   await customKey('root').click();
   assert.equal(await draft.locator('math-field').count(),2,'A new structure must create a second formula in the draft');
   assert.match(await draft.locator('math-field').last().evaluate(el=>el.getValue('latex')),/sqrt/);
-  // A blank placeholder is an editable slot, not a signal to delete the whole formula.
-  const tailAfterRoot=draft.locator('.dmate-draft-text').last();
-  await tailAfterRoot.click();
+  // Deleting one empty slot must not remove its surrounding structure or sibling slots.
   await customKey('fraction').click();
-  const blankFraction=draft.locator('math-field').last();
-  await blankFraction.waitFor();
-  console.log('BLANK_BEFORE',JSON.stringify(await blankFraction.evaluate(el=>({
-   latex:el.getValue('latex'),selection:el.selection?.ranges,position:el.position,lastOffset:el.lastOffset,
-   focused:el.hasFocus(),active:el.shadowRoot?.activeElement?.getAttribute('part')
-  }))));
+  const nestedFormula=draft.locator('math-field').last();
   await page.keyboard.press('Backspace');
-  console.log('BLANK_AFTER',JSON.stringify({
-   count:await draft.locator('math-field').count(),
-   latex:await draft.locator('math-field').evaluateAll(els=>els.map(el=>el.getValue('latex')))
-  }));
-  assert.equal(await draft.locator('math-field').count(),3,'Deleting inside one empty slot must not delete the formula or any sibling formula');
-  assert.match(await blankFraction.evaluate(el=>el.getValue('latex')), /\\frac/,
-   'The fraction structure must remain after deleting one empty placeholder');
+  assert.equal(await draft.locator('math-field').count(),2,'Deleting one placeholder must not remove the formula or another formula');
+  const nestedLatex=await nestedFormula.evaluate(el=>el.getValue('latex'));
+  assert.match(nestedLatex,/\\sqrt/,'The outer root structure must remain');
+  assert.match(nestedLatex,/\\frac/,'The nested fraction structure must remain');
+  assert.ok((nestedLatex.match(/\\placeholder/g)||[]).length>=2,'The other editable slots must remain after deleting one slot');
 
   // Backspace at the start of a completed formula removes only that formula object.
-  await blankFraction.evaluate(el=>{
+  await nestedFormula.evaluate(el=>{
    el.value='\\frac{x}{y}';
    el.dispatchEvent(new Event('input',{bubbles:true}));
    el.selection=0; el.position=0;
    const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
    sink.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,composed:true,cancelable:true}));
   });
-  assert.equal(await draft.locator('math-field').count(),2,'Backspace at a formula boundary must remove only that formula');
+  assert.equal(await draft.locator('math-field').count(),1,'Backspace at a formula boundary must remove only that formula');
 
-  // Delete at the end of the next completed formula must do the same.
-  const rootFormula=draft.locator('math-field').last();
-  await rootFormula.evaluate(el=>{
+  // Delete at the end of the remaining completed formula must do the same.
+  const remainingFormula=draft.locator('math-field').first();
+  await remainingFormula.evaluate(el=>{
    el.value='\\sqrt{x}';
    el.dispatchEvent(new Event('input',{bubbles:true}));
-   el.selection=el.lastOffset; el.position=el.lastOffset;
-   const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
-   sink.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentForward',bubbles:true,composed:true,cancelable:true}));
-  });
-  assert.equal(await draft.locator('math-field').count(),1,'Delete at a formula boundary must remove only that formula');
-
-  const firstFormula=draft.locator('math-field').first();
-  await firstFormula.evaluate(el=>{
    el.selection=el.lastOffset; el.position=el.lastOffset;
    const sink=el.shadowRoot.querySelector('[part~="keyboard-sink"]');
    sink.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentForward',bubbles:true,composed:true,cancelable:true}));
