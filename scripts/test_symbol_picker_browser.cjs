@@ -151,6 +151,11 @@ async function verifyFormulaEditor(page,size){
   await formula.click();
   assert.equal(await formula.evaluate(el=>el.hasFocus()),true,'Tapping a formula placeholder must focus its real editor');
   await formula.evaluate(el=>el.executeCommand('moveToNextPlaceholder'));
+  await page.waitForFunction(()=>{
+   const field=document.querySelector('.dmate-draft-formula');
+   return field?.shadowRoot?.activeElement?.matches('[part~="keyboard-sink"]');
+  },null,{timeout:3000});
+  await page.keyboard.type('7');
   assert.match(await formula.evaluate(el=>el.getValue('latex')),/7/,'Physical/OS keyboard input must reach the selected formula');
   assert.equal(await formula.evaluate(el=>Boolean(window.mathVirtualKeyboard?.visible)),false,'No competing MathLive keyboard may open');
   assert.equal(await draft.locator('.dmate-draft-text').first().textContent(),'证明 ');
