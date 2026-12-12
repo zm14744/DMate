@@ -209,7 +209,15 @@ async function verifyFormulaEditor(page,size){
   await customKey('fraction').click();
   const blankFraction=draft.locator('math-field').last();
   await blankFraction.waitFor();
+  console.log('BLANK_BEFORE',JSON.stringify(await blankFraction.evaluate(el=>({
+   latex:el.getValue('latex'),selection:el.selection?.ranges,position:el.position,lastOffset:el.lastOffset,
+   focused:el.hasFocus(),active:el.shadowRoot?.activeElement?.getAttribute('part')
+  }))));
   await page.keyboard.press('Backspace');
+  console.log('BLANK_AFTER',JSON.stringify({
+   count:await draft.locator('math-field').count(),
+   latex:await draft.locator('math-field').evaluateAll(els=>els.map(el=>el.getValue('latex')))
+  }));
   assert.equal(await draft.locator('math-field').count(),3,'Deleting inside one empty slot must not delete the other slots or their structure');
   assert.match(await blankFraction.evaluate(el=>el.getValue('latex')), /\\frac/,
    'The fraction structure must remain after deleting one empty placeholder');
