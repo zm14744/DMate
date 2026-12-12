@@ -16,6 +16,28 @@
     const coordinate = value => typeof value === 'number' && Number.isFinite(value);
     const point = value => Array.isArray(value) && value.length === 2 && value.every(coordinate);
     const validPath = value => Array.isArray(value) && value.length >= 2 && value.length <= 128 && value.every(point);
+    // Deform a stored polyline smoothly when one endpoint vertex moves.
+    // Arc-length weighting keeps the result stable even when path samples are uneven.
+    function deformPathForVertexMove(path, moveFrom, moveTo, dx, dy) {
+        if (!validPath(path) || !coordinate(dx) || !coordinate(dy)) return path;
+        if (!moveFrom && !moveTo) return path.map(p => [...p]);
+        if (moveFrom && moveTo) return path.map(p => [p[0] + dx, p[1] + dy]);
+
+        const cumulative = [0];
+        for (let i = 1; i < path.length; i++) {
+            cumulative.push(cumulative[i - 1] + Math.hypot(
+                path[i][0] - path[i - 1][0],
+                path[i][1] - path[i - 1][1]
+            ));
+        }
+        const total = cumulative[cumulative.length - 1];
+        return path.map((p, i) => {
+            const t = total > 1e-9 ? cumulative[i] / total : i / (path.length - 1);
+            const smooth = t * t * (3 - 2 * t);
+            const weight = moveFrom ? 1 - smooth : smooth;
+            return [p[0] + dx * weight, p[1] + dy * weight];
+        });
+    }
     const validBox = value => Array.isArray(value) && value.length === 4 && value.every(unit) && value[0] < value[2] && value[1] < value[3];
     const polygonValid = value => {
         if (!Array.isArray(value) || value.length < 3 || value.length > 64 || !value.every(p => point(p) && p.every(unit))) return false;
@@ -268,6 +290,7 @@
         }
         const api = {
             getDocument: () => copy(state),
+            deformPathForVertexMove,
             validate: () => validateDocument(state),
             replaceDocument: value => {
                 const next = prepare(value);
@@ -333,19 +356,23 @@
                     graph.anon_next = next;
                 }
             }),
-            moveVertex: (gid, vid, x, y) => change(draft => {
+            moveVertex: (gid, vid, x, y, beforePosition) => change(draft => {
                 if (!coordinate(x) || !coordinate(y)) throw new Error('顶点位置必须为有效坐标。');
                 const graph = getGraph(draft, gid), vertex = graph.vertices.find(v => v.id === vid);
                 if (!vertex) throw new Error('找不到这个节点。');
-                const before = coordinate(vertex.x) && coordinate(vertex.y) ? [vertex.x, vertex.y] : null;
+                const before = point(beforePosition) ? [...beforePosition]
+                    : coordinate(vertex.x) && coordinate(vertex.y) ? [vertex.x, vertex.y] : null;
                 vertex.x = x; vertex.y = y;
-                for (const edge of graph.edges) if (validPath(edge.path)) {
-                    if (edge.from === vid && edge.to === vid && before) {
-                        edge.path = edge.path.map(p => [p[0] + x - before[0], p[1] + y - before[1]]);
-                    } else {
-                        if (edge.from === vid) edge.path[0] = [x, y];
-                        if (edge.to === vid) edge.path[edge.path.length - 1] = [x, y];
-                    }
+                for (const edge of graph.edges) {
+                    if (!validPath(edge.path)) continue;
+                    const moveFrom = edge.from === vid, moveTo = edge.to === vid;
+                    if (!moveFrom && !moveTo) continue;
+                    const origin = before || edge.path[moveFrom ? 0 : edge.path.length - 1];
+                    const dx = x - origin[0], dy = y - origin[1];
+                    const movedPath = deformPathForVertexMove(edge.path, moveFrom, moveTo, dx, dy);
+                    if (moveFrom) movedPath[0] = [x, y];
+                    if (moveTo) movedPath[movedPath.length - 1] = [x, y];
+                    edge.path = movedPath;
                 }
             }),
             moveEdge:(gid,eid,dx,dy)=>change(draft=>{
