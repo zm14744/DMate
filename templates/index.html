@@ -1588,6 +1588,7 @@ html[data-ui-language="en"] .learning-review-section-title {
 
     body :is(#conceptNotebookDialog.dcn-dialog[open],
         #graphEditorDialog[open]:has(.dmate-drawing-workspace),
+        #graphEditorDialog[open]:has(.dmate-graph-scan),
         #wrongBookModal > .modal-card,
         #knowledgeGraphModal > .graph-modal-card) {
         box-sizing:border-box !important;
@@ -1604,10 +1605,19 @@ html[data-ui-language="en"] .learning-review-section-title {
     }
 
     body :is(#conceptNotebookDialog.dcn-dialog[open],
-        #graphEditorDialog[open]:has(.dmate-drawing-workspace)) {
+        #graphEditorDialog[open]:has(.dmate-drawing-workspace),
+        #graphEditorDialog[open]:has(.dmate-graph-scan)) {
         position:fixed !important;
         inset:calc(var(--app-viewport-top,0px) + var(--dmate-mobile-tool-inset)) var(--dmate-mobile-tool-inset) auto !important;
         margin:0 auto !important;
+    }
+
+    /* Image recognition uses the same inset mobile window as the notebook. */
+    body #graphEditorDialog[open]:has(.dmate-graph-scan) {
+        padding:14px !important;
+    }
+    body #graphEditorDialog[open]:has(.dmate-graph-scan) > .graph-editor-dialog-head {
+        margin:-14px -14px -11px !important;
     }
 
     body :is(#wrongBookModal > .modal-card,#knowledgeGraphModal > .graph-modal-card) {
@@ -1615,7 +1625,8 @@ html[data-ui-language="en"] .learning-review-section-title {
         margin:0 !important;
     }
 
-    body #graphEditorDialog[open]:has(.dmate-drawing-workspace)::backdrop {
+    body :is(#graphEditorDialog[open]:has(.dmate-drawing-workspace),
+        #graphEditorDialog[open]:has(.dmate-graph-scan))::backdrop {
         background:rgba(0,0,0,.46) !important;
     }
 }
