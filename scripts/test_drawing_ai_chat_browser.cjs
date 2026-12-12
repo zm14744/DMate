@@ -235,16 +235,33 @@ async function run(width) {
 
     const beforeEdgeDrag=generated.document.graphs[0];
     const selectedEdgeId=beforeEdgeDrag.edges[0].id;
+    await page.locator('.dge-tool-palette [data-overlay-tool="select"]').click();
+    await page.evaluate(()=>{
+      window.__edgeDragProbe=[];
+      const svg=document.querySelector('.dge-overlay-svg');
+      for(const type of ['pointerdown','pointermove','pointerup'])svg.addEventListener(type,event=>{
+        window.__edgeDragProbe.push({type,target:event.target.closest('[data-edge-id]')?.dataset.edgeId||null,
+          pointerId:event.pointerId,x:event.clientX,y:event.clientY});
+      },true);
+    });
     const dragPoint=await page.locator('.dge-overlay-edge[data-edge-id="'+selectedEdgeId+'"] .dge-overlay-hit').evaluate(path=>{
       const point=path.getPointAtLength(path.getTotalLength()*.5);
       const screen=new DOMPoint(point.x,point.y).matrixTransform(path.getScreenCTM());
       return {x:screen.x,y:screen.y};
     });
+    const dragTarget=await page.evaluate(({x,y})=>{
+      const target=document.elementFromPoint(x,y);
+      return {tag:target?.tagName,className:target?.getAttribute('class'),
+        edge:target?.closest('[data-edge-id]')?.dataset.edgeId||null,
+        inOverlay:Boolean(target?.closest('.dge-overlay-svg'))};
+    },dragPoint);
+    console.log('EDGE DRAG TARGET',JSON.stringify(dragTarget));
     await page.mouse.move(dragPoint.x,dragPoint.y);
     await page.mouse.down();
     await page.mouse.move(dragPoint.x+18,dragPoint.y+14,{steps:4});
     await page.mouse.up();
     await settle(page);
+    console.log('EDGE DRAG EVENTS',JSON.stringify(await page.evaluate(()=>window.__edgeDragProbe)));
     generated=await drawingState(page);
     const afterEdgeDrag=generated.document.graphs[0];
     assert.deepEqual(afterEdgeDrag.vertices.map(vertex=>[vertex.id,vertex.x,vertex.y]),
