@@ -228,41 +228,7 @@ function mount(host,o){
  };
  const oppositeInk=ink=>ink==='#ffffff'?'#111827':'#ffffff';
  const pointsPath=points=>'M '+points.map(point=>point.join(' ')).join(' L ');
- const smoothPath=points=>{
-  if(!Array.isArray(points)||points.length<3)return pointsPath(points||[]);
-  const clean=[];
-  for(const point of points){
-   if(!Array.isArray(point)||point.length!==2||!point.every(finite))continue;
-   const previous=clean.at(-1);
-   if(!previous||Math.hypot(point[0]-previous[0],point[1]-previous[1])>1e-5)clean.push(point);
-  }
-  if(clean.length<3)return pointsPath(clean);
-  const distance=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
-  const add=(a,b,k)=>[a[0]+b[0]*k,a[1]+b[1]*k];
-  const subtract=(a,b)=>[a[0]-b[0],a[1]-b[1]];
-  const scale=(a,k)=>[a[0]*k,a[1]*k];
-  const safe=value=>Math.max(1e-5,value);
-  let path='M '+clean[0].join(' ');
-  for(let i=0;i<clean.length-1;i++){
-   const p1=clean[i],p2=clean[i+1];
-   const p0=i>0?clean[i-1]:add(p1,subtract(p1,p2),1);
-   const p3=i+2<clean.length?clean[i+2]:add(p2,subtract(p2,p1),1);
-   const t0=-Math.sqrt(safe(distance(p0,p1))),t1=0;
-   const t2=Math.sqrt(safe(distance(p1,p2))),t3=t2+Math.sqrt(safe(distance(p2,p3)));
-   const dt=t2-t1;
-   const v10=scale(subtract(p1,p0),1/(t1-t0));
-   const v20=scale(subtract(p2,p0),1/(t2-t0));
-   const v21=scale(subtract(p2,p1),1/(t2-t1));
-   const v31=scale(subtract(p3,p1),1/(t3-t1));
-   const v32=scale(subtract(p3,p2),1/(t3-t2));
-   const m1=scale([v10[0]-v20[0]+v21[0],v10[1]-v20[1]+v21[1]],dt);
-   const m2=scale([v21[0]-v31[0]+v32[0],v21[1]-v31[1]+v32[1]],dt);
-   const c1=add(p1,m1,1/3),c2=add(p2,m2,-1/3);
-   path+=' C '+c1.join(' ')+' '+c2.join(' ')+' '+p2.join(' ');
-  }
-  return path;
- };
- const quadraticPoints=(a,c,b,steps=24)=>{
+ const quadraticPoints=(a,c,b,steps=48)=>{
   const out=[];
   for(let i=0;i<=steps;i++){
    const t=i/steps,u=1-t;
@@ -271,6 +237,10 @@ function mount(host,o){
   }
   return out;
  };
+ const controlFromMidpoint=(a,m,b)=>[
+  2*m[0]-(a[0]+b[0])/2,
+  2*m[1]-(a[1]+b[1])/2
+ ];
  const cubicPoints=(a,c1,c2,b,steps=24)=>{
   const out=[];
   for(let i=0;i<=steps;i++){
@@ -482,45 +452,58 @@ function mount(host,o){
    if(!coords.has(e.from)||!coords.has(e.to))continue;
    const a=px(coords.get(e.from)),b=px(coords.get(e.to)),pts=Array.isArray(e.path)&&e.path.length>=2&&e.path.every(p=>Array.isArray(p)&&p.length===2&&p.every(finite))?e.path:null;
    let line,center,drawPoints,curvePath=null;
-   if(e.from===e.to&&(!pts||pts.length===3||preview?.edge===e.id)){
+   if(e.from===e.to){
     const vertex=g.vertices.find(v=>v.id===e.from),shift=vertex&&finite(vertex.x)&&finite(vertex.y)?[a[0]-vertex.x*w,a[1]-vertex.y*h]:[0,0];
     const length=Math.max(radius*7.5,44/scale)+i*Math.max(radius*3,18/scale);
-    center=preview?.edge===e.id?px(preview.pos):pts?
-      [pts[1][0]*w+shift[0],pts[1][1]*h+shift[1]]:[a[0],a[1]-length];
+    let storedApex=null;
+    if(pts?.length>2&&vertex&&finite(vertex.x)&&finite(vertex.y)){
+     for(const candidate of pts.slice(1,-1)){
+      if(!storedApex||Math.hypot(candidate[0]-vertex.x,candidate[1]-vertex.y)>Math.hypot(storedApex[0]-vertex.x,storedApex[1]-vertex.y))storedApex=candidate;
+     }
+    }
+    center=preview?.edge===e.id?px(preview.pos):storedApex?
+     [storedApex[0]*w+shift[0],storedApex[1]*h+shift[1]]:[a[0],a[1]-length];
     let dx=center[0]-a[0],dy=center[1]-a[1],distance=Math.hypot(dx,dy);
     if(distance<8/scale){dx=0;dy=-8/scale;distance=-dy;center=[a[0],a[1]+dy];}
-    // Both arms start inside the visible vertex; the cubic midpoint still
-    // lands exactly on the draggable apex after resizing or rotating.
+    // Self-loops use one clean closed lobe, never a sampled multi-bend spline.
     const u=[dx/distance,dy/distance],n=[-u[1],u[0]],attach=Math.min(distance*.2,3/scale),width=distance*1.25,pull=(distance-attach*.25)*4/3;
     const point=(along,across)=>[a[0]+u[0]*along+n[0]*across,a[1]+u[1]*along+n[1]*across];
     const p0=point(attach,attach),p1=point(pull,width),p2=point(pull,-width),p3=point(attach,-attach);
     drawPoints=cubicPoints(p0,p1,p2,p3,48);
     curvePath='M '+p0.join(' ')+' C '+p1.join(' ')+' '+p2.join(' ')+' '+p3.join(' ');
    }else if(preview?.edge===e.id){
-    center=px(preview.pos);drawPoints=[a,center,b];curvePath=smoothPath(drawPoints);
+    const edgeStart=coords.get(e.from),edgeEnd=coords.get(e.to);
+    const route=o.model.singleBendPath([edgeStart,preview.pos,edgeEnd],edgeStart,edgeEnd);
+    center=route.length===3?px(route[1]):[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const control=controlFromMidpoint(a,center,b);
+    drawPoints=quadraticPoints(a,control,b,48);
+    curvePath=route.length===3?'M '+a.join(' ')+' Q '+control.join(' ')+' '+b.join(' '):'M '+a.join(' ')+' L '+b.join(' ');
    }else if(pts){
+    const edgeStart=coords.get(e.from),edgeEnd=coords.get(e.to);
     const movedIndex=preview?.vertex?g.vertices.findIndex(v=>v.id===preview.vertex):-1;
     const movedVertex=movedIndex>=0?g.vertices[movedIndex]:null;
     const moveFrom=Boolean(movedVertex&&e.from===movedVertex.id),moveTo=Boolean(movedVertex&&e.to===movedVertex.id);
+    let route;
     if((moveFrom||moveTo)&&typeof o.model.deformPathForVertexMove==='function'){
      const origin=Array.isArray(preview.origin)?preview.origin:pos(movedVertex,movedIndex,g,false);
-     const previewPath=o.model.deformPathForVertexMove(pts,moveFrom,moveTo,preview.pos[0]-origin[0],preview.pos[1]-origin[1]);
-     drawPoints=previewPath.map(px);
+     route=o.model.deformPathForVertexMove(pts,moveFrom,moveTo,preview.pos[0]-origin[0],preview.pos[1]-origin[1]);
+    }else route=o.model.singleBendPath(pts,edgeStart,edgeEnd);
+    route[0]=edgeStart;route[route.length-1]=edgeEnd;
+    if(route.length===3){
+     center=px(route[1]);
+     const control=controlFromMidpoint(a,center,b);
+     drawPoints=quadraticPoints(a,control,b,48);
+     curvePath='M '+a.join(' ')+' Q '+control.join(' ')+' '+b.join(' ');
     }else{
-     const vertex=e.from===e.to?g.vertices.find(v=>v.id===e.from):null;
-     const shift=vertex&&finite(vertex.x)&&finite(vertex.y)?[a[0]/w-vertex.x,a[1]/h-vertex.y]:
-       drag?.kind==='edge'&&drag.id===e.id?[drag.end[0]-drag.start[0],drag.end[1]-drag.start[1]]:[0,0];
-     drawPoints=pts.map(p=>px([p[0]+shift[0],p[1]+shift[1]]));
+     center=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+     drawPoints=[a,b];curvePath=pointsPath(drawPoints);
     }
-    drawPoints[0]=a;drawPoints[drawPoints.length-1]=b;
-    center=e.from===e.to?drawPoints.reduce((best,p)=>Math.hypot(p[0]-a[0],p[1]-a[1])>Math.hypot(best[0]-a[0],best[1]-a[1])?p:best,drawPoints[0]):drawPoints[Math.floor(drawPoints.length/2)];
-    curvePath=smoothPath(drawPoints);
    }else{
     const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],
           len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,
           k=(i-(edges.length-1)/2)*radius*3,
           c=[mid[0]-(b[1]-a[1])*k/len,mid[1]+(b[0]-a[0])*k/len];
-    drawPoints=quadraticPoints(a,c,b);
+    drawPoints=quadraticPoints(a,c,b,48);
     center=drawPoints[Math.floor(drawPoints.length/2)];
     curvePath=Math.abs(k)<1e-9?'M '+a.join(' ')+' L '+b.join(' '):'M '+a.join(' ')+' Q '+c.join(' ')+' '+b.join(' ');
    }
@@ -545,7 +528,7 @@ function mount(host,o){
     path.style.strokeDashoffset=-offset+'px';
    };
    for(const [index,run]of runs.entries()){
-    const {ink}=run,segment=runs.length===1?line:smoothPath(run.points),halo=E(d,'path',{d:segment,class:'dge-overlay-contrast-halo'});
+    const {ink}=run,segment=runs.length===1?line:pointsPath(run.points),halo=E(d,'path',{d:segment,class:'dge-overlay-contrast-halo'});
     halo.dataset.ink=oppositeInk(ink);halo.style.stroke=oppositeInk(ink);
     halo.style.strokeWidth=(chosen?6.2:4.8)/scale+'px';
     paintDash(halo,run.offset);
