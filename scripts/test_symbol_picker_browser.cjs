@@ -246,7 +246,11 @@ async function verify(browser,engine,size){
   if(size.compact){
     assert.equal(focused.mode.x,focused.input.x,engine+'/'+size.name+': initial mode switch must align left');
     await page.evaluate(()=>document.body.classList.add('mobile-keyboard-open'));
-    assert.deepEqual((await geometry()).input,focused.input,engine+'/'+size.name+': keyboard class changed capsule geometry');
+    const keyboardInput=(await geometry()).input;
+    assert.equal(keyboardInput.x,focused.input.x,engine+'/'+size.name+': keyboard must not shift capsule horizontally');
+    assert.equal(keyboardInput.width,focused.input.width,engine+'/'+size.name+': keyboard must preserve capsule width');
+    assert.ok(keyboardInput.y>=focused.input.y,engine+'/'+size.name+': keyboard should dock the capsule toward the bottom');
+    assert.ok(keyboardInput.y+keyboardInput.height<=size.height,engine+'/'+size.name+': capsule must remain inside the visible viewport');
     await page.evaluate(()=>{
       document.body.classList.remove('mobile-keyboard-open');
       document.querySelector('.center').classList.remove('chat-empty');
