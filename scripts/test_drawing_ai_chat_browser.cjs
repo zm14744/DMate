@@ -235,7 +235,10 @@ async function run(width) {
 
     const beforeEdgeDrag=generated.document.graphs[0];
     const selectedEdgeId=beforeEdgeDrag.edges[0].id;
-    await page.locator('.dge-tool-palette [data-overlay-tool="select"]').click();
+    await page.evaluate(()=>{
+      const palette=document.querySelector('.dge-tool-palette');
+      if(palette){palette.open=true;palette.querySelector('[data-overlay-tool="select"]')?.click();}
+    });
     await page.evaluate(()=>{
       window.__edgeDragProbe=[];
       const svg=document.querySelector('.dge-overlay-svg');
