@@ -218,7 +218,7 @@ async function verifyFormulaEditor(page,size){
    count:await draft.locator('math-field').count(),
    latex:await draft.locator('math-field').evaluateAll(els=>els.map(el=>el.getValue('latex')))
   }));
-  assert.equal(await draft.locator('math-field').count(),3,'Deleting inside one empty slot must not delete the other slots or their structure');
+  assert.equal(await draft.locator('math-field').count(),3,'Deleting inside one empty slot must not delete the formula or any sibling formula');
   assert.match(await blankFraction.evaluate(el=>el.getValue('latex')), /\\frac/,
    'The fraction structure must remain after deleting one empty placeholder');
 

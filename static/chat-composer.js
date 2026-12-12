@@ -448,10 +448,15 @@
                 const wholeSelection = !collapsed && start <= 0 && end >= field.lastOffset;
                 const atBoundary = collapsed && (direction === 'backward' ? start <= 0 : end >= field.lastOffset);
                 const hasUnfilledSlots = /\\placeholder/.test(field.getValue('latex') || '');
-                // A selected placeholder can span the field's first/last offset.
-                // Never treat deletion inside a structure with live slots as
-                // a request to remove the complete MathLive field.
-                if (hasUnfilledSlots) return;
+                // Never let the browser remove the entire math-field while it
+                // still contains editable slots. Selected placeholders remain
+                // editable by MathLive; boundary deletion is safely ignored.
+                if (hasUnfilledSlots) {
+                    if (collapsed && atBoundary) {
+                        event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
+                    }
+                    return;
+                }
                 if (!wholeSelection && !atBoundary) return;
                 event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.();
                 removeFormulaAtBoundary(direction);
