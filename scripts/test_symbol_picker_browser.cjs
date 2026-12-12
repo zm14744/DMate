@@ -311,6 +311,11 @@ async function verifyFormulaEditor(page,size){
    const field=draft.locator('math-field').last();
    await field.waitFor();
    assert.equal(await field.evaluate(el=>el.hasFocus()),true,id+': newly inserted structure must own keyboard focus');
+   if(id==='overline'){
+    const line=field.locator('.overline-line');
+    assert.ok(await line.evaluate(el=>parseFloat(getComputedStyle(el,'::before').top)<0),
+     'The upper rule should be visibly separated from the editable slot');
+   }
    const accent = id==='vector' ? field.locator('[part~="content"] svg').first()
     : id==='hat' ? field.locator('[part~="content"]').getByText('∧',{exact:true}) : null;
    if(accent){

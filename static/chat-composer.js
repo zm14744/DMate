@@ -108,7 +108,7 @@
         const shapes = {
             sup:box(11,17,12,12)+box(27,7),
             sub:box(11,8,12,12)+box(27,23),
-            overline:box(16,15,14,13)+line('M14 11H32'),
+            overline:box(16,16,14,13)+line('M13 8H33'),
             sqrt:line('M7 20L11 26L16 10H38')+box(22,15,11,11),
             root:box(5,6,7,7)+line('M12 22L16 28L21 10H39')+box(25,15,10,11),
             vector:box(16,16,14,13)+line('M14 10H32L28 6M32 10L28 14'),
@@ -126,6 +126,10 @@
         field.setAttribute('math-virtual-keyboard-policy','manual');
         field.mathVirtualKeyboardPolicy = 'manual';
         field.setAttribute('translate','no');
+        const style = doc.createElement('style');
+        // MathLive copies slotted styles into the field's shadow root.
+        style.textContent = '.overline .overline-line::before { position:relative; top:-.12em; }';
+        field.append(style);
         field.style.setProperty('--selection-background-color','#053ca9','important');
         field.style.setProperty('--selection-color','#fff','important');
         field.style.setProperty('--_selection-background-color','#053ca9','important');
