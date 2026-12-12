@@ -317,12 +317,11 @@ async function verifyFormulaEditor(page,size){
      const before=getComputedStyle(el,'::before');
      return {
       offset:parseFloat(before.top),
-      fontSize:parseFloat(before.fontSize),
       border:parseFloat(before.borderBottomWidth),
       secondStroke:getComputedStyle(el,'::after').display
      };
     });
-    assert.ok(rule.offset<=-rule.fontSize*0.24,'The upper rule should have a visible gap above the editable slot');
+    assert.equal(rule.offset,-5,'The upper rule should have a five-pixel offset above the editable slot');
     assert.ok(rule.border>0,'The upper rule should still be visible');
     assert.equal(rule.secondStroke,'none','Only one upper rule should be drawn');
    }

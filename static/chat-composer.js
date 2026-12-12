@@ -129,7 +129,7 @@
         const style = doc.createElement('style');
         // MathLive overlaps two strokes by default. Move one stroke and suppress the other.
         style.textContent = `
-            :host .overline .overline-line::before { position:relative; top:-.25em; }
+            :host .overline .overline-line::before { position:relative; top:-5px !important; }
             :host .overline .overline-line::after { display:none !important; }
         `;
         field.shadowRoot.append(style);
