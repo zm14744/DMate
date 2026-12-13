@@ -293,7 +293,7 @@ async function runCase(browser, width, theme, offline) {
     const palette = page.locator('.dge-tool-palette');
     await page.locator('[data-overlay-tool="vertex"]').click();
     const canvas = await page.locator('.dge-overlay-viewport').boundingBox();
-    const pointX = canvas.x + canvas.width * .55, pointY = canvas.y + canvas.height * .65;
+    const pointX = canvas.x + canvas.width * .25, pointY = canvas.y + canvas.height * .35;
     if (mobile(page)) await page.touchscreen.tap(pointX, pointY); else await page.mouse.click(pointX, pointY);
     if (!await palette.evaluate(node => node.open)) await palette.locator(':scope > summary').click();
     await page.locator('[data-overlay-tool="select"]').waitFor({state:'visible'});
