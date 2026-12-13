@@ -14,6 +14,7 @@ import networkx as nx
 from jsonschema import Draft202012Validator
 
 from server_i18n import localized, normalize_language
+from drawing_context import DrawingContextError, normalize_drawing_history
 from drawing_examples import (
     drawing_subject, example_type, example_type_list, repeated_example_type, sample_example,
 )
@@ -27,9 +28,9 @@ from logic_structure_diagrams import construct_logic_tree
 
 MAX_REQUIREMENT = 2000
 MAX_REQUEST_BYTES = 450_000
-MAX_HISTORY_MESSAGES = 40
-MAX_HISTORY_MESSAGE_CHARS = 6000
-MAX_HISTORY_CHARS = 50_000
+MAX_HISTORY_MESSAGES = 64
+MAX_HISTORY_MESSAGE_CHARS = 42_000
+MAX_HISTORY_CHARS = 120_000
 MAX_CONTEXT_DOCUMENT_BYTES = 220_000
 MAX_VERTICES = 80
 MAX_EDGES = 240
@@ -193,24 +194,10 @@ def _localize_error(error, language):
 
 
 def _normalize_history(value):
-    if value is None:
-        return []
-    if not isinstance(value, list) or len(value) > MAX_HISTORY_MESSAGES:
-        raise MathDiagramError("math_diagram_history_too_large", "对话上下文过长，请新建对话或精简后重试。", status=413)
-    history, total = [], 0
-    for row in value:
-        if not isinstance(row, dict) or set(row) != {"role", "content"}:
-            raise MathDiagramError("invalid_math_diagram_history", "对话上下文格式无效，请新建对话后重试。")
-        role, content = row.get("role"), row.get("content")
-        if role not in {"user", "assistant"} or not isinstance(content, str) or not content.strip():
-            raise MathDiagramError("invalid_math_diagram_history", "对话上下文格式无效，请新建对话后重试。")
-        if len(content) > MAX_HISTORY_MESSAGE_CHARS:
-            raise MathDiagramError("math_diagram_history_too_large", "对话上下文过长，请新建对话或精简后重试。", status=413)
-        total += len(content)
-        if total > MAX_HISTORY_CHARS:
-            raise MathDiagramError("math_diagram_history_too_large", "对话上下文过长，请新建对话或精简后重试。", status=413)
-        history.append({"role": role, "content": content.strip()})
-    return history
+    try:
+        return normalize_drawing_history(value)
+    except DrawingContextError as error:
+        raise MathDiagramError(error.code, error.message, status=error.status) from error
 
 
 def _normalize_request(payload):
@@ -1066,8 +1053,72 @@ def _guidance_only_request(requirement):
     return False
 
 
+def _has_existing_drawing(document):
+    return isinstance(document, dict) and isinstance(document.get("graphs"), list) and any(
+        isinstance(graph, dict) and isinstance(graph.get("vertices"), list) and graph["vertices"]
+        for graph in document["graphs"]
+    )
+
+
+def _is_canvas_edit_request(requirement, history, current_document):
+    """Route explicit references to an existing canvas through the safe patch editor."""
+    if not _has_existing_drawing(current_document):
+        return False
+    text = unicodedata.normalize("NFKC", str(requirement or "")).strip()
+    explicit_edit = re.search(
+        r"修改|改动|改一下|调整|改成|改为|换成|替换|添加|增加|新增|删除|移除|去掉|"
+        r"连接|连上|断开|反向|交换|移动|挪动|保留|缩放|放大|缩小|着色|上色|"
+        r"重新排列|重新布局|改线|直线|虚线|点线|加粗|变细|"
+        r"edit|modify|change|update|add|remove|delete|connect|disconnect|reverse|move|"
+        r"rearrange|preserve|keep|make .* (?:directed|undirected|red|blue|green|purple|orange|gray)",
+        text, flags=re.I,
+    )
+    if explicit_edit:
+        return True
+    starts_new = re.search(
+        r"^(?:请|帮我|给我|现在)?\s*(?:新建|另画|再画一个|再生成一个|生成一个新|画一个新|"
+        r"绘制一个新|create a new|draw a new|generate a new|another new)",
+        text, flags=re.I,
+    )
+    if starts_new:
+        return False
+    contextual = re.fullmatch(
+        r"(?:继续|继续修改|继续调整|照刚才说的改|按刚才的修改|按这个方案修改|"
+        r"就按你说的改|可以，修改吧|好的，修改吧|go ahead|continue editing|apply that)",
+        text, flags=re.I,
+    )
+    if contextual:
+        recent = [row.get("content", "") for row in history[-8:] if row.get("role") in ("user", "assistant")]
+        return any(re.search(
+            r"修改|调整|改成|改为|添加|增加|删除|移除|连接|颜色|线型|顶点|边|"
+            r"edit|modify|change|add|remove|delete",
+            value, flags=re.I,
+        ) for value in recent)
+    return False
+
+
+def _is_read_only_drawing_request(requirement, current_document):
+    if not _has_existing_drawing(current_document):
+        return False
+    text = unicodedata.normalize("NFKC", str(requirement or "")).strip()
+    if re.search(
+        r"修改|改动|改一下|调整|改成|改为|换成|替换|添加|增加|新增|删除|移除|去掉|"
+        r"连接|连上|断开|反向|交换|移动|着色|上色|重新布局|"
+        r"edit|modify|change|update|add|remove|delete|connect|move|rearrange",
+        text, flags=re.I,
+    ):
+        return False
+    if re.search(r"新建|另画|再画一个|再生成一个|生成一个|画一个|绘制一个|create|draw|generate", text, flags=re.I):
+        return False
+    return bool(re.search(
+        r"解释|讲解|说明|分析|检查|判断|描述|怎么画|如何画|有什么问题|是否正确|"
+        r"explain|describe|analy[sz]e|check|inspect|how does|what is",
+        text, flags=re.I,
+    ))
+
+
 def generate_diagram(payload, *, completion=None, conversational=False):
-    """Generate through local constructors, with no model fallback on either endpoint."""
+    """Use deterministic constructors for new graphs and validated AI patches for edits."""
     language = normalize_language(payload.get("language") if isinstance(payload, dict) else None)
     try:
         requirement, language, history, current_document = _normalize_request(payload)
@@ -1087,6 +1138,15 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                                      requirement, flags=re.I):
                         return {"ok": True, "action": "guidance",
                                 "answer": localized("已保留当前画板。", "The current drawing is preserved.", language)}
+                    result = guide_drawing(guidance_payload, completion=completion)
+                    return {"ok": True, "action": "guidance", "answer": result["answer"]}
+                if _is_canvas_edit_request(requirement, history, current_document):
+                    from drawing_edit import DrawingEditError, edit_drawing
+                    try:
+                        return edit_drawing(requirement, language, history, current_document, completion=completion)
+                    except DrawingEditError as error:
+                        raise MathDiagramError(error.code, error.message, status=error.status) from error
+                if _is_read_only_drawing_request(requirement, current_document):
                     result = guide_drawing(guidance_payload, completion=completion)
                     return {"ok": True, "action": "guidance", "answer": result["answer"]}
             except DrawingGuidanceError as error:
