@@ -86,17 +86,64 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const aiDialog=features.ai?el('dialog','modal-card ddw-ai-dialog'):null;
   let aiTranscript=null,aiInput=null,aiSend=null,aiInputBox=null;
   const aiDrafts=new Map();
-  function conversationHistory(messages){
-   const result=[];let total=0;
-   const completed=(Array.isArray(messages)?messages:[]).filter(message=>
+  function conversationHistory(messages,latestRequest=''){
+   const source=(Array.isArray(messages)?messages:[]).map((message,index)=>({message,index})).filter(({message})=>
     message?.status==='complete'&&['user','assistant'].includes(message.role)&&
     typeof message.content==='string'&&message.content.trim());
-   for(const message of completed.slice(-40).reverse()){
-    const content=message.content.slice(0,6000);
-    if(total+content.length>50000)break;
-    result.push({role:message.role,content});total+=content.length;
+   const rules=(()=>{try{return JSON.parse(doc.getElementById('exerciseIntentRules')?.textContent||'{}');}catch(_){return {};}})();
+   const generic=(rules.generic_continuation||[]).map(pattern=>new RegExp(pattern,'iu'));
+   const taskPatterns=(rules.conversation_task||[]).map(pattern=>new RegExp(pattern,'iu'));
+   const classifier=root.DMateExerciseIntent;
+   const persistent=value=>Boolean(classifier?.isPersistentContext?.(value));
+   const correction=value=>Boolean(classifier?.isContextCorrection?.(value));
+   const prior=value=>Boolean(classifier?.referencesPriorMaterial?.(value));
+   const genericFollowup=value=>{
+    const compact=String(value||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+    const clauses=compact.split(/[，,。.;；!?！？]+/).filter(Boolean);
+    return Boolean(clauses.length&&generic.some(pattern=>pattern.test(clauses[0])));
+   };
+   const followup=value=>{
+    const text=String(value||'').normalize('NFKC').trim();
+    return prior(text)||persistent(text)||correction(text)||genericFollowup(text)||
+     /^(?:继续|然后呢|下一步|这一步|这个|这里|这张|这幅|上述|上面|前面|刚才|之前|按(?:照)?(?:上|前|刚才)|根据(?:上|前|刚才)|还是|不对|不是|更正|纠正|改成|改为|修改|调整|添加|增加|新增|删除|移除|去掉|连接|连上|反向|移动|保留|换成|继续修改|继续调整|把|将|给这个|给这张|再(?:讲|解释|说明|改|调整|添加|增加|删除|画|生成)|在此基础上|照刚才|按刚才)/i.test(text)||
+     /(?:上面|前面|刚才|之前|原来|当前|这个|这张|同样|同一)(?:的)?(?:图|图形|顶点|节点|边|要求|条件|结构|颜色|线型)/i.test(text);
+   };
+   const taskBoundary=value=>taskPatterns.some(pattern=>pattern.test(String(value||'').trim()))||
+    /^(?:请|帮我|给我|现在)?\s*(?:画|绘制|生成|构造|draw|generate|create)\b/i.test(String(value||'').trim());
+   const currentIsFollowup=followup(latestRequest);
+   let taskStart=source.length;
+   if(currentIsFollowup){
+    taskStart=0;
+    for(let i=source.length-1;i>=0;i--){
+     const {message}=source[i];if(message.role!=='user')continue;
+     const text=String(message.content||'').trim();
+     if(!followup(text)){
+      taskStart=i;
+      if(taskBoundary(text))break;
+     }
+    }
    }
-   return result.reverse();
+   const selected=new Map();let characters=0;
+   const add=entry=>{
+    if(!entry||selected.has(entry.index)||selected.size>=64)return;
+    const content=String(entry.content||'');if(characters+content.length>100000)return;
+    selected.set(entry.index,entry);characters+=content.length;
+   };
+   const history=source.map(({message,index})=>({index,role:message.role,content:message.content.trim()}));
+   if(currentIsFollowup){
+    add(history.find(entry=>entry.index>=taskStart&&entry.role==='user'));
+    add([...history].reverse().find(entry=>entry.role==='assistant'));
+    add([...history].reverse().find(entry=>entry.index>=taskStart&&entry.role==='user'));
+   }
+   for(const entry of [...history].reverse())if(entry.role==='user'&&persistent(entry.content))add(entry);
+   const corrections=history.filter(entry=>entry.role==='user'&&entry.index>=taskStart&&correction(entry.content));
+   for(const entry of corrections.slice(-8).reverse())add(entry);
+   for(const entry of [...history].reverse()){
+    if(!currentIsFollowup&&entry.role!=='user')continue;
+    if(currentIsFollowup&&entry.index<taskStart)continue;
+    add(entry);
+   }
+   return [...selected.values()].sort((a,b)=>a.index-b.index).map(({role,content})=>({role,content}));
   }
   function showNextNotice(){
    if(destroyed||noticeFrame||noticeCurrent||!noticeQueue.length)return;
@@ -544,7 +591,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     createdAt:Date.now(),kind:'pending',status:'pending'};
    page.aiMessages.push(pendingMessage);page.updatedAt=Date.now();
    page.requirement=text.slice(0,2000);page.updatedAt=Date.now();requirement=page.requirement;
-   const history=conversationHistory(page.aiMessages.slice(0,-2)),snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
+   const history=conversationHistory(page.aiMessages.slice(0,-2),text),snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
    const epoch=++aiEpoch,controller=new win.AbortController();aiAbort=controller;
    aiRequest={pageId:selectedPage,pendingMessageId:pendingMessage.id};
    persist();renderAiTranscript(true);
