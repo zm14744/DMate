@@ -79,6 +79,7 @@ on:
       - 'scripts/offline-vault-browser-fixtures.cjs'
       - 'scripts/test_drawing_async_persistence_browser.cjs'
       - 'scripts/test_drawing_cloud_sync_browser.cjs'
+      - 'scripts/test_drawing_sync_parts.py'
       - 'scripts/test_mobile_drawers_browser.cjs'
       - 'scripts/test_learning_panel_motion_browser.cjs'
       - 'scripts/test_question_classification_consistency_browser.cjs'
@@ -197,6 +198,7 @@ on:
       - 'scripts/offline-vault-browser-fixtures.cjs'
       - 'scripts/test_drawing_async_persistence_browser.cjs'
       - 'scripts/test_drawing_cloud_sync_browser.cjs'
+      - 'scripts/test_drawing_sync_parts.py'
       - 'scripts/test_mobile_drawers_browser.cjs'
       - 'scripts/test_learning_panel_motion_browser.cjs'
       - 'scripts/test_question_classification_consistency_browser.cjs'
@@ -435,6 +437,9 @@ jobs:
       - name: Verify semantic conversation title summaries without model requests
         if: matrix.suite == 'workspace'
         run: python -m unittest discover -s scripts -p 'test_conversation_titles.py' -v
+      - name: Verify drawing gallery cloud sync server sections
+        if: matrix.suite == 'workspace'
+        run: python -m unittest discover -s scripts -p 'test_drawing_sync_parts.py' -v
       - name: Verify selected concept explanation and relationship counts
         if: matrix.suite == 'workspace'
         run: python -m unittest discover -s scripts -p 'test_concept_notebook_selection.py' -v
