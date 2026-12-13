@@ -130,6 +130,7 @@ const pageRecord = (id,name,updatedAt) => ({id,name,createdAt:updatedAt-10,updat
     assert.deepEqual(pushed.parts,['drawings'],
       'A drawing edit uploads only the drawings section instead of resending every account section');
     assert.deepEqual(pushed.data.drawings.pages.map(item=>item.id),prepared.merged);
+    await page.waitForFunction(()=>!accountState.syncing&&accountState.revision===1);
 
     await page.evaluate(()=>{
       cloudLivePollEnabled=true;
