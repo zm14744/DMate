@@ -1724,7 +1724,7 @@ function normalizeCloudDrawingGallery(value) {
     }
     const pages = value.pages.filter(page => page && typeof page.id === "string"
         && page.document && typeof page.document === "object" && Array.isArray(page.document.graphs)
-        && !deletedPageIds[page.id]
+        && !deletedPageIds[page.id])
         .map(page => ({...page, updatedAt:Number(page.updatedAt) || 0}));
     if (pages.length > 50) throw new Error("绘图库超过 50 张，请先整理历史绘图后再同步");
     const activeId = pages.some(page => page.id === value.activeId)
