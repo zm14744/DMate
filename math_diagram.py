@@ -1147,6 +1147,12 @@ def _is_read_only_drawing_request(requirement, current_document):
         r"解释|讲解|说明|分析|检查|判断|描述|怎么画|如何画|有什么问题|是否正确|"
         r"explain|describe|analy[sz]e|check|inspect|how does|what is",
         text, flags=re.I,
+    ) or re.search(
+        r"这个图|当前图|这张图|当前画板|图中|图里|有几个|多少|哪些|哪个|哪一个|"
+        r"是否|是不是|有没有|有无|存在|度数|连通分量|最短路径|顶点数|边数|"
+        r"\bhow many\b|\bhow much\b|\bwhich\b|\bis it\b|\bdoes it\b|\bare there\b|"
+        r"\bdegree\b|\bconnected component\b|\bshortest path\b",
+        text, flags=re.I,
     ))
 
 
