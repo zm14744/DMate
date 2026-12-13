@@ -1,6 +1,6 @@
 "use strict";
-const CACHE_NAME = "dmate-offline-shell-v173";
-const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v172";
+const CACHE_NAME = "dmate-offline-shell-v174";
+const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v173";
 const CACHE_READY = "/__dmate_offline_ready__/"+CACHE_NAME;
 const PRECACHE = [
   "/static/appearance-bootstrap.js?v=6",
@@ -13,7 +13,7 @@ const PRECACHE = [
   "/static/icons/dmate-app-v52-192.png",
   "/static/icons/dmate-app-v52-180.png",
   "/static/dmate-main.css?v=98",
-  "/static/graph-editor.css?v=33",
+  "/static/graph-editor.css?v=34",
   "/static/drawing-workspace.css?v=61",
   "/static/modal-chrome.css?v=4",
   "/static/concept-notebook.css?v=23",
