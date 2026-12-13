@@ -1080,7 +1080,7 @@ def _is_canvas_edit_request(requirement, history, current_document):
         return False
     text = unicodedata.normalize("NFKC", str(requirement or "")).strip()
     starts_new_graph = re.search(
-        r"^(?:(?:请|帮我|给我|现在|我想(?:要)?|再|麻烦你|请你)\s*)*"
+        r"^(?:(?:请|帮我|给我|现在|我想(?:要)?|再|能不能|可以|麻烦|请你)\s*)*"
         r"(?:在(?:当前)?画板(?:里|中|上)?[,，、\s]*)?"
         r"(?:再)?(?:新建|添加|新增|创建|画|绘制|生成|构造|create|add|append|draw|generate)\s*"
         r"(?:一个|一张|一幅|另一个|新的|新)?\s*(?:图|图形|数学图|子图|完全图|有向图|无向图|简单图|带权图|环图|树图|二部图|哈斯图|关系图|凯莱图|格图|graph|diagram)",
@@ -1148,7 +1148,7 @@ def _is_read_only_drawing_request(requirement, current_document):
         r"explain|describe|analy[sz]e|check|inspect|how does|what is",
         text, flags=re.I,
     ) or re.search(
-        r"这个图|当前图|这张图|当前画板|图中|图里|有几个|多少|哪些|哪个|哪一个|"
+        r"这个图|当前图|这张图|当前画板|图中|图里|它(?:是|有|包含|的)|是什么|属于什么|什么类型|哪种图|有几个|多少|哪些|哪个|哪一个|"
         r"是否|是不是|有没有|有无|存在|度数|连通分量|最短路径|顶点数|边数|"
         r"\bhow many\b|\bhow much\b|\bwhich\b|\bis it\b|\bdoes it\b|\bare there\b|"
         r"\bdegree\b|\bconnected component\b|\bshortest path\b",
