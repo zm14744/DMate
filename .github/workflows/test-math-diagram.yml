@@ -39,6 +39,9 @@ on:
       - "app.py"
       - "math_diagram.py"
       - "drawing_guidance.py"
+      - "drawing_context.py"
+      - "drawing_edit.py"
+      - "graph_confirmation.py"
       - "drawing_examples.py"
       - "static/graph-editor.js"
       - "static/graph-editor-overlay.js"
@@ -58,6 +61,7 @@ on:
       - "scripts/test_logic_structure_diagrams.py"
       - "scripts/test_math_diagram.cjs"
       - "scripts/test_drawing_guidance.py"
+      - "scripts/test_drawing_edit.py"
       - "scripts/test_drawing_ai_chat_browser.cjs"
       - "scripts/test_drawing_controls_browser.cjs"
 
