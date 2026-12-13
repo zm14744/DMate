@@ -316,7 +316,8 @@ async function run(width) {
     await lastAnswer(page,clarify);
     assert.deepEqual((await drawingState(page)).document,generated.document,'Clarification leaves the drawing intact');
     assert.deepEqual(assist.requests[3].current_document,generated.document);
-    assert.deepEqual(assist.requests[3].history,[{role:'user',content:example},{role:'assistant',content:exampleAnswer},{role:'user',content:recolor},{role:'assistant',content:recolorAnswer},{role:'user',content:straighten},{role:'assistant',content:straightenAnswer}]);
+    assert.deepEqual(assist.requests[3].history,[],
+      'An unrelated new diagram request starts a fresh context while the current canvas remains available separately');
 
     const definition='就是 1、2、4 按整除关系的那个，画出来';
     const definitionAnswer='1 整除 2，2 整除 4，哈斯图省略 1 到 4 的传递边。';
