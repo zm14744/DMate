@@ -188,7 +188,8 @@ async function drawingSnapshot(page, selector) {
       const node = host.querySelector(selector);
       if (!node) throw new Error('Missing drawing comparison node: ' + selector);
       const style = getComputedStyle(node), rect = node.getBoundingClientRect();
-      result[selector] = { rect: [rect.x - origin.x, rect.y - origin.y, rect.width, rect.height],
+      const hidden = node.hidden || style.display === 'none';
+      result[selector] = { rect: hidden ? [0, 0, 0, 0] : [rect.x - origin.x, rect.y - origin.y, rect.width, rect.height],
         style: Object.fromEntries(['display', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'color',
           'backgroundColor', 'borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderRadius',
           'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'gap', 'boxShadow'].map(key => [key, style[key]])) };
@@ -220,6 +221,8 @@ async function drawingReference(page) {
     && !document.getElementById('graphEditorDialog').dataset.positioning);
   const workspace = dialog.locator('.dmate-drawing-workspace');
   await workspace.waitFor();
+  assert.equal(await workspace.locator('.ddw-side-actions>button:first-child').isVisible(), false,
+    'Online drawing settings stay hidden until a graph element is selected');
   assert.equal(await workspace.getByRole('button', { name: '上传', exact: true }).count(), 1, 'Online upload remains available');
   await workspace.getByRole('button', { name: 'AI指导/生图', exact: true }).click();
   const aiPanel=page.locator('.ddw-ai-dialog[open]');
@@ -701,6 +704,8 @@ async function drawing(page, reference) {
   assert.deepEqual(frame.padding, [0, 0, 0, 0]);
   assert.ok(frame.canvasHeight > 200, 'The native embedded layout provides a usable canvas: ' + JSON.stringify(frame));
   await workspace.getByRole('button', { name: '新建空白页', exact: true }).click();
+  assert.equal(await workspace.locator('.ddw-side-actions>button:first-child').isVisible(), false,
+    'Offline drawing settings stay hidden until a graph element is selected');
   const actual = await drawingSnapshot(page, '#offlineDrawingHost');
   assert.equal(actual.zoomLabel, reference.inner.zoomLabel, 'Online/offline geometry is compared at the same fitted zoom');
   for (const [selector, expected] of Object.entries(reference.inner.controls)) {
