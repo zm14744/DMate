@@ -534,7 +534,7 @@ function mount(host,o){
     paintDash(halo,run.offset);
     halos.push(halo);
     const att={d:segment,class:'dge-overlay-stroke'};
-    if(e.direction==='forward'&&index===runs.length-1)
+    if((o.drawingOnly?g.directed===true:e.direction==='forward')&&index===runs.length-1)
       att['marker-end']='url(#'+o.instance+'-arrow-'+(ink==='#ffffff'?'light':'dark')+')';
     const stroke=E(d,'path',att);
     stroke.dataset.ink=ink;stroke.style.stroke=ink;
