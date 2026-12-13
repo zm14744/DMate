@@ -246,12 +246,16 @@
                 throw new Error(result.error || '数学图生成失败，请重试。');
             }
             if (signal?.aborted) throw abortError();
-            if (endpoint === '/drawing/assist' && result.action !== 'generate') {
+            if (endpoint === '/drawing/assist' && !['generate', 'edit'].includes(result.action)) {
                 if (['guidance', 'clarification'].includes(result.action) && !('document' in result)
                     && typeof result.answer === 'string' && result.answer.trim()) return result;
                 throw new Error('数学图生成服务返回内容无效，请重试。');
             }
             if (!result.document) throw new Error('数学图生成服务返回内容无效，请重试。');
+            // Edits are already applied to the existing document by the backend.
+            // Re-running Graphviz here would move untouched vertices and erase
+            // carefully preserved hand-adjusted paths.
+            if (result.action === 'edit') return result;
             const layout = await layoutDocument(result.document, result.kind, undefined, signal);
             if (signal?.aborted) throw abortError();
             return {...result, document: layout.document, layout_engine: layout.engine};
