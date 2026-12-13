@@ -1073,7 +1073,8 @@ def _is_canvas_edit_request(requirement, history, current_document):
         return False
     text = unicodedata.normalize("NFKC", str(requirement or "")).strip()
     starts_new_graph = re.search(
-        r"^(?:请|帮我|给我|现在)?\s*(?:新建|添加|新增|创建|再画|再生成|create|add|append|draw|generate)\s*"
+        r"^(?:请|帮我|给我|现在)?\s*(?:在(?:当前)?画板(?:里|中|上)?\s*)?"
+        r"(?:新建|添加|新增|创建|再画|再生成|create|add|append|draw|generate)\s*"
         r"(?:一个|一张|一幅|另一个|新的|新)?\s*(?:图|图形|数学图|子图|完全图|有向图|无向图|简单图|带权图|环图|树图|二部图|哈斯图|关系图|凯莱图|格图|graph|diagram)",
         text, flags=re.I,
     )
