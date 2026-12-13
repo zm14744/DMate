@@ -487,13 +487,13 @@
                 if (!['directed', 'weighted'].includes(type) || typeof enabled !== 'boolean') throw new Error('图形类型无效。');
                 const graph = getGraph(draft, gid); graph[type] = enabled;
                 if (type === 'directed') graph.edges.forEach(edge => {
-                    // The diagram's type does not reveal any previously undirected
-                    // edge's arrow direction. Preserve known arrows, leave
-                    // uncertain ones pending user review instead of inventing A→B.
-                    if (!enabled) edge.direction = 'undirected';
-                    else if (edge.direction !== 'forward') edge.direction = 'unknown';
+                    // Direction is a graph-level setting in the drawing canvas:
+                    // choosing directed gives every edge an arrow; undirected removes them.
+                    edge.direction = enabled ? 'forward' : 'undirected';
                 });
-                if (type === 'weighted' && !enabled) graph.edges.forEach(edge => { edge.weight = null; });
+                if (type === 'weighted') graph.edges.forEach(edge => {
+                    if (!enabled || edge.weight === undefined) edge.weight = null;
+                });
             }),
             setEdgePath: (gid, eid, path) => change(draft => {
                 if (path !== null && !validPath(path)) throw new Error('边的路径必须位于原图内。');
@@ -509,7 +509,7 @@
                 let edgeId;
                 change(draft => { const graph = getGraph(draft, gid); if (graph.edges.length >= LIMITS.edges) throw new Error('每幅图最多 300 条边。');
                     edgeId = unique('e', graph.edges);
-                    const edge = { id: edgeId, from: values.from || '', to: values.to || '', direction: values.direction || 'undirected', weight: values.weight ?? null };
+                    const edge = { id: edgeId, from: values.from || '', to: values.to || '', direction: values.direction || (graph.directed === true ? 'forward' : 'undirected'), weight: values.weight ?? null };
                     if (validPath(values.path)) edge.path = edge.from === edge.to
                         ? singleLoopPath(values.path) : singleBendPath(values.path);
                     graph.edges.push(edge); });
