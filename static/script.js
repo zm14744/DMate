@@ -3418,6 +3418,22 @@ async function pushCloudSnapshot(_legacyForce = false, initialSyncReady = false)
     }
 }
 
+function markCloudSyncPartsDirty(parts, owner = accountState.username,
+    revision = accountState.revision, sectionHashes = readCloudSyncMeta().sectionHashes) {
+    const meta = readCloudSyncMeta();
+    const previous = meta.username === owner && meta.dirty
+        ? normalizeCloudSyncDirtyParts(meta.dirtyParts,
+            !Array.isArray(meta.dirtyParts) || !meta.dirtyParts.length)
+        : [];
+    for (const part of normalizeCloudSyncDirtyParts(parts)) cloudPendingDirtyParts.add(part);
+    for (const part of previous) cloudPendingDirtyParts.add(part);
+    persistCloudSyncDirtyParts();
+    writeCloudSyncMeta({
+        username:owner, revision:Number(revision || 0), dirty:true,
+        dirtyParts:[...cloudPendingDirtyParts], sectionHashes
+    });
+}
+
 async function resolveInitialCloudSync(isNewAccount = false) {
     if (!accountState.authenticated || cloudInitialSyncInFlight) return;
     const owner = accountState.username;
@@ -3481,6 +3497,11 @@ async function resolveInitialCloudSync(isNewAccount = false) {
         const cloudRevision = Number(data.revision || 0);
         accountState.revision = cloudRevision;
         const partHashes = getCloudPartHashMap(data.parts);
+        const localDrawingGallery = collectCloudDrawingGallery();
+        const remoteDrawingGallery = normalizeCloudDrawingGallery(data.data?.drawings);
+        const mergedDrawingGallery = mergeCloudDrawingGalleries(localDrawingGallery, remoteDrawingGallery);
+        const drawingNeedsUpload = drawingGalleryContentKey(mergedDrawingGallery)
+            !== drawingGalleryContentKey(remoteDrawingGallery);
         // 初始化拿到完整快照；只在确认工作区与云端一致后建立哈希基准。
 
         const initialMeta = readCloudSyncMeta();
@@ -3503,11 +3524,19 @@ async function resolveInitialCloudSync(isNewAccount = false) {
             backupLocalSnapshot("切换到新的空云账号");
             const applied = applyCloudSnapshot({
                 sessions:{sessions:[], currentId:null, deletedSessionIds:{}},
-                learning:createEmptyLearningState()
+                learning:createEmptyLearningState(),
+                drawings:mergedDrawingGallery
             }, {skipComposerTransition:true});
             if (!applied) throw new Error("云端数据未完整载入，稍后重试");
-            cloudInitialSyncPending = false;
             cloudAppliedPartHashes = partHashes;
+            if (drawingNeedsUpload) {
+                // Only the gallery already stored under this verified account is
+                // eligible here; guest and previous-account caches stay excluded.
+                markCloudSyncPartsDirty(["drawings"], owner, 0, partHashes);
+                cloudInitialSyncPending = !await pushCloudSnapshot(false, true);
+                return;
+            }
+            cloudInitialSyncPending = false;
             writeCloudSyncMeta({username:owner,revision:0,dirty:false,dirtyParts:[],sectionHashes:partHashes});
             accountState.status = "已同步";
             renderAccountUi();
@@ -3521,8 +3550,16 @@ async function resolveInitialCloudSync(isNewAccount = false) {
 
         if (!sameAccount) {
             backupLocalSnapshot("登录后切换到云端数据");
-            if (!applyCloudSnapshot(data.data || {}, {skipComposerTransition:true})) throw new Error("云端数据未完整载入，稍后重试");
+            const incoming = {...(data.data || {}), drawings:mergedDrawingGallery};
+            if (!applyCloudSnapshot(incoming, {skipComposerTransition:true})) throw new Error("云端数据未完整载入，稍后重试");
+            if (drawingNeedsUpload) {
+                markCloudSyncPartsDirty(["drawings"], owner, cloudRevision, partHashes);
+                cloudInitialSyncPending = !await pushCloudSnapshot(false, true);
+                return;
+            }
         } else if (localDirty && localRevision === cloudRevision) {
+            if (!applyCloudSnapshot({drawings:mergedDrawingGallery}, {skipComposerTransition:true})) throw new Error("本机绘图库未能载入，现有绘图仍保留");
+            if (drawingNeedsUpload) markCloudSyncPartsDirty(["drawings"], owner, cloudRevision, partHashes);
             cloudInitialSyncPending = !await pushCloudSnapshot(false, true);
             return;
         } else if (localDirty && localRevision !== cloudRevision) {
@@ -3541,7 +3578,13 @@ async function resolveInitialCloudSync(isNewAccount = false) {
         } else if (!localDirty) {
             // 即使云端版本号与共享缓存相同，也必须实际把数据载入此页面。
             // 否则首次打开、缓存损坏或另一标签改过 meta 时会一直显示旧列表。
-            if (!applyCloudSnapshot(data.data || {}, {skipComposerTransition:true})) throw new Error("云端数据未完整载入，稍后重试");
+            const incoming = {...(data.data || {}), drawings:mergedDrawingGallery};
+            if (!applyCloudSnapshot(incoming, {skipComposerTransition:true})) throw new Error("云端数据未完整载入，稍后重试");
+            if (drawingNeedsUpload) {
+                markCloudSyncPartsDirty(["drawings"], owner, cloudRevision, partHashes);
+                cloudInitialSyncPending = !await pushCloudSnapshot(false, true);
+                return;
+            }
         }
 
         cloudInitialSyncPending = false;
@@ -17252,6 +17295,9 @@ function openGraphDrawing() {
         standaloneDrawingOwner = owner;
     }
     const persistent = shouldPersistClientState();
+    const galleryStorageKey = DRAWING_GALLERY_STORAGE_PREFIX + encodeURIComponent(owner);
+    let galleryBefore = null;
+    if (persistent) { try { galleryBefore = localStorage.getItem(galleryStorageKey); } catch (_error) {} }
     if (!standaloneDrawing && persistent) {
         try {
             const legacyOwner = localStorage.getItem(DRAWING_STORAGE_KEY + ":owner");
@@ -17271,6 +17317,11 @@ function openGraphDrawing() {
         dialog.removeEventListener("close", finish); close.removeEventListener("click", requestClose);
         ocrEditorController?.destroy(); ocrEditorController = null;
         ocrEditorTaskId = null; ocrReviewInProgress = false;
+        if (persistent && drawingStorageOwner() === owner) {
+            try {
+                if (localStorage.getItem(galleryStorageKey) !== galleryBefore) scheduleCloudSync(["drawings"]);
+            } catch (_error) {}
+        }
         close.setAttribute("aria-label", "关闭图形识别编辑器");
         refreshInputAvailability();
     };
