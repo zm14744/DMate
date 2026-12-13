@@ -184,6 +184,22 @@ async function propertyCard(page, mobile) {
   assert.equal(await panel.getByRole('button', { name: /反转方向|Reverse direction/i }).count(), 0,
     'Drawing properties omit the redundant Reverse direction action');
   const body = panel.locator('.dge-property-body');
+  if (await panel.getAttribute('data-selection-kind') === 'edge') {
+    assert.equal(await panel.getByLabel('当前边方向').count(), 0, 'Edge properties do not expose a per-edge direction selector');
+    assert.ok(await body.getByText('名称', { exact:true }).count(), 'The edge label field is named 名称');
+    const appearance = await body.evaluate(node => {
+      const reference = node.querySelector('select');
+      const inputs = [...node.querySelectorAll('input:not([type=checkbox]):not([type=radio])')];
+      const background = reference ? getComputedStyle(reference).backgroundColor : '';
+      return {background, inputs:inputs.map(input => {
+        const style=getComputedStyle(input);
+        return {background:style.backgroundColor,borders:['Top','Right','Bottom','Left'].map(side=>parseFloat(style['border'+side+'Width']))};
+      })};
+    });
+    assert.ok(appearance.inputs.length >= 2 && appearance.inputs.every(input =>
+      input.background === appearance.background && input.borders.every(width => width === 0)),
+      'Edge weight and name inputs are borderless and use the same fill as the endpoint selects');
+  }
   await body.evaluate(node => { node.scrollTop = 0; }); await settle(page);
   const close = panel.getByRole('button', { name: '关闭属性', exact: true });
   const before = await close.boundingBox();
@@ -836,6 +852,11 @@ async function runOfflinePopoverLayer(browser) {
       await page.locator('#offlineNavToggle').click();
       await page.locator('#graphDrawingBtn').click();
       await readyView(page);
+      const settingsTrigger=page.locator('.ddw-side-actions>button:first-child');
+      assert.equal(await settingsTrigger.isVisible(),false,'Drawing settings stay hidden until an edge or vertex is selected');
+      await selectShape(page,'edge',true);
+      await closeProperty(page);
+      assert.equal(await settingsTrigger.isVisible(),true,'Selecting a graph edge reveals its graph-level settings');
       for (const [name, trigger, panel] of [
         ['tools', '.dge-tool-palette>summary', '.dge-tool-palette[open]>.dge-overlay-tools'],
         ['settings', '.ddw-side-actions>button:first-child', '.dge-float-panel[data-panel-key="graphs"][open]>.dge-float-content'],
@@ -844,6 +865,15 @@ async function runOfflinePopoverLayer(browser) {
         await page.locator(trigger).click();
         await page.locator(panel).waitFor({state:'visible'});
         await settle(page);
+        if(name==='settings'){
+          const settings=page.locator(panel);
+          await settings.getByLabel('绘图方向').selectOption('no');
+          await settings.getByLabel('绘图方向').selectOption('yes');
+          await settings.getByLabel('绘图权值').selectOption('no');
+          await settings.getByLabel('绘图权值').selectOption('yes');
+          assert.equal(await page.locator('.dge-overlay-edge .dge-overlay-stroke[marker-end]').count(),1,
+            'Choosing directed automatically gives the graph edge an arrow');
+        }
         const paint = await page.locator(panel).evaluate(node => {
           const rect = node.getBoundingClientRect(),host=node.closest('.graph-editor-dialog').getBoundingClientRect();
           const points = [[rect.left + rect.width / 2, rect.top + 2],
@@ -863,6 +893,12 @@ async function runOfflinePopoverLayer(browser) {
         await page.locator(trigger).click();
         await page.locator(panel).waitFor({state:'hidden'});
         await settle(page);
+        if(name==='settings'){
+          await selectShape(page,'edge',true);
+          assert.equal(await page.locator('.dge-selection-panel input[aria-label="当前边权值"]').inputValue(),'',
+            'A newly enabled weighted graph starts with an empty edge weight');
+          await closeProperty(page);
+        }
         assert.equal(await page.locator('.dmate-drawing-workspace').getAttribute('data-panel-open'),'false',
           'Closing the drawing popover restores its ordinary workspace state');
       }
