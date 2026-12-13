@@ -125,6 +125,25 @@ class DrawingEditTests(unittest.TestCase):
             }, completion=completion, conversational=True)
         self.assertTrue(observed)
 
+    def test_read_only_canvas_question_uses_guidance_without_modifying_document(self):
+        observed = []
+
+        def completion(messages, **kwargs):
+            observed.append(messages)
+            return {"ok": True, "content": "当前图形包含五个顶点和五条边。"}
+
+        snapshot = deepcopy(DOCUMENT)
+        result = generate_diagram({
+            "requirement": "解释一下当前图的结构。",
+            "language": "zh-CN",
+            "history": [{"role": "user", "content": "请保留现有顶点和边，不要擅自修改。"}],
+            "current_document": snapshot,
+        }, completion=completion, conversational=True)
+        self.assertEqual(result["action"], "guidance")
+        self.assertNotIn("document", result)
+        self.assertEqual(snapshot, DOCUMENT)
+        self.assertTrue(observed)
+
     def test_new_graph_generation_still_uses_local_constructor(self):
         def unexpected(*args, **kwargs):
             self.fail("A new supported graph must not use the edit model.")
