@@ -104,7 +104,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    };
    const followup=value=>{
     const text=String(value||'').normalize('NFKC').trim();
-    const freshDrawing=/^(?:(?:请|帮我|给我|现在|我想(?:要)?|随机)\s*)*(?:(?:画|绘制|生成|构造)\s*(?:一个|一张|一幅|一棵|一条|图|图形|数学图)|(?:新建|添加|新增|创建)\s*(?:一个|一张|一幅|新的|新)?\s*(?:图|图形|数学图|子图|完全图|有向图|无向图|简单图|带权图|环图|树图|二部图|哈斯图|关系图|凯莱图|格图|graph|diagram))/i.test(text)
+    const freshDrawing=/^(?:(?:请|帮我|给我|现在|我想(?:要)?|随机|随便|麻烦你|请你)\s*)*(?:(?:画|绘制|生成|构造)\s*(?:一个|一张|一幅|一棵|一条|图|图形|数学图|群|群图|环|树|凯莱图|关系图|完全图|有向图|无向图|简单图|带权图|二部图|哈斯图|格图)|(?:新建|添加|新增|创建)\s*(?:一个|一张|一幅|新的|新)?\s*(?:图|图形|数学图|子图|完全图|有向图|无向图|简单图|带权图|环图|树图|二部图|哈斯图|关系图|凯莱图|格图|graph|diagram))/i.test(text)
      && !/(?:再|继续|刚才|之前|上面|前面|同样|类似|照着|按之前|根据之前)/i.test(text);
     if(freshDrawing)return false;
     return prior(text)||persistent(text)||correction(text)||genericFollowup(text)||
@@ -113,7 +113,8 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      /(?:上面|前面|刚才|之前|原来|当前|这个|这张|同样|同一)(?:的)?(?:图|图形|顶点|节点|边|要求|条件|结构|颜色|线型)/i.test(text);
    };
    const taskBoundary=value=>taskPatterns.some(pattern=>pattern.test(String(value||'').trim()))||
-    /^(?:请|帮我|给我|现在)?\s*(?:画|绘制|生成|构造|draw\b|generate\b|create\b)/i.test(String(value||'').trim());
+    /^(?:(?:请|帮我|给我|现在|我想(?:要)?|随机|随便|麻烦你|请你)\s*)*(?:画|绘制|生成|构造|新建|创建|添加|新增|再画|再生成)\s*(?:一个|一张|一幅|一棵|一条|图|图形|数学图|群|群图|环|树|完全图|有向图|无向图|简单图|带权图|二部图|哈斯图|关系图|凯莱图|格图|graph|diagram)/i.test(String(value||'').trim())||
+    /^(?:draw\b|generate\b|create\b|add\b)\s+(?:a\s+)?(?:new\s+)?(?:graph|diagram|group|tree|cycle|complete graph|directed graph|undirected graph)\b/i.test(String(value||'').trim());
    const currentIsFollowup=followup(latestRequest);
    let taskStart=source.length;
    if(currentIsFollowup){
