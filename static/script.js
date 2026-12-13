@@ -17300,6 +17300,7 @@ function openGraphDrawing() {
     if (!dialog || !mount || !close) return;
     closeMobileShellDrawers();
     const owner = drawingStorageOwner();
+    const drawingContextVersion = cloudSyncContextVersion;
     if (standaloneDrawingOwner !== owner) {
         standaloneDrawing = null;
         standaloneDrawingSessionState = owner === "guest" ? window.DMateGuestSession?.drawingState("drawings") || {} : {};
@@ -17329,7 +17330,7 @@ function openGraphDrawing() {
     const drawingPersistence = persistent ? {
         initialGallery,
         save: async gallery => {
-            if (!isCloudSyncContextValid(owner, cloudSyncContextVersion)) {
+            if (!isCloudSyncContextValid(owner, drawingContextVersion)) {
                 const error = new Error("账号状态已变化，请重新打开绘图。");
                 error.code = "CLOSED";
                 throw error;
