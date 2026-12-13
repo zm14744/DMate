@@ -288,6 +288,23 @@ async function runCase(browser, width, theme, offline) {
     const name = 'Drawing controls ' + width + (offline ? ' offline' : ' online');
     await page.locator('.ddw-name').fill(name);
     await settle(page);
+    // Drawing settings are contextual: select an element in the active graph first.
+    await page.locator('.dge-tool-palette > summary').click();
+    await page.locator('[data-overlay-tool="vertex"]').click();
+    const canvas = await page.locator('.dge-overlay-viewport').boundingBox();
+    const pointX = canvas.x + canvas.width * .55, pointY = canvas.y + canvas.height * .65;
+    if (mobile(page)) await page.touchscreen.tap(pointX, pointY); else await page.mouse.click(pointX, pointY);
+    await page.locator('[data-overlay-tool="select"]').click();
+    const vertex = await page.locator('.dge-overlay-node').first().boundingBox();
+    if (mobile(page)) await page.touchscreen.tap(vertex.x + vertex.width / 2, vertex.y + vertex.height / 2);
+    else await page.mouse.click(vertex.x + vertex.width / 2, vertex.y + vertex.height / 2);
+    await page.locator('.dge-selection-panel').waitFor({state:'visible'});
+    await page.locator('.dge-selection-panel .dge-panel-close').click();
+    const palette = page.locator('.dge-tool-palette');
+    if (await palette.evaluate(node => node.open)) await palette.locator(':scope > summary').click();
+    await settle(page);
+    assert.equal(await page.locator('.ddw-side-actions > button').first().isVisible(), true,
+      'Selecting a graph vertex reveals the contextual drawing settings button');
     await drawingPaint(page, fieldBackground, theme, offline);
     await undoRedo(page);
     await safeHistoryDelete(page, name, offline);
