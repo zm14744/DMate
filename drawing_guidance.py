@@ -79,6 +79,7 @@ _ERRORS_EN = {
     'AI画图指导暂时不可用，请稍后重试。': 'Drawing guidance is temporarily unavailable. Please try again later.',
     'AI指导没有输出完整，请缩短要求后重试。': 'The guidance was incomplete. Shorten your request and try again.',
     'AI未返回有效的画图指导，请重试。': 'No valid drawing guidance was returned. Please try again.',
+    '当前画板及必要对话上下文超过模型容量，请精简画板后重试。': 'The current canvas and required conversation context exceed the model context limit. Simplify the canvas and try again.',
 }
 
 
