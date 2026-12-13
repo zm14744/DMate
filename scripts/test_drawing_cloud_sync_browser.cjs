@@ -20,18 +20,26 @@ const pageRecord = (id,name,updatedAt) => ({id,name,createdAt:updatedAt-10,updat
   await page.route('**/auth/me',route=>route.fulfill(json({
     ok:true,configured:true,authenticated:false,emailConfigured:false
   })));
-  let putPayload=null,resolvePut,resolveSecondPut,putCount=0,responseRevision=1;
+  let putPayload=null,resolvePut,resolveActualPush,responseRevision=1,putSeenResolved=false;
   const putSeen=new Promise(resolve=>{resolvePut=resolve;});
-  const secondPutSeen=new Promise(resolve=>{resolveSecondPut=resolve;});
+  const actualPushSeen=new Promise(resolve=>{resolveActualPush=resolve;});
   let getPayload=null;
   await page.route(/\/sync(?:\?|$)/,async route=>{
     const request=route.request();
     if(request.method()==='PUT'){
       putPayload=JSON.parse(request.postData()||'{}');
-      putCount++;
-      if(putCount===1)resolvePut(putPayload);
-      if(putCount===2)resolveSecondPut(putPayload);
-      await route.fulfill(json({ok:true,revision:responseRevision,parts:{
+      if(!resolvePut)resolvePut=()=>{};
+      if(!putPayload.data?.drawings?.pages?.some(item=>item.name==='实际工作区修改后同步')) {
+        // The gallery may first upload a harmless normalized view-state snapshot.
+      } else {
+        resolveActualPush(putPayload);
+      }
+      if(putPayload.parts?.includes('drawings')&&!putSeenResolved){
+        putSeenResolved=true;resolvePut(putPayload);
+      }
+      const revision=Math.max(responseRevision,Number(putPayload.baseRevision||0)+1);
+      responseRevision=revision+1;
+      await route.fulfill(json({ok:true,revision,parts:{
         sessions:{hash:'a'.repeat(64),bytes:0},
         learning:{hash:'b'.repeat(64),bytes:0},
         drawings:{hash:'d'.repeat(64),bytes:256}
@@ -178,17 +186,17 @@ const pageRecord = (id,name,updatedAt) => ({id,name,createdAt:updatedAt-10,updat
     await page.waitForFunction(()=>!document.getElementById('graphEditorDialog').dataset.positioning);
     assert.equal(await page.evaluate(()=>typeof DMateDrawingWorkspace?.mount),'function',
       'The online workspace uses the shared drawing workspace implementation');
-    responseRevision=3;
     await page.locator('.ddw-name').fill('实际工作区修改后同步');
     const actualPush=await Promise.race([
-      secondPutSeen,
+      actualPushSeen,
       new Promise((_,reject)=>setTimeout(()=>reject(new Error('The real drawing workspace did not enqueue a cloud save')),10000))
     ]);
     assert.deepEqual(actualPush.parts,['drawings'],
       'The real drawing workspace enqueues the drawings section through the existing account sync mechanism');
     assert.equal(actualPush.data.drawings.pages.find(item=>item.id==='remote-after-sync')?.name,
       '实际工作区修改后同步');
-    await page.waitForFunction(()=>!accountState.syncing&&accountState.revision===3);
+    await page.waitForFunction(()=>!accountState.syncing&&cloudPendingDirtyParts.size===0&&!readCloudSyncMeta().dirty
+      &&accountState.revision>=3);
     assert.equal(await page.locator('#graphEditorDialog').evaluate(node=>node.open),true,
       'The gallery is synchronized while the drawing editor remains open');
     assert.deepEqual(errors,[]);
