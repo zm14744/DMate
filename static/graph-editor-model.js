@@ -12,6 +12,7 @@
         return prefix + next;
     };
     const ATTRS = ['weight', 'edge_label', 'color', 'style'];
+    const NODE_COLORS = ['red', 'blue', 'green', 'purple', 'orange', 'gray'];
     const unit = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
     const coordinate = value => typeof value === 'number' && Number.isFinite(value);
     const point = value => Array.isArray(value) && value.length === 2 && value.every(coordinate);
@@ -243,6 +244,7 @@
                 if (coordinate(rawVertex.x) && coordinate(rawVertex.y)) { vertex.x = rawVertex.x; vertex.y = rawVertex.y; }
                 if (typeof rawVertex.display_label === 'string' && rawVertex.display_label.length <= 16 && rawVertex.display_label) vertex.display_label = rawVertex.display_label;
                 if (typeof rawVertex.position_description === 'string') vertex.position_description = rawVertex.position_description.trim().slice(0, 160);
+                if (NODE_COLORS.includes(rawVertex.color)) vertex.color = rawVertex.color;
                 graph.vertices.push(vertex);
                 if (id(rawVertex.id) && oldCounts.get(id(rawVertex.id)) === 1) aliases.set(id(rawVertex.id), vertexId);
             }
@@ -298,6 +300,7 @@
                 vertices.add(vertex.id);
                 if (vertex.label !== null && typeof vertex.label !== 'string') issues.push(name + '有无效节点标签。');
                 if (text(vertex.label).length > 128) issues.push(name + '的节点标签超过 128 字。');
+                if (vertex.color !== undefined && vertex.color !== null && !NODE_COLORS.includes(vertex.color)) issues.push(name + '有不支持的节点颜色。');
                 if ((vertex.x !== undefined || vertex.y !== undefined) && !(coordinate(vertex.x) && coordinate(vertex.y))) issues.push(name + '有无效顶点位置。');
             }
             graph.edges.forEach((edge, index) => {
@@ -429,6 +432,27 @@
                     vertex.display_label = ring(next++);
                     graph.anon_next = next;
                 }
+            }),
+            updateVertex: (gid, vid, field, value) => change(draft => {
+                if (!['label', 'color', 'x', 'y', 'position_description'].includes(field)) throw new Error('无法修改这个节点属性。');
+                if (field === 'color' && value !== null && !NODE_COLORS.includes(value)) throw new Error('节点颜色不受支持。');
+                const graph = getGraph(draft, gid), vertex = graph.vertices.find(row => row.id === vid);
+                if (!vertex) throw new Error('找不到这个节点。');
+                if (field === 'x' || field === 'y') {
+                    const other = field === 'x' ? 'y' : 'x';
+                    if (!coordinate(value) || !coordinate(vertex[other])) throw new Error('顶点位置必须同时提供横、纵坐标。');
+                }
+                if (field === 'label') {
+                    vertex.label = String(value ?? '').trim() || null;
+                    if (!vertex.label && !vertex.display_label) {
+                        let next = Math.max(1, graph.anon_next || 1);
+                        const used = new Set(graph.vertices.flatMap(v => [v.label, v.display_label]).filter(Boolean));
+                        while (used.has(ring(next))) next++;
+                        vertex.display_label = ring(next++);
+                        graph.anon_next = next;
+                    }
+                } else if (value === null || value === '') delete vertex[field];
+                else vertex[field] = value;
             }),
             moveVertex: (gid, vid, x, y, beforePosition) => change(draft => {
                 if (!coordinate(x) || !coordinate(y)) throw new Error('顶点位置必须为有效坐标。');
