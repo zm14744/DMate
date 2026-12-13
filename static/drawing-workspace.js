@@ -140,8 +140,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const corrections=history.filter(entry=>entry.role==='user'&&entry.index>=taskStart&&correction(entry.content));
    for(const entry of corrections.slice(-8).reverse())add(entry);
    for(const entry of [...history].reverse()){
-    if(!currentIsFollowup&&entry.role!=='user')continue;
-    if(currentIsFollowup&&entry.index<taskStart)continue;
+    if(!currentIsFollowup||entry.index<taskStart)continue;
     add(entry);
    }
    return [...selected.values()].sort((a,b)=>a.index-b.index).map(({role,content})=>({role,content}));
