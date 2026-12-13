@@ -62,9 +62,41 @@ class DrawingConversationContextTests(unittest.TestCase):
         with self.assertRaises(DrawingGuidanceError) as caught:
             normalize_request({
                 "document": DOCUMENT, "requirement": "检查图形",
-                "history": [{"role": "user", "content": "x"}] * 41,
+                "history": [{"role": "user", "content": "x"}] * 257,
             })
         self.assertEqual(caught.exception.status, 413)
+
+
+    def test_drawing_context_uses_main_chat_correction_and_preference_protection(self):
+        preference = {"role": "user", "content": "本次对话中所有图形都使用简洁的黑白风格。"}
+        origin = {"role": "user", "content": "画一个五阶环图。"}
+        corrections = [
+            {"role": "user", "content": f"不对，第 {index} 个顶点标签改为 V{index + 1}，旧标签作废。"}
+            for index in range(8)
+        ]
+        history = [preference, origin]
+        for correction in corrections:
+            history.extend([correction, {"role": "assistant", "content": "已按更正处理。"}])
+        for index in range(40):
+            history.extend([
+                {"role": "user", "content": f"继续解释第 {index} 轮。"},
+                {"role": "assistant", "content": "普通说明内容。" * 100},
+            ])
+        history.extend([
+            {"role": "assistant", "content": "已保留全部更正后的图形要求。"},
+            {"role": "user", "content": "按照全部更正后的条件继续修改。"},
+        ])
+        normalized, _ = normalize_request({
+            "document": DOCUMENT, "requirement": "检查当前图形",
+            "history": history,
+        })
+        selected = normalized["history"]
+        text = "\n".join(item["content"] for item in selected)
+        self.assertLessEqual(len(selected), 64)
+        self.assertIn(preference["content"], text)
+        for correction in corrections:
+            self.assertIn(correction["content"], text)
+        self.assertIn("按照全部更正后的条件继续修改。", text)
 
     def test_exact_new_drawing_is_local_even_with_context(self):
         def unexpected(*args, **kwargs):
