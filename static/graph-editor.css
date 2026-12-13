@@ -145,6 +145,7 @@
 .dge-selection-panel>.dge-field:first-of-type>span,.dge-property-body>.dge-field:first-child>span{padding-inline-end:calc(22px + var(--dge-property-gap))}
 .dge-workspace>.dge-selection-panel.dge-drawing-properties{--dge-property-padding:16px;--dge-property-gap:12px;padding:0;gap:0;overflow:hidden}
 .dge-property-body{display:flex;flex-direction:column;gap:var(--dge-property-gap);min-height:0;padding:var(--dge-property-padding);overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+.dge-workspace>.dge-selection-panel.dge-drawing-properties .dge-property-body input:not([type=checkbox]):not([type=radio]){background-color:var(--surface-0,#171717)!important;border:0!important;box-shadow:none!important}
 .dge-property-body::-webkit-scrollbar{display:none;width:0;height:0}
 .dge-selection-panel .dge-field{gap:5px}
 .dge-selection-panel .dge-muted{margin:0}
