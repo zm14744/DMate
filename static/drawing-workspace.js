@@ -104,6 +104,9 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    };
    const followup=value=>{
     const text=String(value||'').normalize('NFKC').trim();
+    const freshDrawing=/^(?:请|帮我|给我|现在)?\s*(?:画|绘制|生成|构造)\s*(?:一个|一张|一幅|一棵|一条|图|图形|数学图)/i.test(text)
+     && !/(?:再|继续|刚才|之前|上面|前面|同样|类似|照着|按之前|根据之前)/i.test(text);
+    if(freshDrawing)return false;
     return prior(text)||persistent(text)||correction(text)||genericFollowup(text)||
      /^(?:继续|然后呢|下一步|这一步|这个|这里|这张|这幅|上述|上面|前面|刚才|之前|按(?:照)?(?:上|前|刚才)|根据(?:上|前|刚才)|还是|不对|不是|更正|纠正|改成|改为|修改|调整|添加|增加|新增|删除|移除|去掉|连接|连上|反向|移动|保留|换成|继续修改|继续调整|把|将|给这个|给这张|再(?:讲|解释|说明|改|调整|添加|增加|删除|画|生成)|在此基础上|照刚才|按刚才)/i.test(text)||
      /^(?:所有|全部|每个|每条|顶点|节点|边|线条|图形).*(?:改|换|调|变|设|加|删|移|连|上色|着色)/i.test(text)||
