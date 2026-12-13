@@ -1078,7 +1078,7 @@ def _is_canvas_edit_request(requirement, history, current_document):
         r"(?:一个|一张|一幅|另一个|新的|新)?\s*(?:图|图形|数学图|子图|完全图|有向图|无向图|简单图|带权图|环图|树图|二部图|哈斯图|关系图|凯莱图|格图|graph|diagram)",
         text, flags=re.I,
     )
-    if starts_new_graph and not re.search(r"(?:当前图|原图|现有图|这个图|在.+基础上|保留.+结构)", text):
+    if starts_new_graph:
         return False
     explicit_edit = re.search(
         r"修改|改动|改一下|调整|改成|改为|换成|替换|添加|增加|新增|删除|移除|去掉|"
