@@ -112,9 +112,11 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      /^(?:所有|全部|每个|每条|顶点|节点|边|线条|图形).*(?:改|换|调|变|设|加|删|移|连|上色|着色)/i.test(text)||
      /(?:上面|前面|刚才|之前|原来|当前|这个|这张|同样|同一)(?:的)?(?:图|图形|顶点|节点|边|要求|条件|结构|颜色|线型)/i.test(text);
    };
-   const taskBoundary=value=>taskPatterns.some(pattern=>pattern.test(String(value||'').trim()))||
+   const graphTaskBoundary=value=>
     /^(?:(?:请|帮我|给我|现在|我想(?:要)?|随机|随便|麻烦你|请你)\s*)*(?:在(?:当前)?画板(?:里|中|上)?\s*)?(?:画|绘制|生成|构造|新建|创建|添加|新增|再画|再生成)/i.test(String(value||'').trim())||
     /^(?:draw\b|generate\b|create\b|add\b)\b/i.test(String(value||'').trim());
+   const taskBoundary=value=>graphTaskBoundary(value)||
+    taskPatterns.some(pattern=>pattern.test(String(value||'').trim()));
    const currentIsFollowup=followup(latestRequest);
    let taskStart=source.length;
    if(currentIsFollowup){
@@ -122,6 +124,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     for(let i=source.length-1;i>=0;i--){
      const {message}=source[i];if(message.role!=='user')continue;
      const text=String(message.content||'').trim();
+     if(graphTaskBoundary(text)){
+      taskStart=source[i].index;
+      break;
+     }
      if(!followup(text)){
       taskStart=source[i].index;
       if(taskBoundary(text))break;
