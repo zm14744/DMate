@@ -1724,7 +1724,7 @@ function normalizeCloudDrawingGallery(value) {
     }
     const pages = value.pages.filter(page => page && typeof page.id === "string"
         && page.document && typeof page.document === "object" && Array.isArray(page.document.graphs)
-        && (!deletedPageIds[page.id] || Number(page.updatedAt || 0) > deletedPageIds[page.id]))
+        && !deletedPageIds[page.id]
         .map(page => ({...page, updatedAt:Number(page.updatedAt) || 0}));
     if (pages.length > 50) throw new Error("绘图库超过 50 张，请先整理历史绘图后再同步");
     const activeId = pages.some(page => page.id === value.activeId)
@@ -1744,7 +1744,7 @@ function mergeCloudDrawingGalleries(localValue, remoteValue) {
     const byId = new Map();
     for (const page of [...remote.pages, ...local.pages]) {
         const id = String(page.id);
-        if ((deletedPageIds[id] || 0) >= Number(page.updatedAt || 0)) continue;
+        if (deletedPageIds[id]) continue;
         const previous = byId.get(id);
         if (!previous || Number(page.updatedAt || 0) >= Number(previous.updatedAt || 0)) {
             const merged = {...(previous || {}), ...page};
