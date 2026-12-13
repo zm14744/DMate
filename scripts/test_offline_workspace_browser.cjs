@@ -222,8 +222,8 @@ async function drawingReference(page) {
   await workspace.waitFor();
   assert.equal(await workspace.getByRole('button', { name: '上传', exact: true }).count(), 1, 'Online upload remains available');
   await workspace.getByRole('button', { name: 'AI指导/生图', exact: true }).click();
-  const aiPanel=workspace.locator('.ddw-side-panel:not([hidden])');
-  await aiPanel.waitFor();
+  const aiPanel=page.locator('.ddw-ai-dialog[open]');
+  await aiPanel.waitFor({state:'visible'});
   assert.equal(await aiPanel.getAttribute('aria-label'), 'AI指导/生图',
     'Guidance and diagram generation share one AI panel');
   assert.equal(await aiPanel.locator('.ddw-ai-transcript').count(), 1,
@@ -234,7 +234,7 @@ async function drawingReference(page) {
     'Guidance and generation share one send action');
   assert.equal(await aiPanel.locator('[data-drawing-guide],[data-math-diagram-generate]').count(), 0,
     'The unified chat does not expose the retired separate send actions');
-  await workspace.getByRole('button', { name: 'AI指导/生图', exact: true }).click();
+  await aiPanel.getByRole('button', { name: '关闭', exact: true }).click();
   // Remove the intentionally unavailable controls from this reference
   // page, after proving the real online UI provides the unified chat.
   await workspace.evaluate(node => {
