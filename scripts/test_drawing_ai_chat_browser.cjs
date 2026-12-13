@@ -300,7 +300,7 @@ async function run(width) {
     await send(page,straighten);
     await lastAnswer(page,straightenAnswer);
     assert.deepEqual(assist.requests[2].current_document,generated.document);
-    assert.deepEqual(assist.requests[4].history.slice(-2),[
+    assert.deepEqual(assist.requests[2].history.slice(-2),[
       {role:'user',content:recolor},{role:'assistant',content:recolorAnswer}
     ]);
     generated=await drawingState(page);
@@ -324,7 +324,7 @@ async function run(width) {
     await send(page,definition);
     await lastAnswer(page,definitionAnswer);
     assert.equal(assist.requests[4].requirement,definition);
-    assert.deepEqual(assist.requests[2].history.slice(-2),[
+    assert.deepEqual(assist.requests[4].history.slice(-2),[
       {role:'user',content:unclear},{role:'assistant',content:clarify}
     ]);
     const afterDefinition=await drawingState(page);
