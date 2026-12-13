@@ -641,7 +641,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     }
     galleryMetadata.deletedPageIds=deletedPageIds;
     pages=value.pages.filter(p=>p&&typeof p.id==='string'&&goodDocument(p.document)
-     &&!deletedPageIds[p.id]
+     &&!deletedPageIds[p.id])
      .slice(0,50).map(p=>({...p,name:caption(p.name),requirement:String(p.requirement||'').slice(0,2000),updatedAt:Number(p.updatedAt)||0}));
     const ids=new Set();pages=pages.filter(p=>{if(ids.has(p.id))return false;ids.add(p.id);return true;});activeId=pages.some(p=>p.id===value.activeId)?value.activeId:pages[0]?.id||'';savedRaw=JSON.stringify({...galleryMetadata,version:value.version,activeId,pages});
    }
