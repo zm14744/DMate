@@ -72,7 +72,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     const seen=new Set();
     page.aiMessages=source.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').map(message=>{
      let messageId=typeof message.id==='string'&&message.id&&!seen.has(message.id)?message.id:id();seen.add(messageId);
-     return {id:messageId,role:message.role,content:message.content,createdAt:Number(message.createdAt)||Date.now(),kind:typeof message.kind==='string'?message.kind:'text',status:typeof message.status==='string'?message.status:'complete'};
+     return {id:messageId,role:message.role,content:message.content,createdAt:Number(message.createdAt)||Date.now(),kind:typeof message.kind==='string'?message.kind:'text',status:typeof message.status==='string'?message.status:'complete',...(typeof message.graphId==='string'?{graphId:message.graphId.slice(0,128)}:{}),...(typeof message.graphName==='string'?{graphName:message.graphName.slice(0,128)}:{})};
     });
     delete page.aiConversations;
     delete page.activeAiConversationId;
@@ -86,74 +86,39 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const aiDialog=features.ai?el('dialog','modal-card ddw-ai-dialog'):null;
   let aiTranscript=null,aiInput=null,aiSend=null,aiInputBox=null;
   const aiDrafts=new Map();
-  function conversationHistory(messages,latestRequest=''){
-   const source=(Array.isArray(messages)?messages:[]).map((message,index)=>({message,index})).filter(({message})=>
+  function conversationHistory(messages){
+   const history=(Array.isArray(messages)?messages:[]).filter(message=>
     message?.status==='complete'&&['user','assistant'].includes(message.role)&&
     typeof message.content==='string'&&message.content.trim());
-   const rules=(()=>{try{return JSON.parse(doc.getElementById('exerciseIntentRules')?.textContent||'{}');}catch(_){return {};}})();
-   const generic=(rules.generic_continuation||[]).map(pattern=>new RegExp(pattern,'iu'));
-   const taskPatterns=(rules.conversation_task||[]).map(pattern=>new RegExp(pattern,'iu'));
    const classifier=root.DMateExerciseIntent;
-   const persistent=value=>Boolean(classifier?.isPersistentContext?.(value));
-   const correction=value=>Boolean(classifier?.isContextCorrection?.(value));
-   const prior=value=>Boolean(classifier?.referencesPriorMaterial?.(value));
-   const genericFollowup=value=>{
-    const compact=String(value||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
-    const clauses=compact.split(/[，,。.;；!?！？]+/).filter(Boolean);
-    return Boolean(clauses.length&&generic.some(pattern=>pattern.test(clauses[0])));
+   const selected=new Map();let bytes=0;
+   const add=index=>{
+    if(index<0||selected.has(index)||selected.size>=192)return;
+    const message=history[index];if(!message)return;
+    const item={role:message.role,content:message.content.trim()};
+    if(message.graphId)item.graph_id=message.graphId;
+    if(message.graphName)item.graph_name=message.graphName;
+    if(['generated','edited','guidance','clarification'].includes(message.kind))item.action=message.kind;
+    const size=new TextEncoder().encode(JSON.stringify(item)).length+1;
+    if(bytes+size>160000)return;
+    bytes+=size;selected.set(index,item);
    };
-   const followup=value=>{
-    const text=String(value||'').normalize('NFKC').trim();
-    const freshDrawing=/^(?:(?:请|帮我|给我|现在|我想(?:要)?|随机|随便|能不能|可以|麻烦|请你|再)\s*)*(?:在(?:当前)?画板(?:里|中|上)?[,，、\s]*)?(?:(?:画|绘制|生成|构造)\s*(?:一个|一张|一幅|一棵|一条|图|图形|数学图|群|群图|环|树|凯莱图|关系图|完全图|有向图|无向图|简单图|带权图|二部图|哈斯图|格图)|(?:新建|添加|新增|创建|再画|再生成|再添加|再新增|再创建)\s*(?:一个|一张|一幅|新的|新)?\s*(?:图|图形|数学图|子图|完全图|有向图|无向图|简单图|带权图|环图|树图|二部图|哈斯图|关系图|凯莱图|格图|graph|diagram))/i.test(text)
-     && !/(?:继续|刚才|之前|上面|前面|同样|类似|照着|按之前|根据之前)/i.test(text);
-    if(freshDrawing)return false;
-    return prior(text)||persistent(text)||correction(text)||genericFollowup(text)||
-     /^(?:就是|对|是的|没错|exactly|yes|that's|继续|然后呢|下一步|这一步|这个|这里|这张|这幅|上述|上面|前面|刚才|之前|按(?:照)?(?:上|前|刚才)|根据(?:上|前|刚才)|还是|不对|不是|更正|纠正|改成|改为|修改|调整|添加|增加|新增|删除|移除|去掉|连接|连上|反向|移动|保留|换成|继续修改|继续调整|把|将|给这个|给这张|再(?:讲|解释|说明|改|调整|添加|增加|删除|画|生成)|在此基础上|照刚才|按刚才)/i.test(text)||
-     /^(?:所有|全部|每个|每条|顶点|节点|边|线条|图形).*(?:改|换|调|变|设|加|删|移|连|上色|着色)/i.test(text)||
-     /(?:上面|前面|刚才|之前|原来|当前|这个|这张|同样|同一)(?:的)?(?:图|图形|顶点|节点|边|要求|条件|结构|颜色|线型)/i.test(text);
-   };
-   const graphTaskBoundary=value=>
-    /^(?:(?:请|帮我|给我|现在|我想(?:要)?|随机|随便|能不能|可以|麻烦|请你|再)\s*)*(?:在(?:当前)?画板(?:里|中|上)?[,，、\s]*)?(?:画|绘制|生成|构造|新建|创建|添加|新增|再画|再生成|再添加|再新增|再创建)/i.test(String(value||'').trim())||
-    /^(?:draw\b|generate\b|create\b|add\b)\b/i.test(String(value||'').trim());
-   const taskBoundary=value=>graphTaskBoundary(value)||
-    taskPatterns.some(pattern=>pattern.test(String(value||'').trim()));
-   const currentIsFollowup=followup(latestRequest);
-   let taskStart=source.length;
-   if(currentIsFollowup){
-    taskStart=0;
-    for(let i=source.length-1;i>=0;i--){
-     const {message}=source[i];if(message.role!=='user')continue;
-     const text=String(message.content||'').trim();
-     if(graphTaskBoundary(text)){
-      taskStart=source[i].index;
-      break;
-     }
-     if(!followup(text)){
-      taskStart=source[i].index;
-      if(taskBoundary(text))break;
-     }
-    }
+   // The browser only bounds the transport; the server selects task context.
+   // Do not throw away history just because a follow-up contains no keywords.
+   for(let i=history.length-1;i>=Math.max(0,history.length-16);i--)add(i);
+   for(const predicate of ['isPersistentContext','isContextCorrection']){
+    const candidates=history.map((m,i)=>m.role==='user'&&classifier?.[predicate]?.(m.content)?i:-1).filter(i=>i>=0);
+    for(const i of candidates.slice(-8).reverse())add(i);
    }
-   const selected=new Map();let characters=0;
-   const add=entry=>{
-    if(!entry||selected.has(entry.index)||selected.size>=64)return;
-    const content=String(entry.content||'');if(characters+content.length>100000)return;
-    selected.set(entry.index,entry);characters+=content.length;
-   };
-   const history=source.map(({message,index})=>({index,role:message.role,content:message.content.trim()}));
-   if(currentIsFollowup){
-    add(history.find(entry=>entry.index>=taskStart&&entry.role==='user'));
-    add([...history].reverse().find(entry=>entry.role==='assistant'));
-    add([...history].reverse().find(entry=>entry.index>=taskStart&&entry.role==='user'));
+   const seen=new Set();
+   for(let i=history.length-1;i>=0;i--){
+    const m=history[i];if(m.kind!=='generated'||!m.graphId||seen.has(m.graphId))continue;
+    seen.add(m.graphId);add(i);
+    for(let j=i-1;j>=0;j--)if(history[j].role==='user'){add(j);break;}
+    if(seen.size>=16)break;
    }
-   for(const entry of [...history].reverse())if(entry.role==='user'&&persistent(entry.content))add(entry);
-   const corrections=history.filter(entry=>entry.role==='user'&&entry.index>=taskStart&&correction(entry.content));
-   for(const entry of corrections.slice(-8).reverse())add(entry);
-   for(const entry of [...history].reverse()){
-    if(!currentIsFollowup||entry.index<taskStart)continue;
-    add(entry);
-   }
-   return [...selected.values()].sort((a,b)=>a.index-b.index).map(({role,content})=>({role,content}));
+   for(let i=history.length-1;i>=0;i--)add(i);
+   return [...selected.entries()].sort((a,b)=>a[0]-b[0]).map(([,item])=>item);
   }
   function showNextNotice(){
    if(destroyed||noticeFrame||noticeCurrent||!noticeQueue.length)return;
@@ -615,14 +580,17 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    if(!features.ai||aiAbort||destroyed||!host.isConnected||!aiDialog?.open||!active()||!text)return;
    collect();const page=active();normalizeAiPage(page,true);
    const selectedPage=activeId;
-   const now=Date.now(),userMessage={id:id(),role:'user',content:text,createdAt:now,kind:'text',status:'complete'};
+   const snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
+   const selectedGraphId=editor?.getCurrentGraphId?.()||null;
+   const selectedGraph=snapshot.graphs.find(graph=>graph.id===selectedGraphId);
+   const graphRef=selectedGraph?{graphId:selectedGraph.id,graphName:selectedGraph.name||''}:{};
+   const now=Date.now(),userMessage={id:id(),role:'user',content:text,createdAt:now,kind:'text',status:'complete',...graphRef};
    page.aiMessages.push(userMessage);
    const pendingMessage={id:id(),role:'assistant',content:uiText('正在思考中','Thinking'),
-    createdAt:Date.now(),kind:'pending',status:'pending'};
+    createdAt:Date.now(),kind:'pending',status:'pending',...graphRef};
    page.aiMessages.push(pendingMessage);page.updatedAt=Date.now();
    page.requirement=text.slice(0,2000);page.updatedAt=Date.now();requirement=page.requirement;
-   const history=conversationHistory(page.aiMessages.slice(0,-2),text),snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
-   const selectedGraphId=editor?.getCurrentGraphId?.()||null;
+   const history=conversationHistory(page.aiMessages.slice(0,-2));
    const epoch=++aiEpoch,controller=new win.AbortController();aiAbort=controller;
    aiRequest={pageId:selectedPage,pendingMessageId:pendingMessage.id};
    persist();renderAiTranscript(true);
@@ -637,6 +605,8 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      applyGeneratedDocument(result.document,result.title,text);
      pendingMessage.content=result.answer||uiText('已在当前画板生成「'+result.title+'」。','Generated “'+result.title+'” on the current canvas.');
      pendingMessage.kind='generated';
+     const generatedGraph=currentDocument().graphs.find(graph=>graph.id===editor?.getCurrentGraphId?.());
+     if(generatedGraph){pendingMessage.graphId=generatedGraph.id;pendingMessage.graphName=generatedGraph.name||'';}
     }else if(result.action==='edit'){
      if((editor?.getCurrentGraphId?.()||null)!==selectedGraphId){
       pendingMessage.content=uiText('处理期间当前选中的图形发生了变化，未应用修改。请重新发送本次要求。',

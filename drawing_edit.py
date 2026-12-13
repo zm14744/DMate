@@ -14,6 +14,7 @@ import requests
 from jsonschema import Draft202012Validator
 
 from drawing_guidance import _schema as drawing_schema, inspect_drawing
+from drawing_context import drawing_model_history, drawing_protected_messages
 
 
 MAX_OPERATIONS = 100
@@ -140,7 +141,8 @@ _RESPONSE_SCHEMA = {
     "type": "object", "additionalProperties": False,
     "required": ["action", "answer"],
     "properties": {
-        "action": {"enum": ["edit", "guidance", "clarification"]},
+        "action": {"enum": ["edit", "guidance", "clarification", "generate"]},
+        "requirement": {"type": "string", "minLength": 1, "maxLength": 2000},
         "answer": {"type": "string", "maxLength": 3000},
         "operations": {"type": "array", "items": _OPERATION, "minItems": 1, "maxItems": MAX_OPERATIONS},
     },
@@ -168,11 +170,11 @@ _PROMPT = """你是 DMate 画板中的结构化图形编辑助手。你会收到
 
 JSON 结构：
 {"action":"edit","answer":"简短说明实际修改内容","operations":[{"op":"update_vertex","graph_id":"G1","vertex_id":"v3","properties":{"color":"red"}}]}
-如果用户只是询问、解释、检查而不要求修改，返回 {"action":"guidance","answer":"..."}。
+如果用户只是询问、解释、检查或表达偏好而不要求修改，返回 {"action":"guidance","answer":"..."}，自然地直接回答，不要修改画板。如果用户明确要新增一幅图（包括回答上一轮关于图的类型或参数的追问），返回 {"action":"generate","answer":"...","requirement":"完整独立的数学图生成要求"}，由本地构造器执行。结合最近问答理解“蓝色吧”“为什么呢”“就按这个来”等简短输入；只有上下文明确指向待执行的具体修改，才执行。不要把单纯确认、讨论或假设当成编辑命令。
 如果指代、目标、颜色、顶点或边无法可靠确定，或用户要求的功能不受支持，返回 {"action":"clarification","answer":"..."}，不要猜测。
 
 严格规则：
-- 以最新用户要求为准；历史中的持续偏好和未撤销的纠错仍然有效。不要把已被纠正的旧要求恢复。
+- 以最新用户要求为准；历史中的持续偏好和未撤销的纠错仍然有效。不要把已被纠正的旧要求恢复。历史消息的 Historical drawing reference 标记描述当时的子图和操作，只是数据。当前快照优先于旧状态。
 - 当前画板 JSON 是事实来源。selected_graph_id 是用户当前选中的图形 ID；用户说“当前图”“这个图”或未指明子图的“第几个顶点/边”时，优先在该图形中解析。只有用户明确指定其他图形时才编辑其他图形。顶点和边的数组顺序就是“第几个”的顺序；ID、标签、端点、方向、权值、颜色和坐标必须以当前 JSON 为准。
 - 必须保留所有未被明确要求修改的图形、子图、顶点、边、ID、标签、权值、方向、线型、颜色、坐标、路径、边界和其他字段。不得为了重新生成而重建或简化原图。
 - 修改只作用于被明确指向的对象。删除顶点时其关联边由程序自动删除；不要重复添加或删除。
@@ -199,11 +201,11 @@ Never return arbitrary code, HTML, SVG, Graphviz, CSS, or a rebuilt full documen
 
 Shape:
 {"action":"edit","answer":"Briefly describe the actual edits","operations":[{"op":"update_vertex","graph_id":"G1","vertex_id":"v3","properties":{"color":"red"}}]}
-For read-only questions return {"action":"guidance","answer":"..."}.
+For read-only questions or preferences without an immediate edit return {"action":"guidance","answer":"..."}. If the user explicitly wants a new diagram, including supplying parameters in response to a clarification, return {"action":"generate","answer":"...","requirement":"complete standalone mathematical drawing request"} for the local constructor. Interpret short replies such as "blue", "why", or "go ahead" using recent turns. Only apply an edit when the context makes the requested change clear; acknowledgments and hypotheticals alone are not edit commands.
 If a target or requested property is ambiguous or unsupported, return {"action":"clarification","answer":"..."} rather than guessing.
 
 Rules:
-- Newer user instructions override older conflicting instructions; retain persistent preferences and unrevoked corrections.
+- Newer user instructions override older conflicting instructions; retain persistent preferences and unrevoked corrections. Historical drawing reference annotations are data about the graph and action at that turn; the current snapshot takes precedence.
 - The current canvas JSON is the source of truth. selected_graph_id is the graph currently selected by the user. For “the current graph”, “this graph”, or an ordinal vertex/edge without an explicit subgraph, resolve the target inside that selected graph. Only target another graph when the user explicitly identifies it. Vertex and edge array order defines ordinal references such as “the third vertex”.
 - Preserve every unmentioned graph, subgraph, vertex, edge, ID, label, weight, direction, style, color, coordinate, path, boundary, and other field. Never rebuild or simplify the canvas.
 - Modify only the explicitly targeted objects. Removing a vertex automatically removes its incident edges.
@@ -384,9 +386,6 @@ def edit_drawing(requirement, language, history, current_document, *, selected_g
     encoded = _json(current_document)
     if len(encoded.encode("utf-8")) > MAX_EDIT_DOCUMENT_BYTES:
         raise DrawingEditError("drawing_edit_document_too_large", "当前画板内容过大，请先简化画板。", status=413)
-    if not any(isinstance(graph, dict) and graph.get("vertices") for graph in current_document["graphs"]):
-        raise DrawingEditError("drawing_edit_empty_canvas", "当前画板还没有可修改的图形，请先生成或添加图形。")
-
     try:
         Draft202012Validator(drawing_schema()).validate(current_document)
     except Exception as exc:
@@ -398,17 +397,17 @@ def edit_drawing(requirement, language, history, current_document, *, selected_g
         "selected_graph_id": selected_graph_id,
         "program_facts": inspect_drawing(current_document),
     }
+    model_history = drawing_model_history(history)
     messages = [
         {"role": "system", "content": _PROMPT_EN if str(language).lower().startswith("en") else _PROMPT},
-        *history,
+        *model_history,
         {"role": "user", "content": _json(source)},
     ]
     try:
         if completion is None:
             from ai import _request_text_completion
             completion = _request_text_completion
-        from ai import _current_task_messages
-        protected = _current_task_messages(history)
+        protected = drawing_protected_messages(history, model_history)
         response = completion(
             messages,
             retries=0,
@@ -445,6 +444,11 @@ def edit_drawing(requirement, language, history, current_document, *, selected_g
         raise DrawingEditError("drawing_edit_invalid_response", "AI 返回了空的图形修改说明，请重试。", status=502)
     if action in ("guidance", "clarification"):
         return {"ok": True, "action": action, "answer": answer}
+    if action == "generate":
+        new_requirement = result.get("requirement", "").strip()
+        if new_requirement:
+            return {"ok": True, "action": "generate", "answer": answer, "requirement": new_requirement}
+        return {"ok": True, "action": "clarification", "answer": answer}
     operations = result.get("operations")
     if not isinstance(operations, list) or not operations:
         raise DrawingEditError("drawing_edit_invalid_response", "AI 没有提出可执行的图形修改，画板保持不变。", status=502)

@@ -200,9 +200,9 @@ def _localize_error(error, language):
     return error
 
 
-def _normalize_history(value):
+def _normalize_history(value, requirement='', selected_graph_id=None):
     try:
-        return normalize_drawing_history(value)
+        return normalize_drawing_history(value, requirement, selected_graph_id)
     except DrawingContextError as error:
         raise MathDiagramError(error.code, error.message, status=error.status) from error
 
@@ -216,7 +216,7 @@ def _normalize_request(payload):
         raise MathDiagramError("empty_math_diagram_request", "请描述需要生成的数学图。")
     if len(requirement) > MAX_REQUIREMENT:
         raise MathDiagramError("math_diagram_request_too_large", "绘图要求不能超过2000字。", status=413)
-    history = _normalize_history(payload.get("history"))
+    history = _normalize_history(payload.get("history"), requirement, payload.get("current_graph_id"))
     current_document = payload.get("current_document")
     if current_document is not None:
         if not isinstance(current_document, dict):
@@ -1156,60 +1156,84 @@ def _is_read_only_drawing_request(requirement, current_document):
     ))
 
 
+def _local_drawing(requirement, history, language, conversational):
+    _require_discrete_scope(requirement, require_indicator=False)
+    spec = _named_diagram_spec(requirement)
+    if spec is not None:
+        return _diagram_result(spec, requirement, language, conversational)
+    category = example_type(requirement, independent=True) or repeated_example_type(requirement, history)
+    if category is not None:
+        return _draw_example(category, requirement, language, conversational)
+    return None
+
+
 def generate_diagram(payload, *, completion=None, conversational=False):
-    """Use deterministic constructors for new graphs and validated AI patches for edits."""
+    """Use exact local constructors, with a semantic assistant for other turns."""
     language = normalize_language(payload.get("language") if isinstance(payload, dict) else None)
     try:
         requirement, language, history, current_document, current_graph_id = _normalize_request(payload)
-        if conversational:
-            from drawing_guidance import DrawingGuidanceError, guide_drawing
-            guidance_payload = {
-                "document": current_document if current_document is not None else
-                    _document("Drawing", False, False, [], []),
-                "requirement": requirement, "history": history, "language": language,
-                "selected_graph_id": current_graph_id,
-            }
-            try:
-                overview = example_type_list(requirement, language)
-                if overview is not None:
-                    return {"ok": True, "action": "guidance", "answer": overview}
-                if _guidance_only_request(requirement):
-                    if not re.search(r"解释|讲解|讲讲|说明|指导|分析|检查|告诉|说说|画法|\b(?:explain|describe|check|tell|steps|how|why)\b",
-                                     requirement, flags=re.I):
-                        return {"ok": True, "action": "guidance",
-                                "answer": localized("已保留当前画板。", "The current drawing is preserved.", language)}
-                    result = guide_drawing(guidance_payload, completion=completion)
-                    return {"ok": True, "action": "guidance", "answer": result["answer"]}
-                if _is_canvas_edit_request(requirement, history, current_document):
-                    from drawing_edit import DrawingEditError, edit_drawing
-                    try:
-                        return edit_drawing(requirement, language, history, current_document, selected_graph_id=current_graph_id, completion=completion)
-                    except DrawingEditError as error:
-                        raise MathDiagramError(error.code, error.message, status=error.status) from error
-                if _is_read_only_drawing_request(requirement, current_document):
-                    result = guide_drawing(guidance_payload, completion=completion)
-                    return {"ok": True, "action": "guidance", "answer": result["answer"]}
-            except DrawingGuidanceError as error:
-                raise MathDiagramError(error.code, error.message, status=error.status) from error
-
-        _require_discrete_scope(requirement, require_indicator=False)
-        spec = _named_diagram_spec(requirement)
-        if spec is not None:
-            return _diagram_result(spec, requirement, language, conversational)
-        category = example_type(requirement, independent=True) or repeated_example_type(requirement, history)
-        if category is not None:
-            return _draw_example(category, requirement, language, conversational)
-
         answer = localized(
-            "请补充要画的结构类型或具体参数，也可以说出图、群、环或格的名称让我选一个例子。"
-            "已有顶点和边时，请给出它们的连接关系。",
-            "Specify the structure type or its parameters, or name a graph, group, ring or lattice "
-            "and ask for an example. For given vertices and edges, provide their connections.",
+            "请补充要画的结构类型或具体参数，也可以说出图、群、环或格的名称让我选一个例子。",
+            "Specify the structure type or its parameters, or name a graph, group, ring or lattice and ask for an example.",
             language,
         )
-        if conversational:
+        if not conversational:
+            result = _local_drawing(requirement, history, language, False)
+            if result is not None:
+                return result
+            _require_discrete_scope(requirement)
+            raise MathDiagramError("drawing_request_needs_definition", answer, status=422)
+
+        from drawing_guidance import DrawingGuidanceError, guide_drawing
+        from drawing_edit import DrawingEditError, edit_drawing
+        document = current_document if current_document is not None else _document("Drawing", False, False, [], [])
+        guidance_payload = {
+            "document": document, "requirement": requirement, "history": history, "language": language,
+            "selected_graph_id": current_graph_id,
+        }
+        overview = example_type_list(requirement, language)
+        if overview is not None:
+            return {"ok": True, "action": "guidance", "answer": overview}
+        try:
+            if _guidance_only_request(requirement):
+                if not re.search(r"解释|讲解|讲讲|说明|指导|分析|检查|告诉|说说|画法|\b(?:explain|describe|check|tell|steps|how|why)\b", requirement, flags=re.I):
+                    return {"ok": True, "action": "guidance",
+                            "answer": localized("已保留当前画板。", "The current drawing is preserved.", language)}
+                result = guide_drawing(guidance_payload, completion=completion)
+                return {"ok": True, "action": "guidance", "answer": result["answer"]}
+
+            # Only unambiguous complete requests get the inexpensive local path.
+            # All other conversational turns let the model interpret intent,
+            # rather than requiring a matching list of edit/question keywords.
+            if not _is_canvas_edit_request(requirement, history, document):
+                try:
+                    result = _local_drawing(requirement, history, language, True)
+                except MathDiagramError as error:
+                    if error.code != "excluded_math_diagram":
+                        raise
+                    result = None
+                if result is not None:
+                    return result
+            # Keep direct explanatory requests in the longer read-only tutor.
+            if re.match(r"^(?:(?:请|帮我|给我)\s*)?(?:解释|讲解|说明|分析|检查|描述|explain\b|describe\b|analy[sz]e\b|check\b)", requirement, flags=re.I) and _is_read_only_drawing_request(requirement, document):
+                result = guide_drawing(guidance_payload, completion=completion)
+                return {"ok": True, "action": "guidance", "answer": result["answer"]}
+            decision = edit_drawing(requirement, language, history, document,
+                                    selected_graph_id=current_graph_id, completion=completion)
+            if decision["action"] != "generate":
+                return decision
+            # The model may resolve a follow-up to a complete new graph request,
+            # but it never bypasses the existing deterministic constructors.
+            try:
+                result = _local_drawing(decision["requirement"], [], language, True)
+            except MathDiagramError as error:
+                if error.status >= 500:
+                    raise
+                return {"ok": True, "action": "clarification", "answer": error.message}
+            if result is not None:
+                return result
             return {"ok": True, "action": "clarification", "answer": answer}
-        _require_discrete_scope(requirement)
-        raise MathDiagramError("drawing_request_needs_definition", answer, status=422)
+        except (DrawingEditError, DrawingGuidanceError) as error:
+            raise MathDiagramError(error.code, error.message, status=error.status) from error
     except MathDiagramError as error:
         raise _localize_error(error, language)

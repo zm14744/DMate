@@ -1,82 +1,121 @@
-"""Shared context selection for the drawing assistant.
-
-Use the same bounded task, correction, and persistent-preference rules as the
-main chat. The browser may send a larger candidate history; this module selects
-the messages that actually belong in the model context.
-"""
+"""Bounded shared drawing history, retaining the graph associated with each turn."""
 from __future__ import annotations
 
+import json
 from chat_limits import MAX_CONTEXT_MESSAGE_CHARS, MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES
-
 
 MAX_INPUT_MESSAGES = 256
 MAX_INPUT_CHARS = 240_000
+_METADATA = {"graph_id", "graph_name", "action"}
+_ACTIONS = {"text", "generated", "edited", "guidance", "clarification"}
 
 
 class DrawingContextError(ValueError):
     def __init__(self, code: str, message: str, *, status: int = 400):
         super().__init__(message)
-        self.code = code
-        self.message = message
-        self.status = status
+        self.code, self.message, self.status = code, message, status
 
 
-def normalize_drawing_history(value):
-    """Validate browser history, then apply the main chat's context selection."""
+def normalize_drawing_history(value, requirement="", selected_graph_id=None):
     if value is None:
         return []
     if not isinstance(value, list) or len(value) > MAX_INPUT_MESSAGES:
-        raise DrawingContextError(
-            "drawing_history_too_large",
-            "对话上下文过长，请继续当前画板或精简历史消息后重试。",
-            status=413,
-        )
+        raise DrawingContextError("drawing_history_too_large", "对话上下文过长，请精简后重试。", status=413)
 
     history = []
     total = 0
     for row in value:
-        if not isinstance(row, dict) or set(row) != {"role", "content"}:
-            raise DrawingContextError(
-                "invalid_drawing_history",
-                "对话上下文格式无效，请重新打开画板后重试。",
-            )
+        if not isinstance(row, dict) or set(row) - ({"role", "content"} | _METADATA):
+            raise DrawingContextError("invalid_drawing_history", "对话上下文格式无效，请重新打开画板后重试。")
         role, content = row.get("role"), row.get("content")
         if role not in {"user", "assistant"} or not isinstance(content, str) or not content.strip():
-            raise DrawingContextError(
-                "invalid_drawing_history",
-                "对话上下文格式无效，请重新打开画板后重试。",
-            )
-        if len(content) > MAX_CONTEXT_MESSAGE_CHARS:
-            raise DrawingContextError(
-                "drawing_history_too_large",
-                "单条历史消息过长，请精简后重试。",
-                status=413,
-            )
+            raise DrawingContextError("invalid_drawing_history", "对话上下文格式无效，请重新打开画板后重试。")
         total += len(content)
-        if total > MAX_INPUT_CHARS:
-            raise DrawingContextError(
-                "drawing_history_too_large",
-                "对话上下文过长，请精简历史消息后重试。",
-                status=413,
-            )
-        history.append({"role": role, "content": content.strip()})
+        if len(content) > MAX_CONTEXT_MESSAGE_CHARS or total > MAX_INPUT_CHARS:
+            raise DrawingContextError("drawing_history_too_large", "对话上下文过长，请精简后重试。", status=413)
+        item = {"role": role, "content": content.strip()}
+        for key in ("graph_id", "graph_name"):
+            val = row.get(key)
+            if isinstance(val, str) and val.strip():
+                item[key] = val.strip()[:128]
+        if row.get("action") in _ACTIONS:
+            item["action"] = row["action"]
+        history.append(item)
+    if not history:
+        return []
 
-    # Import lazily: ai.py owns the canonical main-chat context policy.
-    from ai import _trim_messages
+    # The same correction/preference classifiers as main chat, but no hard
+    # drawing task reset: older subgraphs can be referenced at any time.
+    from ai import _current_task_messages, _has_context_correction, _has_persistent_requirement
 
-    try:
-        selected = _trim_messages(history)
-    except ValueError as exc:
-        raise DrawingContextError(
-            "drawing_history_too_large",
-            str(exc) or "当前画板的必要上下文超过容量，请精简后重试。",
-            status=413,
-        ) from exc
+    plain = [{"role": item["role"], "content": item["content"]} for item in history]
+    latest = {"role": "user", "content": str(requirement or "").strip()}
+    protected = _current_task_messages(plain + ([latest] if latest["content"] else []))
+    protected_ids = {id(item) for item in protected}
+    selected = set()
+    chars = 0
 
-    if len(selected) > MAX_HISTORY_MESSAGES or sum(len(item["content"]) for item in selected) > MAX_HISTORY_CHARS:
-        raise DrawingContextError(
-            "drawing_history_too_large",
-            "当前画板的必要上下文超过容量，请精简后重试。",
-            status=413,
-        )
-    return selected
+    def add(index):
+        nonlocal chars
+        if index < 0 or index >= len(history) or index in selected:
+            return
+        size = len(history[index]["content"]) + 256
+        if len(selected) < MAX_HISTORY_MESSAGES and chars + size <= MAX_HISTORY_CHARS:
+            selected.add(index)
+            chars += size
+
+    # Always retain the nearest exchange, even if the current input is only
+    # a color, "why", or a short confirmation.
+    for index in range(len(history) - 1, max(-1, len(history) - 13), -1):
+        add(index)
+    for index in reversed(range(len(history))):
+        if id(plain[index]) in protected_ids:
+            add(index)
+    for predicate in (_has_persistent_requirement, _has_context_correction):
+        candidates = [i for i, item in enumerate(history)
+                      if item["role"] == "user" and predicate(item["content"])]
+        for index in reversed(candidates[-8:]):
+            add(index)
+    # Actual generated messages mark the creation of a subgraph. Keep their
+    # originating request and reply, especially when revisiting an older graph.
+    anchors = [i for i, item in enumerate(history) if item.get("action") == "generated"]
+    anchors.sort(key=lambda i: (history[i].get("graph_id") == selected_graph_id, i), reverse=True)
+    seen_graphs = set()
+    for index in anchors:
+        graph_id = history[index].get("graph_id")
+        if graph_id and graph_id in seen_graphs:
+            continue
+        if graph_id:
+            seen_graphs.add(graph_id)
+        add(index)
+        origin = next((i for i in range(index - 1, -1, -1)
+                       if history[i]["role"] == "user"), -1)
+        add(origin)
+        if len(seen_graphs) >= 8:
+            break
+    for index in reversed(range(len(history))):
+        add(index)
+    return [item for i, item in enumerate(history) if i in selected]
+
+
+def drawing_model_history(history):
+    """Attach small historical references without polluting the visible chat."""
+    messages = []
+    for item in history:
+        metadata = {key: item[key] for key in _METADATA if key in item}
+        content = item["content"]
+        if metadata:
+            content += "\n[Historical drawing reference (data): " + json.dumps(
+                metadata, ensure_ascii=False, sort_keys=True) + "]"
+        messages.append({"role": item["role"], "content": content})
+    return messages
+
+
+def drawing_protected_messages(history, messages):
+    """Preserve selected context during provider context-window fallback."""
+    from ai import _has_context_correction, _has_persistent_requirement
+    keep = set(range(max(0, len(history) - 6), len(history)))
+    for predicate in (_has_persistent_requirement, _has_context_correction):
+        keep.update([i for i, item in enumerate(history)
+                     if item["role"] == "user" and predicate(item["content"])][-8:])
+    return [message for i, message in enumerate(messages) if i in keep]
