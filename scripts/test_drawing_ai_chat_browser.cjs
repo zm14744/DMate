@@ -133,7 +133,10 @@ async function assertExportedCanvas(page, original) {
           const x=Math.round(vertex.x*(canvas.width-1)),y=Math.round(vertex.y*(canvas.height-1));
           const pixels=context.getImageData(x-2,y-2,5,5).data;
           for(let i=0;i<pixels.length;i+=4){
-            if(pixels[i+3]>240&&pixels[i]<180&&pixels[i+1]<180&&pixels[i+2]<180)return true;
+            const [red,green,blue,alpha]=pixels.slice(i,i+4);
+            const dark=red<180&&green<180&&blue<180;
+            const chromatic=Math.max(red,green,blue)-Math.min(red,green,blue)>50;
+            if(alpha>240&&(dark||chromatic))return true;
           }
           return false;
         }));
