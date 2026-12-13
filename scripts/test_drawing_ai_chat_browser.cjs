@@ -283,7 +283,7 @@ async function run(width) {
     assert.deepEqual(assist.requests[1].current_document,generated.document);
     assert.equal(assist.requests[1].current_graph_id,generated.document.graphs[0].id,
       'The AI receives the graph currently selected in the canvas');
-    assert.deepEqual(assist.requests[1].history,[
+    assert.deepEqual(assist.requests[1].history.map(({role,content})=>({role,content})),[
       {role:'user',content:example},{role:'assistant',content:exampleAnswer}
     ]);
     generated=await drawingState(page);
@@ -305,7 +305,7 @@ async function run(width) {
     await send(page,straighten);
     await lastAnswer(page,straightenAnswer);
     assert.deepEqual(assist.requests[2].current_document,generated.document);
-    assert.deepEqual(assist.requests[2].history.slice(-2),[
+    assert.deepEqual(assist.requests[2].history.slice(-2).map(({role,content})=>({role,content})),[
       {role:'user',content:recolor},{role:'assistant',content:recolorAnswer}
     ]);
     generated=await drawingState(page);
@@ -332,8 +332,10 @@ async function run(width) {
     await lastAnswer(page,clarify);
     assert.deepEqual((await drawingState(page)).document,generated.document,'Clarification leaves the drawing intact');
     assert.deepEqual(assist.requests[3].current_document,generated.document);
-    assert.deepEqual(assist.requests[3].history,[],
-      'An unrelated new diagram request starts a fresh context while the current canvas remains available separately');
+    assert.ok(assist.requests[3].history.some(message=>message.content===straighten),
+      'The browser sends candidate history rather than discarding it before semantic routing');
+    assert.equal(assist.requests[1].history[1].graph_id,generated.document.graphs[0].id);
+    assert.equal(assist.requests[1].history[1].action,'generated');
 
     const definition='就是 1、2、4 按整除关系的那个，画出来';
     const definitionAnswer='1 整除 2，2 整除 4，哈斯图省略 1 到 4 的传递边。';
@@ -341,7 +343,7 @@ async function run(width) {
     await send(page,definition);
     await lastAnswer(page,definitionAnswer);
     assert.equal(assist.requests[4].requirement,definition);
-    assert.deepEqual(assist.requests[4].history.slice(-2),[
+    assert.deepEqual(assist.requests[4].history.slice(-2).map(({role,content})=>({role,content})),[
       {role:'user',content:unclear},{role:'assistant',content:clarify}
     ]);
     const afterDefinition=await drawingState(page);

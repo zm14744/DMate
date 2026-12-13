@@ -250,12 +250,14 @@ class DrawingConversationTests(unittest.TestCase):
                 self.assertEqual(len(graph["vertices"]), vertices)
                 self.assertEqual(len(graph["edges"]), edges)
 
-    def test_unresolved_requests_clarify_without_calling_a_model(self):
+    def test_unresolved_requests_allow_semantic_clarification(self):
+        def clarify(messages, **kwargs):
+            return {"ok": True, "content": '{"action":"clarification","answer":"请补充图的定义。"}'}
         for requirement in ("画一张课本里的蓝星关系图", "画个六阶群，生成元是 a、b",
                             "画个带权有向图，所有权值等于2", "画一个群和一个环图", "再画一个图",
                             "换成之前提过的另一张图", "“随便画一个群好了”是什么意思"):
             with self.subTest(requirement=requirement):
-                result = generate_diagram({"requirement": requirement}, conversational=True, completion=self.unexpected)
+                result = generate_diagram({"requirement": requirement}, conversational=True, completion=clarify)
                 self.assertEqual(result["action"], "clarification")
                 self.assertNotIn("document", result)
                 with self.assertRaises(MathDiagramError):

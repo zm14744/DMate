@@ -1,4 +1,5 @@
 from copy import deepcopy
+import json
 import unittest
 
 from drawing_guidance import DrawingGuidanceError, guide_drawing, normalize_request
@@ -113,21 +114,47 @@ class DrawingConversationContextTests(unittest.TestCase):
             self.assertEqual(len(graph["edges"]), 10)
             self.assertEqual(snapshot, DOCUMENT)
 
-    def test_unresolved_context_does_not_call_the_model_or_replace_the_canvas(self):
+    def test_unresolved_context_can_use_model_without_replacing_canvas(self):
         def unexpected(*args, **kwargs):
-            self.fail("Unresolved drawing requests must not call the language model")
+            self.fail("Non-conversational generation must stay local")
+
+        def completion(messages, **kwargs):
+            self.assertEqual(messages[1:3], HISTORY)
+            return {"ok": True, "content": json.dumps({"action": "clarification", "answer": "请指出是哪张图。"})}
 
         snapshot = deepcopy(DOCUMENT)
         request = {
             "requirement": "换成之前提过的另一张图",
             "history": HISTORY, "current_document": snapshot,
         }
-        result = generate_diagram(request, completion=unexpected, conversational=True)
+        result = generate_diagram(request, completion=completion, conversational=True)
         self.assertEqual(result["action"], "clarification")
         self.assertNotIn("document", result)
         with self.assertRaises(MathDiagramError):
             generate_diagram(request, completion=unexpected)
         self.assertEqual(snapshot, DOCUMENT)
+
+    def test_short_followup_keeps_graph_reference_and_resolves_intent(self):
+        history = [
+            {"role": "user", "content": "将第三个顶点换一种颜色", "graph_id": "G1"},
+            {"role": "assistant", "content": "想换成什么颜色？", "graph_id": "G1", "action": "clarification"},
+        ]
+
+        def completion(messages, **kwargs):
+            self.assertIn("G1", messages[1]["content"])
+            self.assertIn("想换成什么颜色", messages[2]["content"])
+            self.assertEqual(json.loads(messages[-1]["content"])["requirement"], "蓝色吧")
+            return {"ok": True, "content": json.dumps({
+                "action": "edit", "answer": "已改为蓝色",
+                "operations": [{"op": "update_vertex", "graph_id": "G1", "vertex_id": "v3",
+                                "properties": {"color": "blue"}}],
+            })}
+
+        result = generate_diagram({"requirement": "蓝色吧", "history": history,
+                                   "current_document": DOCUMENT, "current_graph_id": "G1"},
+                                  conversational=True, completion=completion)
+        self.assertEqual(result["action"], "edit")
+        self.assertEqual(result["document"]["graphs"][0]["vertices"][2]["color"], "blue")
 
     def test_generation_rejects_invalid_history_before_model_call(self):
         with self.assertRaises(MathDiagramError):

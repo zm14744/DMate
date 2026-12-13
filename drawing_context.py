@@ -38,7 +38,7 @@ def normalize_drawing_history(value, requirement="", selected_graph_id=None):
             val = row.get(key)
             if isinstance(val, str) and val.strip():
                 item[key] = val.strip()[:128]
-        if row.get("action") in _ACTIONS:
+        if isinstance(row.get("action"), str) and row["action"] in _ACTIONS:
             item["action"] = row["action"]
         history.append(item)
     if not history:

@@ -1211,6 +1211,10 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 except MathDiagramError as error:
                     if error.code != "excluded_math_diagram":
                         raise
+                    # A requested unsupported drawing must not be silently
+                    # replaced with an unrelated graph by semantic routing.
+                    if drawing_subject(requirement) is not None:
+                        raise
                     result = None
                 if result is not None:
                     return result

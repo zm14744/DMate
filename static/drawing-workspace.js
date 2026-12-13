@@ -86,7 +86,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const aiDialog=features.ai?el('dialog','modal-card ddw-ai-dialog'):null;
   let aiTranscript=null,aiInput=null,aiSend=null,aiInputBox=null;
   const aiDrafts=new Map();
-  function conversationHistory(messages){
+  function conversationHistory(messages,selectedGraphId){
    const history=(Array.isArray(messages)?messages:[]).filter(message=>
     message?.status==='complete'&&['user','assistant'].includes(message.role)&&
     typeof message.content==='string'&&message.content.trim());
@@ -111,6 +111,14 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     for(const i of candidates.slice(-8).reverse())add(i);
    }
    const seen=new Set();
+   if(selectedGraphId){
+    for(let i=history.length-1;i>=0;i--){
+     const m=history[i];if(m.kind!=='generated'||m.graphId!==selectedGraphId)continue;
+     seen.add(m.graphId);add(i);
+     for(let j=i-1;j>=0;j--)if(history[j].role==='user'){add(j);break;}
+     break;
+    }
+   }
    for(let i=history.length-1;i>=0;i--){
     const m=history[i];if(m.kind!=='generated'||!m.graphId||seen.has(m.graphId))continue;
     seen.add(m.graphId);add(i);
@@ -590,7 +598,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     createdAt:Date.now(),kind:'pending',status:'pending',...graphRef};
    page.aiMessages.push(pendingMessage);page.updatedAt=Date.now();
    page.requirement=text.slice(0,2000);page.updatedAt=Date.now();requirement=page.requirement;
-   const history=conversationHistory(page.aiMessages.slice(0,-2));
+   const history=conversationHistory(page.aiMessages.slice(0,-2),selectedGraphId);
    const epoch=++aiEpoch,controller=new win.AbortController();aiAbort=controller;
    aiRequest={pageId:selectedPage,pendingMessageId:pendingMessage.id};
    persist();renderAiTranscript(true);
@@ -606,7 +614,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      pendingMessage.content=result.answer||uiText('已在当前画板生成「'+result.title+'」。','Generated “'+result.title+'” on the current canvas.');
      pendingMessage.kind='generated';
      const generatedGraph=currentDocument().graphs.find(graph=>graph.id===editor?.getCurrentGraphId?.());
-     if(generatedGraph){pendingMessage.graphId=generatedGraph.id;pendingMessage.graphName=generatedGraph.name||'';}
+     if(generatedGraph){pendingMessage.graphId=generatedGraph.id;pendingMessage.graphName=generatedGraph.name||'';userMessage.graphId=generatedGraph.id;userMessage.graphName=generatedGraph.name||'';}
     }else if(result.action==='edit'){
      if((editor?.getCurrentGraphId?.()||null)!==selectedGraphId){
       pendingMessage.content=uiText('处理期间当前选中的图形发生了变化，未应用修改。请重新发送本次要求。',
