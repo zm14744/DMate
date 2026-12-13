@@ -622,15 +622,17 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    page.aiMessages.push(pendingMessage);page.updatedAt=Date.now();
    page.requirement=text.slice(0,2000);page.updatedAt=Date.now();requirement=page.requirement;
    const history=conversationHistory(page.aiMessages.slice(0,-2),text),snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
+   const selectedGraphId=editor?.getCurrentGraphId?.()||null;
    const epoch=++aiEpoch,controller=new win.AbortController();aiAbort=controller;
    aiRequest={pageId:selectedPage,pendingMessageId:pendingMessage.id};
    persist();renderAiTranscript(true);
    const isCurrent=()=>!destroyed&&host.isConnected&&epoch===aiEpoch&&activeId===selectedPage
-    &&fingerprint(currentDocument())===snapshotKey;
+    &&fingerprint(currentDocument())===snapshotKey
+    &&(editor?.getCurrentGraphId?.()||null)===selectedGraphId;
    try{
     const language=root.DMateI18n?.getLanguage?.()||doc.documentElement.lang||'zh-CN';
     if(!root.DMateMathDiagram?.assist)throw new Error(uiText('数学图助手未加载，请刷新后重试。','The diagram assistant is not loaded. Refresh and try again.'));
-    const result=await root.DMateMathDiagram.assist(text,language,controller.signal,{history,currentDocument:snapshot});
+    const result=await root.DMateMathDiagram.assist(text,language,controller.signal,{history,currentDocument:snapshot,currentGraphId:selectedGraphId});
     if(!isCurrent())return;
     if(result.action==='generate'){
      applyGeneratedDocument(result.document,result.title,text);
