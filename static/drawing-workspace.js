@@ -487,6 +487,11 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   function removePage(pageId){
    const index=pages.findIndex(p=>p.id===pageId);if(index<0)return;
+   // Keep a deletion tombstone so another device cannot resurrect this page
+   // when its gallery is merged with an older cloud snapshot.
+   const deletedPageIds=galleryMetadata.deletedPageIds&&typeof galleryMetadata.deletedPageIds==='object'&&!Array.isArray(galleryMetadata.deletedPageIds)
+    ?{...galleryMetadata.deletedPageIds}:{};
+   deletedPageIds[pageId]=Date.now();galleryMetadata.deletedPageIds=deletedPageIds;
    if(pageId===activeId){abortAiRequest();editor?.destroy();editor=null;pages.splice(index,1);activeId=pages[Math.min(index,pages.length-1)]?.id||'';persist();mountPage();}
    else{collect();pages.splice(index,1);persist();renderPanel();}
    setStatus('');
@@ -628,7 +633,16 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     restoredGallery=true;
     galleryMetadata={...value};
     for(const field of ['version','activeId','pages'])delete galleryMetadata[field];
-    pages=value.pages.filter(p=>p&&typeof p.id==='string'&&goodDocument(p.document)).slice(0,50).map(p=>({...p,name:caption(p.name),requirement:String(p.requirement||'').slice(0,2000),updatedAt:Number(p.updatedAt)||0}));
+    const deletedPageIds=Object.create(null);
+    if(value.deletedPageIds&&typeof value.deletedPageIds==='object'&&!Array.isArray(value.deletedPageIds)){
+     for(const [pageId,deletedAt] of Object.entries(value.deletedPageIds)){
+      const timestamp=Number(deletedAt);if(pageId&&Number.isFinite(timestamp)&&timestamp>0)deletedPageIds[pageId]=timestamp;
+     }
+    }
+    galleryMetadata.deletedPageIds=deletedPageIds;
+    pages=value.pages.filter(p=>p&&typeof p.id==='string'&&goodDocument(p.document)
+     &&(!deletedPageIds[p.id]||Number(p.updatedAt||0)>deletedPageIds[p.id]))
+     .slice(0,50).map(p=>({...p,name:caption(p.name),requirement:String(p.requirement||'').slice(0,2000),updatedAt:Number(p.updatedAt)||0}));
     const ids=new Set();pages=pages.filter(p=>{if(ids.has(p.id))return false;ids.add(p.id);return true;});activeId=pages.some(p=>p.id===value.activeId)?value.activeId:pages[0]?.id||'';savedRaw=JSON.stringify({...galleryMetadata,version:value.version,activeId,pages});
    }
   }catch(_){persistError='历史绘图暂时无法读取，当前绘图仍可编辑和导出。';}
