@@ -182,7 +182,7 @@ async function drawingSnapshot(page, selector) {
       ...[1, 2].map(index => '.ddw-page-actions>button:nth-child(' + index + ')'),
       '.ddw-body', '.ddw-editor', '.dge-topline', '[data-editor-undo]', '[data-editor-redo]',
       '.dge-view-controls', '.ddw-canvas-frame', '.dge-overlay-viewport', '.ddw-side-actions',
-      '.ddw-side-actions>button:first-child', '.ddw-side-actions>button:nth-child(2)', '.dge-tool-palette>summary'];
+      '.ddw-side-actions>button:nth-child(2)', '.dge-tool-palette>summary'];
     const result = {};
     for (const selector of selectors) {
       const node = host.querySelector(selector);
@@ -729,6 +729,13 @@ async function drawing(page, reference) {
   const canvas = await workspace.locator('.dge-overlay-viewport').boundingBox();
   for (const [x, y] of [[.35, .55], [.7, .72]]) await tap({ x: canvas.x + canvas.width * x, y: canvas.y + canvas.height * y });
   assert.equal(await workspace.locator('.dge-overlay-node').count(), 2, 'Real canvas gestures add vertices');
+  await tool('select');
+  const nodeHit = await workspace.locator('.dge-overlay-node-hit').first().boundingBox();
+  await tap({x:nodeHit.x+nodeHit.width/2,y:nodeHit.y+nodeHit.height/2});
+  await workspace.locator('.dge-selection-panel').waitFor({state:'visible'});
+  assert.equal(await workspace.locator('.ddw-side-actions>button:first-child').isVisible(),true,
+    'Selecting an offline graph vertex reveals the contextual drawing settings button');
+  await workspace.locator('.dge-selection-panel .dge-panel-close').click();
   await tool('edge');
   for (const index of [0, 1]) {
     const point = await workspace.locator('.dge-overlay-node .dge-overlay-dot').nth(index).evaluate(node => {
