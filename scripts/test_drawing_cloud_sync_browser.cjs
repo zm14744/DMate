@@ -20,15 +20,18 @@ const pageRecord = (id,name,updatedAt) => ({id,name,createdAt:updatedAt-10,updat
   await page.route('**/auth/me',route=>route.fulfill(json({
     ok:true,configured:true,authenticated:false,emailConfigured:false
   })));
-  let putPayload=null,resolvePut;
+  let putPayload=null,resolvePut,resolveSecondPut,putCount=0,responseRevision=1;
   const putSeen=new Promise(resolve=>{resolvePut=resolve;});
+  const secondPutSeen=new Promise(resolve=>{resolveSecondPut=resolve;});
   let getPayload=null;
   await page.route(/\/sync(?:\?|$)/,async route=>{
     const request=route.request();
     if(request.method()==='PUT'){
       putPayload=JSON.parse(request.postData()||'{}');
-      resolvePut(putPayload);
-      await route.fulfill(json({ok:true,revision:1,parts:{
+      putCount++;
+      if(putCount===1)resolvePut(putPayload);
+      if(putCount===2)resolveSecondPut(putPayload);
+      await route.fulfill(json({ok:true,revision:responseRevision,parts:{
         sessions:{hash:'a'.repeat(64),bytes:0},
         learning:{hash:'b'.repeat(64),bytes:0},
         drawings:{hash:'d'.repeat(64),bytes:256}
@@ -152,8 +155,44 @@ const pageRecord = (id,name,updatedAt) => ({id,name,createdAt:updatedAt-10,updat
     const finalGallery=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
     assert.deepEqual(finalGallery.pages.map(item=>item.id),['remote-after-sync'],
       'A remote drawing update is applied to the same account’s local gallery');
+
+    // Exercise the real online drawing entry point, not just the sync helpers:
+    // editing a page must commit to the same account sync queue before the
+    // drawing dialog is closed.
+    await page.evaluate(()=>{
+      accountState.revision=2;
+      accountState.syncing=false;
+      accountState.status='已同步';
+      cloudInitialSyncPending=false;
+      cloudInitialSyncInFlight=false;
+      cloudPartialSyncSupported=true;
+      cloudPendingDirtyParts=new Set();
+      cloudAppliedPartHashes={
+        sessions:'a'.repeat(64),learning:'b'.repeat(64),drawings:'e'.repeat(64)
+      };
+      writeCloudSyncMeta({username:accountState.username,revision:2,dirty:false,
+        dirtyParts:[],sectionHashes:cloudAppliedPartHashes});
+      openGraphDrawing();
+    });
+    await page.locator('#graphEditorDialog[open] .dmate-drawing-workspace').waitFor();
+    await page.waitForFunction(()=>!document.getElementById('graphEditorDialog').dataset.positioning);
+    assert.equal(await page.evaluate(()=>typeof DMateDrawingWorkspace?.mount),'function',
+      'The online workspace uses the shared drawing workspace implementation');
+    responseRevision=3;
+    await page.locator('.ddw-name').fill('实际工作区修改后同步');
+    const actualPush=await Promise.race([
+      secondPutSeen,
+      new Promise((_,reject)=>setTimeout(()=>reject(new Error('The real drawing workspace did not enqueue a cloud save')),10000))
+    ]);
+    assert.deepEqual(actualPush.parts,['drawings'],
+      'The real drawing workspace enqueues the drawings section through the existing account sync mechanism');
+    assert.equal(actualPush.data.drawings.pages.find(item=>item.id==='remote-after-sync')?.name,
+      '实际工作区修改后同步');
+    await page.waitForFunction(()=>!accountState.syncing&&accountState.revision===3);
+    assert.equal(await page.locator('#graphEditorDialog').evaluate(node=>node.open),true,
+      'The gallery is synchronized while the drawing editor remains open');
     assert.deepEqual(errors,[]);
-    console.log('PASS drawing gallery collection, per-page merge, deletion tombstones, upload and live delta download');
+    console.log('PASS drawing gallery merge, delete tombstones, upload/download, and live workspace-to-account sync');
   }finally{
     await browser.close();
   }
