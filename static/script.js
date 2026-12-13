@@ -1754,7 +1754,9 @@ function mergeCloudDrawingGalleries(localValue, remoteValue) {
             byId.set(id, merged);
         }
     }
-    const pages = [...byId.values()];
+    const pages = [...byId.values()].sort((left, right) =>
+        (Number(left.createdAt || left.updatedAt || 0) - Number(right.createdAt || right.updatedAt || 0))
+        || left.id.localeCompare(right.id));
     if (pages.length > 50) throw new Error("两台设备的绘图历史合并后超过 50 张，请先删除不需要的绘图再同步");
     const localActive = pages.some(page => page.id === local.activeId) ? local.activeId : "";
     const remoteActive = pages.some(page => page.id === remote.activeId) ? remote.activeId : "";
@@ -17301,7 +17303,12 @@ function openGraphDrawing() {
     const persistent = shouldPersistClientState();
     const galleryStorageKey = DRAWING_GALLERY_STORAGE_PREFIX + encodeURIComponent(owner);
     let galleryBefore = null;
-    if (persistent) { try { galleryBefore = localStorage.getItem(galleryStorageKey); } catch (_error) {} }
+    if (persistent) {
+        try {
+            const raw = localStorage.getItem(galleryStorageKey);
+            galleryBefore = raw ? drawingGalleryContentKey(JSON.parse(raw)) : "";
+        } catch (_error) {}
+    }
     if (!standaloneDrawing && persistent) {
         try {
             const legacyOwner = localStorage.getItem(DRAWING_STORAGE_KEY + ":owner");
@@ -17323,7 +17330,8 @@ function openGraphDrawing() {
         ocrEditorTaskId = null; ocrReviewInProgress = false;
         if (persistent && drawingStorageOwner() === owner) {
             try {
-                const galleryChanged = localStorage.getItem(galleryStorageKey) !== galleryBefore;
+                const raw = localStorage.getItem(galleryStorageKey);
+                const galleryChanged = (raw ? drawingGalleryContentKey(JSON.parse(raw)) : "") !== galleryBefore;
                 if (galleryChanged) scheduleCloudSync(["drawings"]);
                 else if (cloudInitialSyncPending) scheduleCloudSync(["drawings"]);
                 else if (cloudPendingDirtyParts.size) scheduleCloudSync([...cloudPendingDirtyParts]);
