@@ -580,6 +580,24 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    persist();syncChrome();editor.fitView?.();
    return page.id;
   }
+  function applyEditedDocument(documentValue,requestText=''){
+   if(!goodDocument(documentValue))throw new Error('AI 修改结果无效，当前画板未改变。');
+   const page=active();if(!page)throw new Error('当前画板已关闭，未应用修改。');
+   collect();
+   const current=clone(currentDocument());
+   const normalized=root.DMateGraphEditor.importDocument(documentValue);
+   const issues=root.DMateGraphEditor.validateDocument(normalized);
+   if(issues.length)throw new Error(issues[0]||'AI 修改结果未通过画板验证，当前画板未改变。');
+   if(typeof editor?.replaceDocument!=='function')throw new Error(uiText('画板尚未准备完成，请稍后重试。'));
+   applyingAiDocument=true;
+   try{editor.replaceDocument(normalized,{currentGraphId:current.graphs[0]?.id});}
+   finally{applyingAiDocument=false;}
+   page.document=clone(currentDocument());
+   page.requirement=String(requestText||'').slice(0,2000);page.updatedAt=Date.now();
+   requirement=page.requirement;
+   persist();syncChrome();editor.fitView?.();
+   return page.id;
+  }
   async function sendAiMessage(value){
    const text=String(value||'').trim();
    if(!features.ai||aiAbort||destroyed||!host.isConnected||!aiDialog?.open||!active()||!text)return;
@@ -606,6 +624,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      applyGeneratedDocument(result.document,result.title,text);
      pendingMessage.content=result.answer||uiText('已在当前画板生成「'+result.title+'」。','Generated “'+result.title+'” on the current canvas.');
      pendingMessage.kind='generated';
+    }else if(result.action==='edit'){
+     applyEditedDocument(result.document,text);
+     pendingMessage.content=result.answer||uiText('已按要求修改当前画板。','The current drawing has been updated as requested.');
+     pendingMessage.kind='edited';
     }else{
      pendingMessage.content=result.answer;pendingMessage.kind=result.action;
     }
