@@ -49,6 +49,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   const actions=el('div','ddw-page-actions'),body=el('div','ddw-body'),editorHost=el('div','ddw-editor'),canvasControls=el('div','ddw-canvas-controls'),rail=el('div','ddw-side-actions'),panel=el('aside','ddw-side-panel'),noticeOwner=el('div','ddw-notice-owner');
   noticeOwner.hidden=true;
   const settingsButton=button('绘图设置',()=>toggleEditorPanel('graphs')),informationButton=button('图形信息',()=>toggleEditorPanel('results'));
+  settingsButton.hidden=true;
   const historyButton=button('历史绘图',()=>togglePanel('history')),aiButton=features.ai?button(uiText('AI指导/生图','AI guidance / diagram'),()=>openAiDialog()):null;
   if(aiButton){aiButton.dataset.drawingAiAssistant='true';aiButton.setAttribute('aria-expanded','false');aiButton.setAttribute('aria-haspopup','dialog');aiButton.setAttribute('aria-busy','false');}
   rail.setAttribute('role','toolbar');rail.setAttribute('aria-label','绘图面板');
@@ -329,6 +330,12 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    if(p&&(!p.viewState||typeof p.viewState!=='object'||Array.isArray(p.viewState)))p.viewState={};
    editor=root.DMateGraphEditor.mount(editorHost,{document:clone(documentValue),initialDocument:initial,blankCanvas:true,drawingOnly:true,viewState:p?.viewState,
     onViewChange:()=>{if(current())schedule();},
+    onSelectionChange:state=>{
+     const visible=Boolean(state?.hasSelection&&state.graphId);
+     settingsButton.hidden=!visible;
+     if(!visible){const settings=editorPanel('graphs');if(settings?.open)settings.querySelector(':scope > summary')?.click();}
+     queueChrome();
+    },
     onChange:value=>{if(!current()||!p)return;p.document=clone(value);p.updatedAt=Date.now();
      if(nameFollowsGraph&&doc.activeElement!==name&&value.graphs[0]){p.name=caption(value.graphs[0].name);name.value=p.name;}
      options.onChange?.(clone(value));if(!applyingAiDocument)invalidateAnswer();schedule();},
