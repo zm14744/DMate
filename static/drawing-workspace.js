@@ -104,7 +104,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    };
    const followup=value=>{
     const text=String(value||'').normalize('NFKC').trim();
-    const freshDrawing=/^(?:(?:请|帮我|给我|现在|我想(?:要)?|随机)\s*)*(?:画|绘制|生成|构造)\s*(?:一个|一张|一幅|一棵|一条|图|图形|数学图)/i.test(text)
+    const freshDrawing=/^(?:(?:请|帮我|给我|现在|我想(?:要)?|随机)\s*)*(?:(?:画|绘制|生成|构造)\s*(?:一个|一张|一幅|一棵|一条|图|图形|数学图)|(?:新建|添加|新增|创建)\s*(?:一个|一张|一幅|新的|新)?\s*(?:图|图形|数学图|子图|graph|diagram))/i.test(text)
      && !/(?:再|继续|刚才|之前|上面|前面|同样|类似|照着|按之前|根据之前)/i.test(text);
     if(freshDrawing)return false;
     return prior(text)||persistent(text)||correction(text)||genericFollowup(text)||
