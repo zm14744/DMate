@@ -12,7 +12,7 @@ import threading
 from PIL import Image, ImageOps, ImageEnhance, ImageFilter
 
 from teaching import (teaching_prompt, _active_question_from_messages, extract_current_request,
-                      _looks_like_user_question_for_context, _is_conversation_task)
+                      _looks_like_user_question_for_context)
 from exercise_intent import (is_persistent_context_requirement, is_context_correction,
                              is_conversation_task, is_generic_continuation,
                              references_prior_material)
