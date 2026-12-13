@@ -106,10 +106,11 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     const text=String(value||'').normalize('NFKC').trim();
     return prior(text)||persistent(text)||correction(text)||genericFollowup(text)||
      /^(?:继续|然后呢|下一步|这一步|这个|这里|这张|这幅|上述|上面|前面|刚才|之前|按(?:照)?(?:上|前|刚才)|根据(?:上|前|刚才)|还是|不对|不是|更正|纠正|改成|改为|修改|调整|添加|增加|新增|删除|移除|去掉|连接|连上|反向|移动|保留|换成|继续修改|继续调整|把|将|给这个|给这张|再(?:讲|解释|说明|改|调整|添加|增加|删除|画|生成)|在此基础上|照刚才|按刚才)/i.test(text)||
+     /^(?:所有|全部|每个|每条|顶点|节点|边|线条|图形).*(?:改|换|调|变|设|加|删|移|连|上色|着色)/i.test(text)||
      /(?:上面|前面|刚才|之前|原来|当前|这个|这张|同样|同一)(?:的)?(?:图|图形|顶点|节点|边|要求|条件|结构|颜色|线型)/i.test(text);
    };
    const taskBoundary=value=>taskPatterns.some(pattern=>pattern.test(String(value||'').trim()))||
-    /^(?:请|帮我|给我|现在)?\s*(?:画|绘制|生成|构造|draw|generate|create)\b/i.test(String(value||'').trim());
+    /^(?:请|帮我|给我|现在)?\s*(?:画|绘制|生成|构造|draw\b|generate\b|create\b)/i.test(String(value||'').trim());
    const currentIsFollowup=followup(latestRequest);
    let taskStart=source.length;
    if(currentIsFollowup){
