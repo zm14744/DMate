@@ -39,19 +39,20 @@ def model_reply(operations, answer="已按要求修改当前图形。", action="
 
 
 class DrawingEditTests(unittest.TestCase):
-    def run_edit(self, requirement, operations, history=None):
+    def run_edit(self, requirement, operations, history=None, current_document=None, selected_graph_id=None):
         observed = []
 
         def completion(messages, **kwargs):
             observed.append((messages, kwargs))
             return model_reply(operations)
 
-        snapshot = deepcopy(DOCUMENT)
+        snapshot = deepcopy(current_document or DOCUMENT)
         result = generate_diagram({
             "requirement": requirement,
             "language": "zh-CN",
             "history": history or [],
             "current_document": snapshot,
+            "current_graph_id": selected_graph_id,
         }, completion=completion, conversational=True)
         return result, snapshot, observed
 
@@ -75,6 +76,36 @@ class DrawingEditTests(unittest.TestCase):
             {"role": "assistant", "content": "已经生成五阶环图。"},
         ])
         self.assertEqual(observed[0][1]["response_format"], {"type": "json_object"})
+
+
+    def test_selected_graph_is_used_for_ordinal_vertex_edits(self):
+        document = deepcopy(DOCUMENT)
+        second = deepcopy(DOCUMENT["graphs"][0])
+        second["id"] = "G2"
+        second["name"] = "SecondGraph"
+        id_map = {}
+        for index, vertex in enumerate(second["vertices"], 1):
+            old_id = vertex["id"]
+            new_id = f"w{index}"
+            id_map[old_id] = new_id
+            vertex["id"] = new_id
+        for index, edge in enumerate(second["edges"], 1):
+            edge["id"] = f"f{index}"
+            edge["from"] = id_map[edge["from"]]
+            edge["to"] = id_map[edge["to"]]
+        document["graphs"].append(second)
+
+        result, original, observed = self.run_edit(
+            "把第三个顶点改成蓝色。",
+            [{"op": "update_vertex", "graph_id": "G2", "vertex_id": "w3",
+              "properties": {"color": "blue"}}],
+            current_document=document,
+            selected_graph_id="G2",
+        )
+        source = json.loads(observed[0][0][-1]["content"])
+        self.assertEqual(source["selected_graph_id"], "G2")
+        self.assertEqual(result["document"]["graphs"][0], original["graphs"][0])
+        self.assertEqual(result["document"]["graphs"][1]["vertices"][2]["color"], "blue")
 
     def test_add_vertex_and_edge_preserves_existing_ids_and_topology(self):
         result, original, _ = self.run_edit(
