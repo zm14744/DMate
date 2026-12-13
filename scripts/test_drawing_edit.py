@@ -1,0 +1,144 @@
+import json
+import unittest
+from copy import deepcopy
+
+from math_diagram import generate_diagram
+
+
+DOCUMENT = {
+    "body_text": "",
+    "graphs": [{
+        "id": "G1",
+        "name": "Cycle5",
+        "directed": False,
+        "weighted": False,
+        "vertices": [
+            {"id": "v1", "label": "1", "x": 0.5, "y": 0.1},
+            {"id": "v2", "label": "2", "x": 0.9, "y": 0.4},
+            {"id": "v3", "label": "3", "x": 0.7, "y": 0.9},
+            {"id": "v4", "label": "4", "x": 0.3, "y": 0.9},
+            {"id": "v5", "label": "5", "x": 0.1, "y": 0.4},
+        ],
+        "edges": [
+            {"id": "e1", "from": "v1", "to": "v2", "direction": "undirected"},
+            {"id": "e2", "from": "v2", "to": "v3", "direction": "undirected"},
+            {"id": "e3", "from": "v3", "to": "v4", "direction": "undirected"},
+            {"id": "e4", "from": "v4", "to": "v5", "direction": "undirected"},
+            {"id": "e5", "from": "v5", "to": "v1", "direction": "undirected"},
+        ],
+    }],
+}
+
+
+def model_reply(operations, answer="已按要求修改当前图形。", action="edit"):
+    value = {"action": action, "answer": answer}
+    if operations is not None:
+        value["operations"] = operations
+    return {"ok": True, "content": json.dumps(value, ensure_ascii=False),
+            "choice": {"finish_reason": "stop"}}
+
+
+class DrawingEditTests(unittest.TestCase):
+    def run_edit(self, requirement, operations, history=None):
+        observed = []
+
+        def completion(messages, **kwargs):
+            observed.append((messages, kwargs))
+            return model_reply(operations)
+
+        snapshot = deepcopy(DOCUMENT)
+        result = generate_diagram({
+            "requirement": requirement,
+            "language": "zh-CN",
+            "history": history or [],
+            "current_document": snapshot,
+        }, completion=completion, conversational=True)
+        return result, snapshot, observed
+
+    def test_vertex_color_edit_updates_in_place_and_preserves_graph(self):
+        result, original, observed = self.run_edit(
+            "把第三个顶点改成红色。",
+            [{"op": "update_vertex", "graph_id": "G1", "vertex_id": "v3",
+              "properties": {"color": "red"}}],
+            [{"role": "user", "content": "生成一个五阶环图。"},
+             {"role": "assistant", "content": "已经生成五阶环图。"}],
+        )
+        self.assertEqual(result["action"], "edit")
+        self.assertEqual(len(result["document"]["graphs"]), 1)
+        graph = result["document"]["graphs"][0]
+        self.assertEqual(graph["vertices"][2]["color"], "red")
+        self.assertEqual(graph["vertices"][:2], original["graphs"][0]["vertices"][:2])
+        self.assertEqual(graph["edges"], original["graphs"][0]["edges"])
+        self.assertEqual(graph["vertices"][2]["x"], original["graphs"][0]["vertices"][2]["x"])
+        self.assertEqual(observed[0][0][1:3], [
+            {"role": "user", "content": "生成一个五阶环图。"},
+            {"role": "assistant", "content": "已经生成五阶环图。"},
+        ])
+        self.assertEqual(observed[0][1]["response_format"], {"type": "json_object"})
+
+    def test_add_vertex_and_edge_preserves_existing_ids_and_topology(self):
+        result, original, _ = self.run_edit(
+            "在原图基础上增加一个顶点 D，并连接到第三个顶点。",
+            [
+                {"op": "add_vertex", "graph_id": "G1",
+                 "vertex": {"id": "v6", "label": "D", "x": 0.5, "y": 0.98}},
+                {"op": "add_edge", "graph_id": "G1",
+                 "edge": {"id": "e6", "from": "v3", "to": "v6", "direction": "undirected"}},
+            ],
+        )
+        graph = result["document"]["graphs"][0]
+        self.assertEqual(len(graph["vertices"]), 6)
+        self.assertEqual(len(graph["edges"]), 6)
+        self.assertEqual([row["id"] for row in graph["vertices"][:5]],
+                         [row["id"] for row in original["graphs"][0]["vertices"]])
+        self.assertEqual([row["id"] for row in graph["edges"][:5]],
+                         [row["id"] for row in original["graphs"][0]["edges"]])
+        self.assertEqual(graph["edges"][-1]["from"], "v3")
+        self.assertEqual(graph["edges"][-1]["to"], "v6")
+
+    def test_changing_graph_to_directed_synchronizes_every_edge(self):
+        result, _, _ = self.run_edit(
+            "把当前图改成有向图。",
+            [{"op": "update_graph", "graph_id": "G1",
+              "properties": {"directed": True}}],
+        )
+        graph = result["document"]["graphs"][0]
+        self.assertTrue(graph["directed"])
+        self.assertTrue(all(edge["direction"] == "forward" for edge in graph["edges"]))
+
+    def test_invalid_model_patch_never_returns_a_partially_modified_document(self):
+        observed = []
+
+        def completion(messages, **kwargs):
+            observed.append(True)
+            return model_reply([
+                {"op": "add_edge", "graph_id": "G1",
+                 "edge": {"id": "e-new", "from": "v1", "to": "missing", "direction": "undirected"}}
+            ])
+
+        result = generate_diagram({
+            "requirement": "增加一条连接到不存在顶点的边。",
+            "language": "zh-CN",
+            "history": [],
+            "current_document": deepcopy(DOCUMENT),
+        }, completion=completion, conversational=True)
+        self.assertTrue(observed)
+        self.assertNotEqual(result.get("action"), "edit")
+        self.assertNotIn("document", result)
+
+    def test_new_graph_generation_still_uses_local_constructor(self):
+        def unexpected(*args, **kwargs):
+            self.fail("A new supported graph must not use the edit model.")
+
+        result = generate_diagram({
+            "requirement": "生成一个五阶完全图。",
+            "language": "zh-CN",
+            "history": [],
+            "current_document": deepcopy(DOCUMENT),
+        }, completion=unexpected, conversational=True)
+        self.assertEqual(result["action"], "generate")
+        self.assertEqual(len(result["document"]["graphs"][0]["edges"]), 10)
+
+
+if __name__ == "__main__":
+    unittest.main()
