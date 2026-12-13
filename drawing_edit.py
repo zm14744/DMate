@@ -173,7 +173,7 @@ JSON 结构：
 
 严格规则：
 - 以最新用户要求为准；历史中的持续偏好和未撤销的纠错仍然有效。不要把已被纠正的旧要求恢复。
-- 当前画板 JSON 是事实来源。顶点和边的数组顺序就是“第几个”的顺序；ID、标签、端点、方向、权值、颜色和坐标必须以当前 JSON 为准。
+- 当前画板 JSON 是事实来源。selected_graph_id 是用户当前选中的图形 ID；用户说“当前图”“这个图”或未指明子图的“第几个顶点/边”时，优先在该图形中解析。只有用户明确指定其他图形时才编辑其他图形。顶点和边的数组顺序就是“第几个”的顺序；ID、标签、端点、方向、权值、颜色和坐标必须以当前 JSON 为准。
 - 必须保留所有未被明确要求修改的图形、子图、顶点、边、ID、标签、权值、方向、线型、颜色、坐标、路径、边界和其他字段。不得为了重新生成而重建或简化原图。
 - 修改只作用于被明确指向的对象。删除顶点时其关联边由程序自动删除；不要重复添加或删除。
 - 把图改为有向图时，用 update_graph 设置 directed=true；把图改为无向图时设置 directed=false。程序会同步调整所有边的方向。不要只改一部分边。
@@ -204,7 +204,7 @@ If a target or requested property is ambiguous or unsupported, return {"action":
 
 Rules:
 - Newer user instructions override older conflicting instructions; retain persistent preferences and unrevoked corrections.
-- The current canvas JSON is the source of truth. Vertex and edge array order defines ordinal references such as “the third vertex”.
+- The current canvas JSON is the source of truth. selected_graph_id is the graph currently selected by the user. For “the current graph”, “this graph”, or an ordinal vertex/edge without an explicit subgraph, resolve the target inside that selected graph. Only target another graph when the user explicitly identifies it. Vertex and edge array order defines ordinal references such as “the third vertex”.
 - Preserve every unmentioned graph, subgraph, vertex, edge, ID, label, weight, direction, style, color, coordinate, path, boundary, and other field. Never rebuild or simplify the canvas.
 - Modify only the explicitly targeted objects. Removing a vertex automatically removes its incident edges.
 - To change graph direction, update the graph-level directed property; the program synchronizes all edge directions.
@@ -377,7 +377,7 @@ def _validate_document(document):
     return document
 
 
-def edit_drawing(requirement, language, history, current_document, *, completion=None):
+def edit_drawing(requirement, language, history, current_document, *, selected_graph_id=None, completion=None):
     """Ask the configured text model for a patch, then apply and validate it."""
     if not isinstance(current_document, dict) or not isinstance(current_document.get("graphs"), list):
         raise DrawingEditError("invalid_drawing_edit_document", "当前画板内容无法读取，未应用修改。")
@@ -395,6 +395,7 @@ def edit_drawing(requirement, language, history, current_document, *, completion
     source = {
         "requirement": str(requirement or "").strip(),
         "document": current_document,
+        "selected_graph_id": selected_graph_id,
         "program_facts": inspect_drawing(current_document),
     }
     messages = [
