@@ -270,6 +270,45 @@ async function run(width) {
     await dialog.waitFor();
     assert.equal(await page.evaluate(()=>window.__drawingCanvasBefore===document.querySelector('.dge-overlay-viewport')),true);
 
+    const recolor='把第三个顶点改成红色。';
+    const recolorAnswer='已保留原图结构，将第三个顶点改为红色。';
+    const recolored=JSON.parse(JSON.stringify(generated.document));
+    recolored.graphs[0].vertices[2].color='red';
+    assist.enqueue({ok:true,action:'edit',answer:recolorAnswer,document:recolored});
+    await send(page,recolor);
+    await lastAnswer(page,recolorAnswer);
+    assert.deepEqual(assist.requests[3].current_document,generated.document);
+    assert.deepEqual(assist.requests[1].history,[
+      {role:'user',content:example},{role:'assistant',content:exampleAnswer}
+    ]);
+    generated=await drawingState(page);
+    assertSamePage(generated,initial);
+    assert.equal(generated.document.graphs.length,1,'An edit updates the current graph instead of appending a new one');
+    assert.equal(generated.document.graphs[0].vertices[2].color,'red');
+    assert.deepEqual(generated.document.graphs[0].edges,afterEdgeDrag.edges,
+      'Changing a vertex color preserves every edge and its manually adjusted path');
+
+    const straighten='把所有边改成直线。';
+    const straightenAnswer='已保留顶点颜色和连接关系，将所有边调整为直线。';
+    const straightened=JSON.parse(JSON.stringify(generated.document));
+    const verticesById=new Map(straightened.graphs[0].vertices.map(vertex=>[vertex.id,vertex]));
+    for(const edge of straightened.graphs[0].edges){
+      const from=verticesById.get(edge.from),to=verticesById.get(edge.to);
+      edge.path=[[from.x,from.y],[to.x,to.y]];
+    }
+    assist.enqueue({ok:true,action:'edit',answer:straightenAnswer,document:straightened});
+    await send(page,straighten);
+    await lastAnswer(page,straightenAnswer);
+    assert.deepEqual(assist.requests[2].current_document,generated.document);
+    assert.deepEqual(assist.requests[4].history.slice(-2),[
+      {role:'user',content:recolor},{role:'assistant',content:recolorAnswer}
+    ]);
+    generated=await drawingState(page);
+    assert.equal(generated.document.graphs[0].vertices[2].color,'red',
+      'A later geometry edit preserves the earlier vertex color');
+    assert.ok(generated.document.graphs[0].edges.every(edge=>edge.path.length===2),
+      'The straight-line edit updates paths without replacing the graph');
+
     const unclear='画一张课本里的蓝星关系图';
     const clarify='可以给一下题图或顶点和边的定义吗？';
     assist.enqueue({ok:true,action:'clarification',answer:clarify});
@@ -277,14 +316,14 @@ async function run(width) {
     await lastAnswer(page,clarify);
     assert.deepEqual((await drawingState(page)).document,generated.document,'Clarification leaves the drawing intact');
     assert.deepEqual(assist.requests[1].current_document,generated.document);
-    assert.deepEqual(assist.requests[1].history,[{role:'user',content:example},{role:'assistant',content:exampleAnswer}]);
+    assert.deepEqual(assist.requests[3].history,[{role:'user',content:example},{role:'assistant',content:exampleAnswer},{role:'user',content:recolor},{role:'assistant',content:recolorAnswer},{role:'user',content:straighten},{role:'assistant',content:straightenAnswer}]);
 
     const definition='就是 1、2、4 按整除关系的那个，画出来';
     const definitionAnswer='1 整除 2，2 整除 4，哈斯图省略 1 到 4 的传递边。';
     assist.enqueue({...graph('整除关系',['1','2','4'],[[0,1],[1,2]]),kind:'hasse',answer:definitionAnswer});
     await send(page,definition);
     await lastAnswer(page,definitionAnswer);
-    assert.equal(assist.requests[2].requirement,definition);
+    assert.equal(assist.requests[4].requirement,definition);
     assert.deepEqual(assist.requests[2].history.slice(-2),[
       {role:'user',content:unclear},{role:'assistant',content:clarify}
     ]);
@@ -310,7 +349,7 @@ async function run(width) {
     assist.enqueue({...graph('K3',['A','B','C'],[[0,1],[1,2],[2,0]]),answer:triangleAnswer});
     await send(page,triangle);
     await lastAnswer(page,triangleAnswer);
-    assert.deepEqual(assist.requests[4].current_document,afterDefinition.document,
+    assert.deepEqual(assist.requests[6].current_document,afterDefinition.document,
       'A later request receives all existing graphs and their positions');
     const appended=await drawingState(page);
     assertSamePage(appended,initial);
@@ -339,11 +378,11 @@ async function run(width) {
     await assertExportedCanvas(page,reopened);
     await entry.click();
     await lastAnswer(page,triangleAnswer);
-    assert.equal(await page.locator('.ddw-ai-transcript > .msg.ai').count(),5,'The same canvas retains its transcript');
-    assert.equal(assist.requests.length,5);
+    assert.equal(await page.locator('.ddw-ai-transcript > .msg.ai').count(),7,'The same canvas retains its transcript');
+    assert.equal(assist.requests.length,7);
     assert.deepEqual(assist.unexpected,[]);
     assert.deepEqual(errors,[],'No browser runtime errors');
-    console.log('PASS drawing assistant at width '+width+': appended graphs, separate bounds, undo, persistence, and read-only guidance');
+    console.log('PASS drawing assistant at width '+width+': appended graphs, in-place AI edits, context continuity, undo, persistence, and guidance');
   } catch(error) {
     console.error('Drawing state at failure:',JSON.stringify(await drawingState(page).catch(()=>null)));
     throw error;
