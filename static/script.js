@@ -17330,7 +17330,9 @@ function openGraphDrawing() {
     const drawingPersistence = persistent ? {
         initialGallery,
         save: async gallery => {
-            if (!isCloudSyncContextValid(owner, drawingContextVersion)) {
+            if (!accountState.authenticated || !accountState.username
+                || drawingStorageOwner() !== owner
+                || cloudSyncContextVersion !== drawingContextVersion) {
                 const error = new Error("账号状态已变化，请重新打开绘图。");
                 error.code = "CLOSED";
                 throw error;
