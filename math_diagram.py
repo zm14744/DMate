@@ -209,7 +209,7 @@ def _normalize_history(value):
 
 def _normalize_request(payload):
     language = normalize_language(payload.get("language") if isinstance(payload, dict) else None)
-    if not isinstance(payload, dict) or set(payload) - {"requirement", "language", "history", "current_document"}:
+    if not isinstance(payload, dict) or set(payload) - {"requirement", "language", "history", "current_document", "current_graph_id"}:
         raise MathDiagramError("invalid_math_diagram_request", "请描述需要生成的数学图。")
     requirement = payload.get("requirement")
     if not isinstance(requirement, str) or not requirement.strip():
@@ -227,7 +227,14 @@ def _normalize_request(payload):
             raise MathDiagramError("invalid_math_diagram_context", "当前画板内容无法读取，请重试。") from exc
         if len(encoded.encode()) > MAX_CONTEXT_DOCUMENT_BYTES:
             raise MathDiagramError("math_diagram_context_too_large", "当前画板内容过大，请先简化画板。", status=413)
-    return requirement.strip(), language, history, current_document
+    current_graph_id = payload.get("current_graph_id")
+    if current_graph_id is not None:
+        if (not isinstance(current_graph_id, str) or not current_graph_id
+                or current_document is None
+                or not any(isinstance(graph, dict) and graph.get("id") == current_graph_id
+                           for graph in current_document.get("graphs", []))):
+            raise MathDiagramError("invalid_math_diagram_context", "当前选中的图形无法读取，请重试。")
+    return requirement.strip(), language, history, current_document, current_graph_id
 
 
 def _title(spec):
@@ -1146,7 +1153,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
     """Use deterministic constructors for new graphs and validated AI patches for edits."""
     language = normalize_language(payload.get("language") if isinstance(payload, dict) else None)
     try:
-        requirement, language, history, current_document = _normalize_request(payload)
+        requirement, language, history, current_document, current_graph_id = _normalize_request(payload)
         if conversational:
             from drawing_guidance import DrawingGuidanceError, guide_drawing
             guidance_payload = {
@@ -1168,7 +1175,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 if _is_canvas_edit_request(requirement, history, current_document):
                     from drawing_edit import DrawingEditError, edit_drawing
                     try:
-                        return edit_drawing(requirement, language, history, current_document, completion=completion)
+                        return edit_drawing(requirement, language, history, current_document, selected_graph_id=current_graph_id, completion=completion)
                     except DrawingEditError as error:
                         raise MathDiagramError(error.code, error.message, status=error.status) from error
                 if _is_read_only_drawing_request(requirement, current_document):
