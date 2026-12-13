@@ -593,12 +593,14 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    if(issues.length)throw new Error(issues[0]||'AI 修改结果未通过画板验证，当前画板未改变。');
    if(typeof editor?.replaceDocument!=='function')throw new Error(uiText('画板尚未准备完成，请稍后重试。'));
    applyingAiDocument=true;
-   try{editor.replaceDocument(normalized,{currentGraphId:current.graphs[0]?.id});}
+   // Keep the editor's selected graph and viewport. replaceDocument records an
+   // undo snapshot, while omitting currentGraphId preserves the active graph.
+   try{editor.replaceDocument(normalized);}
    finally{applyingAiDocument=false;}
    page.document=clone(currentDocument());
    page.requirement=String(requestText||'').slice(0,2000);page.updatedAt=Date.now();
    requirement=page.requirement;
-   persist();syncChrome();editor.fitView?.();
+   persist();syncChrome();
    return page.id;
   }
   async function sendAiMessage(value){
