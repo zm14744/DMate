@@ -298,7 +298,7 @@ async function runCase(browser, width, theme, offline) {
     if (!await palette.evaluate(node => node.open)) await palette.locator(':scope > summary').click();
     await page.locator('[data-overlay-tool="select"]').waitFor({state:'visible'});
     await page.locator('[data-overlay-tool="select"]').click();
-    const vertex = await page.locator('.dge-overlay-node').first().boundingBox();
+    const vertex = await page.locator('.dge-overlay-node-hit').first().boundingBox();
     if (mobile(page)) await page.touchscreen.tap(vertex.x + vertex.width / 2, vertex.y + vertex.height / 2);
     else await page.mouse.click(vertex.x + vertex.width / 2, vertex.y + vertex.height / 2);
     await page.locator('.dge-selection-panel').waitFor({state:'visible'});
