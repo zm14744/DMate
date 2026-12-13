@@ -50,6 +50,7 @@ DOCUMENT_SCHEMA = {'type': 'object', 'required': ['body_text', 'graphs'], 'prope
                 'type': 'object', 'required': ['id'], 'properties': {
                     'id': _ID, 'label': _TEXT, 'display_label': {'type': 'string', 'maxLength': 16},
                     'position_description': {'type': 'string', 'maxLength': 160},
+                    'color': {'type': ['string', 'null'], 'enum': [None, 'red', 'blue', 'green', 'purple', 'orange', 'gray']},
                     'x': {'anyOf': [_DRAW_COORD, {'type': 'null'}]},
                     'y': {'anyOf': [_DRAW_COORD, {'type': 'null'}]}}}},
             'edges': {'type': 'array', 'maxItems': 300, 'items': _EDGE}}}}}}
