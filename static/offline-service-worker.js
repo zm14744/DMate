@@ -1,6 +1,6 @@
 "use strict";
-const CACHE_NAME = "dmate-offline-shell-v172";
-const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v171";
+const CACHE_NAME = "dmate-offline-shell-v173";
+const PREVIOUS_CACHE_NAME = "dmate-offline-shell-v172";
 const CACHE_READY = "/__dmate_offline_ready__/"+CACHE_NAME;
 const PRECACHE = [
   "/static/appearance-bootstrap.js?v=6",
@@ -13,7 +13,7 @@ const PRECACHE = [
   "/static/icons/dmate-app-v52-192.png",
   "/static/icons/dmate-app-v52-180.png",
   "/static/dmate-main.css?v=98",
-  "/static/graph-editor.css?v=29",
+  "/static/graph-editor.css?v=33",
   "/static/drawing-workspace.css?v=61",
   "/static/modal-chrome.css?v=4",
   "/static/concept-notebook.css?v=23",
@@ -37,14 +37,14 @@ const PRECACHE = [
   "/static/scrollbars.js?v=27",
   "/static/graph-editor-model.js",
   "/static/graph-editor-format.js?v=32",
-  "/static/graph-editor-overlay.js?v=47",
+  "/static/graph-editor-overlay.js?v=48",
   "/static/math-markdown.js?v=23",
   "/static/ai-answer-renderer.js?v=22",
   "/static/modal-text.js?v=53",
   "/static/delete-confirm.js",
   "/static/drawing-export.js?v=40",
-  "/static/graph-editor.js?v=57",
-  "/static/drawing-workspace.js?v=67",
+  "/static/graph-editor.js?v=58",
+  "/static/drawing-workspace.js?v=68",
   "/static/vendor/mathjax-3.2.2/es5/tex-svg.js",
   "/static/vendor/marked-15.0.12/marked.umd.js",
   "/static/vendor/dompurify-3.2.6/purify.min.js",
