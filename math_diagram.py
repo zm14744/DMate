@@ -1160,6 +1160,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
                 "document": current_document if current_document is not None else
                     _document("Drawing", False, False, [], []),
                 "requirement": requirement, "history": history, "language": language,
+                "selected_graph_id": current_graph_id,
             }
             try:
                 overview = example_type_list(requirement, language)
