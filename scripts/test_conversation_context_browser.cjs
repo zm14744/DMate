@@ -143,6 +143,25 @@ const textOf = messages => messages.map(message => message.content).join('\n');
   result=await build(crowded);
   for(const marker of ['OLD_GLOBAL_PREFERENCE','TASK_ORIGIN','CROWDED_LATEST_73','CROWDED_LATEST_74','CROWDED_LATEST_USER'])assert.ok(textOf(result.messages).includes(marker),marker+' survives >70 rounds');
   assert.ok(result.messages.length<=64);
+  const correctionHistory=[user(origin)];
+  for(let index=0;index<8;index++){
+   correctionHistory.push(user('不对，第'+index+'项应为'+(index+1)+'，旧值作废。BROWSER_CORRECTION_'+index));
+   correctionHistory.push(ai('已按更正处理 '+index));
+  }
+  for(let index=0;index<75;index++)correctionHistory.push(user('继续解释第'+index+'轮。'),ai('普通后续说明 '+index));
+  correctionHistory.push(user('继续，使用全部更正后的条件。'));
+  result=await build(correctionHistory);
+  for(let index=0;index<8;index++)assert.ok(textOf(result.messages).includes('BROWSER_CORRECTION_'+index),'correction '+index+' survives long browser history');
+  assert.ok(result.messages.length<=64);
+
+  const sharedPreference=user('本次对话中所有代码都使用 Python，不要使用其他语言。SHARED_PERSISTENT_CONTEXT');
+  result=await build([sharedPreference,problem('求 84 和 30 的最大公约数。OLD_MATH_TASK'),ai('OLD_MATH_ANSWER'),
+   user('请写一封关于课程调研的邮件。'),ai('邮件正文。CURRENT_WRITING_TASK_ANSWER'),user('继续')]);
+  assert.ok(textOf(result.messages).includes('SHARED_PERSISTENT_CONTEXT'),'shared persistent rules retain task-wide preferences');
+  assert.ok(textOf(result.messages).includes('CURRENT_WRITING_TASK_ANSWER'));
+  assert.ok(!textOf(result.messages).includes('OLD_MATH_TASK'),'an independent writing task cuts off old problem context');
+  assert.ok(!textOf(result.messages).includes('OLD_MATH_ANSWER'),'an independent writing task cuts off old answer context');
+
   const originLarge=origin+'甲'.repeat(18000);
   const correction='不对，撤销旧条件，使用新的输入数据。RECENT_CORRECTION'+'乙'.repeat(18000);
   const latestAnswer='按新的条件重新整理。RECENT_ASSISTANT'+'丙'.repeat(19000);
