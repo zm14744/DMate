@@ -491,6 +491,7 @@ jobs:
         if: matrix.suite == 'workspace'
         run: |
           mkdir -p artifacts/offline-workspace
+          node scripts/test_drawing_cloud_sync_browser.cjs
           node scripts/test_offline_workspace_browser.cjs
           node scripts/test_offline_records_browser.cjs
           node scripts/test_offline_study_browser.cjs
@@ -509,7 +510,6 @@ jobs:
           node scripts/test_online_backup_browser.cjs
           node scripts/test_textarea_autogrow_browser.cjs
           node scripts/test_drawing_async_persistence_browser.cjs
-          node scripts/test_drawing_cloud_sync_browser.cjs
           node scripts/test_service_worker_cache_browser.cjs
           # Apply offline network emulation to the service worker as well as its page.
           CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome node scripts/test_offline_auto_entry_browser.cjs
