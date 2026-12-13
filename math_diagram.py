@@ -1074,6 +1074,16 @@ def _is_canvas_edit_request(requirement, history, current_document):
         text, flags=re.I,
     )
     if explicit_edit:
+        refers_to_other_prior_graph = re.search(
+            r"之前提过|刚才提过|前面提到|上面提到|previously mentioned|mentioned earlier",
+            text, flags=re.I,
+        )
+        anchors_current_canvas = re.search(
+            r"当前|这个|这张|原图|现有|当前画板|当前图|此图|this graph|current canvas|existing graph",
+            text, flags=re.I,
+        )
+        if refers_to_other_prior_graph and not anchors_current_canvas:
+            return False
         return True
     starts_new = re.search(
         r"^(?:请|帮我|给我|现在)?\s*(?:新建|另画|再画一个|再生成一个|生成一个新|画一个新|"
