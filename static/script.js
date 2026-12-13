@@ -131,7 +131,8 @@ const CLOUD_SYNC_REQUEST_TIMEOUT_MS = 15000;
 const CLOUD_SYNC_BULK_TIMEOUT_MS = 120000;
 const CLOUD_SYNC_BULK_BYTES = 256 * 1024;
 const CLOUD_SYNC_INDICATOR_DELAY_MS = 650;
-const CLOUD_SYNC_PARTS = Object.freeze(["sessions", "learning"]);
+const CLOUD_SYNC_PARTS = Object.freeze(["sessions", "learning", "drawings"]);
+const DRAWING_GALLERY_STORAGE_PREFIX = "dmate:graph-gallery:v1::";
 let accountState = {
     configured: null,
     emailConfigured: null,
@@ -1395,7 +1396,7 @@ function isCloudSyncContextValid(owner, contextVersion) {
 function normalizeCloudParts(value) {
     const normalized = {};
     if (!value || typeof value !== "object") return normalized;
-    for (const key of ["sessions", "learning"]) {
+    for (const key of CLOUD_SYNC_PARTS) {
         const part = value[key];
         if (!part || typeof part !== "object") continue;
         const hash = typeof part.hash === "string" ? part.hash : "";
@@ -1421,7 +1422,7 @@ function computeChangedCloudParts(serverParts, localPartHashes) {
         ? localPartHashes
         : {};
     const changed = [];
-    for (const key of ["sessions", "learning"]) {
+    for (const key of CLOUD_SYNC_PARTS) {
         if (!normalized[key]) continue;
         if (normalized[key].hash !== String(localHashes[key] || "")) {
             changed.push(key);
@@ -1709,6 +1710,116 @@ function markSessionDeleted(sessionId) {
     );
 }
 
+function normalizeCloudDrawingGallery(value) {
+    if (value == null) return {version:2, activeId:"", pages:[], deletedPageIds:{}};
+    if (!value || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.pages)) {
+        throw new Error("云端绘图库格式无效，现有本机绘图未被覆盖");
+    }
+    const deletedPageIds = Object.create(null);
+    if (value.deletedPageIds && typeof value.deletedPageIds === "object" && !Array.isArray(value.deletedPageIds)) {
+        for (const [id, rawTime] of Object.entries(value.deletedPageIds)) {
+            const time = Number(rawTime);
+            if (id && Number.isFinite(time) && time > 0) deletedPageIds[id] = time;
+        }
+    }
+    const pages = value.pages.filter(page => page && typeof page.id === "string"
+        && page.document && typeof page.document === "object" && Array.isArray(page.document.graphs))
+        .map(page => ({...page, updatedAt:Number(page.updatedAt) || 0}));
+    if (pages.length > 50) throw new Error("绘图库超过 50 张，请先整理历史绘图后再同步");
+    const activeId = pages.some(page => page.id === value.activeId)
+        ? value.activeId : pages[0]?.id || "";
+    return {...value, version:2, activeId, pages, deletedPageIds};
+}
+
+function mergeCloudDrawingGalleries(localValue, remoteValue) {
+    const local = normalizeCloudDrawingGallery(localValue);
+    const remote = normalizeCloudDrawingGallery(remoteValue);
+    const deletedPageIds = Object.create(null);
+    for (const gallery of [remote, local]) {
+        for (const [id, time] of Object.entries(gallery.deletedPageIds || {})) {
+            deletedPageIds[id] = Math.max(Number(time) || 0, deletedPageIds[id] || 0);
+        }
+    }
+    const byId = new Map();
+    for (const page of [...remote.pages, ...local.pages]) {
+        const id = String(page.id);
+        if ((deletedPageIds[id] || 0) >= Number(page.updatedAt || 0)) continue;
+        const previous = byId.get(id);
+        if (!previous || Number(page.updatedAt || 0) >= Number(previous.updatedAt || 0)) {
+            const merged = {...(previous || {}), ...page};
+            const created = [previous?.createdAt, page.createdAt]
+                .map(Number).filter(time => Number.isFinite(time) && time > 0);
+            if (created.length) merged.createdAt = Math.min(...created);
+            byId.set(id, merged);
+        }
+    }
+    const pages = [...byId.values()];
+    if (pages.length > 50) throw new Error("两台设备的绘图历史合并后超过 50 张，请先删除不需要的绘图再同步");
+    const localActive = pages.some(page => page.id === local.activeId) ? local.activeId : "";
+    const remoteActive = pages.some(page => page.id === remote.activeId) ? remote.activeId : "";
+    return normalizeCloudDrawingGallery({
+        ...remote, ...local, version:2,
+        activeId:localActive || remoteActive || pages[0]?.id || "",
+        pages, deletedPageIds
+    });
+}
+
+function stableCloudValue(value) {
+    if (Array.isArray(value)) return value.map(stableCloudValue);
+    if (value && typeof value === "object") {
+        return Object.fromEntries(Object.keys(value).sort().map(key => [key, stableCloudValue(value[key])]));
+    }
+    return value;
+}
+
+function drawingGalleryContentKey(value) {
+    const gallery = normalizeCloudDrawingGallery(value);
+    const {activeId, ...content} = gallery;
+    content.pages = [...content.pages].sort((left, right) => left.id.localeCompare(right.id));
+    return JSON.stringify(stableCloudValue(content));
+}
+
+function drawingGalleryHasData(value) {
+    const gallery = normalizeCloudDrawingGallery(value);
+    return gallery.pages.length > 0 || Object.keys(gallery.deletedPageIds).length > 0;
+}
+
+function collectCloudDrawingGallery() {
+    if (!shouldPersistClientState()) return normalizeCloudDrawingGallery(null);
+    const owner = drawingStorageOwner();
+    const sameOwner = standaloneDrawingOwner === owner;
+    let raw = null;
+    if (sameOwner && !standaloneDrawingSessionState.galleryDirty && standaloneDrawingSessionState.gallery) {
+        raw = standaloneDrawingSessionState.gallery;
+    }
+    const key = DRAWING_GALLERY_STORAGE_PREFIX + encodeURIComponent(owner);
+    if (!raw) {
+        try { raw = localStorage.getItem(key); }
+        catch (_error) { throw new Error("无法读取本机绘图库，已暂停云同步以保护现有绘图"); }
+    }
+    if (!raw && sameOwner && standaloneDrawingSessionState.gallery) raw = standaloneDrawingSessionState.gallery;
+    if (raw) {
+        try { return normalizeCloudDrawingGallery(JSON.parse(raw)); }
+        catch (error) { throw new Error(error?.message || "本机绘图库无法读取，已暂停云同步以保护现有绘图"); }
+    }
+    let legacy = null;
+    if (sameOwner && standaloneDrawing) legacy = standaloneDrawing;
+    if (!legacy) {
+        try {
+            if (localStorage.getItem(DRAWING_STORAGE_KEY + ":owner") === owner) {
+                legacy = JSON.parse(localStorage.getItem(DRAWING_STORAGE_KEY));
+            }
+        } catch (_error) { throw new Error("旧版绘图无法读取，已暂停云同步以保护现有绘图"); }
+    }
+    if (legacy && Array.isArray(legacy.graphs)) {
+        return normalizeCloudDrawingGallery({version:2, activeId:"legacy-local", pages:[{
+            id:"legacy-local", name:legacy.graphs[0]?.name || "我的图形",
+            document:legacy, createdAt:0, updatedAt:0
+        }]});
+    }
+    return normalizeCloudDrawingGallery(null);
+}
+
 function collectCloudSnapshot() {
     sessions.forEach(session => ensureSessionMessageIds(session));
     return {
@@ -1728,7 +1839,8 @@ function collectCloudSnapshot() {
             wrongQuestions: (learningState.wrongQuestions || []).filter(item => (
                 item && !learningState.deletedWrongQuestionIds?.[String(item.id)]
             ))
-        }
+        },
+        drawings: collectCloudDrawingGallery()
     };
 }
 
@@ -1744,6 +1856,7 @@ function snapshotHasUserData(snapshot) {
     if (Array.isArray(learning?.events) && learning.events.length) return true;
     if (Array.isArray(learning?.wrongQuestions) && learning.wrongQuestions.length) return true;
     if (Array.isArray(learning?.conceptNotebook?.notes) && learning.conceptNotebook.notes.length) return true;
+    if (drawingGalleryHasData(snapshot.drawings)) return true;
     return false;
 }
 
@@ -1796,6 +1909,11 @@ function applyCloudSnapshot(snapshot, { selectionId = currentId, skipComposerTra
             })]);
         }
 
+        if (Object.prototype.hasOwnProperty.call(snapshot, "drawings")) {
+            const gallery = normalizeCloudDrawingGallery(snapshot.drawings);
+            updates.push([DRAWING_GALLERY_STORAGE_PREFIX + encodeURIComponent(drawingStorageOwner()), JSON.stringify(gallery)]);
+        }
+
         if (snapshot.learning && typeof snapshot.learning === "object") {
             const incoming = { ...snapshot.learning };
             if (window.DMateConceptNotebookModel) incoming.conceptNotebook = window.DMateConceptNotebookModel.merge(
@@ -1816,6 +1934,11 @@ function applyCloudSnapshot(snapshot, { selectionId = currentId, skipComposerTra
             throw new Error("同步会话无法载入");
         }
         if (nextLearning) learningState = nextLearning;
+        const drawingUpdate = updates.find(([key]) => key.startsWith(DRAWING_GALLERY_STORAGE_PREFIX));
+        if (drawingUpdate && standaloneDrawingOwner === drawingStorageOwner()) {
+            standaloneDrawingSessionState.gallery = drawingUpdate[1];
+            standaloneDrawingSessionState.galleryDirty = false;
+        }
         preserveActiveCloudSessionIdentities(previous.sessions);
         for (const sessionId of new Set([...ocrTasks.values()].map(task => sessionBusyKey(task.sessionId)))) {
             if (deletedSessionIds[sessionId]) discardSessionOcrTasks(sessionId);
@@ -2592,12 +2715,12 @@ async function pullLatestCloudSnapshot() {
         for (let attempt = 0; attempt < 3; attempt++) {
             const localRevision = Number(accountState.revision || 0);
             const localHashes = cloudAppliedPartHashes;
-            const knownHashes = Object.fromEntries(["sessions", "learning"]
+            const knownHashes = Object.fromEntries(CLOUD_SYNC_PARTS
                 .filter(key => /^[a-f0-9]{64}$/i.test(String(localHashes?.[key] || "")))
                 .map(key => [key, localHashes[key]]));
             const useDelta = cloudDeltaSyncSupported !== false;
             const query = useDelta
-                ? `/sync?sinceRevision=${localRevision}&parts=sessions,learning&knownHashes=${encodeURIComponent(JSON.stringify(knownHashes))}`
+                ? `/sync?sinceRevision=${localRevision}&parts=${CLOUD_SYNC_PARTS.join(",")}&knownHashes=${encodeURIComponent(JSON.stringify(knownHashes))}`
                 : "/sync?revisionOnly=1";
             const { data:head } = await accountFetch(query, options);
             cloudPartialSyncSupported = head.partialUpdates === true;
@@ -2631,10 +2754,10 @@ async function pullLatestCloudSnapshot() {
 
             const changedParts = localHashes
                 ? computeChangedCloudParts(manifest.parts, localHashes)
-                : ["sessions", "learning"];
+                : [...CLOUD_SYNC_PARTS];
             // A missing manifest or advertised section must never mark a
             // partially received snapshot as applied, even on a valid revision.
-            if (["sessions", "learning"].some(key =>
+            if (CLOUD_SYNC_PARTS.some(key =>
                 !/^[a-f0-9]{64}$/i.test(String(manifest.parts?.[key]?.hash || "")))) {
                 throw new Error("云端同步摘要不完整，稍后重试");
             }
@@ -3130,6 +3253,7 @@ function mergeCloudSnapshots(localSnapshot, remoteSnapshot) {
             conceptNotebook: window.DMateConceptNotebookModel
                 ? window.DMateConceptNotebookModel.merge(localLearning.conceptNotebook, remoteLearning.conceptNotebook)
                 : { notes: [], deleted: {} }},
+        drawings: mergeCloudDrawingGalleries(local.drawings, remote.drawings)
     };
 }
 
