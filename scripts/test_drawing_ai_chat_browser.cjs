@@ -312,12 +312,16 @@ async function run(width) {
     assert.ok(generated.document.graphs[0].edges.every(edge=>edge.path.length===2),
       'The straight-line edit updates paths without replacing the graph');
     const afterAiEdit=JSON.parse(JSON.stringify(generated.document));
+    await page.locator('.ddw-ai-dialog .modal-close-dot').click();
+    await page.locator('.ddw-ai-dialog').waitFor({state:'hidden'});
     await page.locator('[data-editor-undo]').click();
     assert.deepEqual((await drawingState(page)).document,recolored,
       'Undo restores the canvas state immediately before the last AI edit');
     await page.locator('[data-editor-redo]').click();
     assert.deepEqual((await drawingState(page)).document,afterAiEdit,
       'Redo restores the last AI edit without losing earlier vertex colors');
+    await page.locator('[data-drawing-ai-assistant]').click();
+    await page.locator('.ddw-ai-dialog').waitFor({state:'visible'});
 
     const unclear='画一张课本里的蓝星关系图';
     const clarify='可以给一下题图或顶点和边的定义吗？';
