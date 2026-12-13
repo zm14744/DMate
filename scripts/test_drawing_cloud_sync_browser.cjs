@@ -110,7 +110,8 @@ const pageRecord = (id,name,updatedAt) => ({id,name,createdAt:updatedAt-10,updat
     },{owner,key,localGallery,remoteGallery});
     assert.deepEqual(prepared.collected,['local-page','shared-page'],
       'The authenticated snapshot reads the gallery stored for this exact account');
-    assert.deepEqual(prepared.merged,['remote-page','shared-page','local-page']);
+    assert.deepEqual(prepared.merged,['shared-page','local-page','remote-page'],
+      'Merged history retains creation order across devices');
     assert.equal(prepared.sharedName,'本机较新版本',
       'The newest version of a drawing wins when two devices edited the same page');
     assert.equal(prepared.deletedPageKept,false,
