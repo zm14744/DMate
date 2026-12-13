@@ -2,7 +2,7 @@ import json
 import unittest
 from copy import deepcopy
 
-from math_diagram import generate_diagram
+from math_diagram import MathDiagramError, generate_diagram
 
 
 DOCUMENT = {
@@ -116,15 +116,14 @@ class DrawingEditTests(unittest.TestCase):
                  "edge": {"id": "e-new", "from": "v1", "to": "missing", "direction": "undirected"}}
             ])
 
-        result = generate_diagram({
-            "requirement": "增加一条连接到不存在顶点的边。",
-            "language": "zh-CN",
-            "history": [],
-            "current_document": deepcopy(DOCUMENT),
-        }, completion=completion, conversational=True)
+        with self.assertRaises(MathDiagramError):
+            generate_diagram({
+                "requirement": "增加一条连接到不存在顶点的边。",
+                "language": "zh-CN",
+                "history": [],
+                "current_document": deepcopy(DOCUMENT),
+            }, completion=completion, conversational=True)
         self.assertTrue(observed)
-        self.assertNotEqual(result.get("action"), "edit")
-        self.assertNotIn("document", result)
 
     def test_new_graph_generation_still_uses_local_constructor(self):
         def unexpected(*args, **kwargs):
