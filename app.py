@@ -1417,7 +1417,7 @@ def _normalize_sync_part_names(raw_value):
     else:
         return []
 
-    allowed = ("sessions", "learning", "appearance")
+    allowed = ("sessions", "learning", "drawings", "appearance")
     result = []
     seen = set()
     for raw in values:
@@ -1431,7 +1431,7 @@ def _normalize_sync_part_names(raw_value):
 def _sync_manifest_from_data(data):
     snapshot = data if isinstance(data, dict) else {}
     manifest = {}
-    for key in ("sessions", "learning", "appearance"):
+    for key in ("sessions", "learning", "drawings", "appearance"):
         section = snapshot.get(key)
         if section is None:
             payload = b"null"
@@ -2183,8 +2183,8 @@ def sync_user_data():
                     or int(raw_revision) > 9223372036854775807):
                 raise ValueError("invalid_revision")
             since_revision = int(raw_revision)
-            allowed = ("sessions", "learning", "appearance")
-            raw_parts = request.args.get("parts", "sessions,learning")
+            allowed = ("sessions", "learning", "drawings", "appearance")
+            raw_parts = request.args.get("parts", "sessions,learning,drawings")
             if len(raw_parts) > 128:
                 raise ValueError("invalid_parts")
             selected_parts = list(dict.fromkeys(part.strip() for part in raw_parts.split(",")))
@@ -2301,7 +2301,7 @@ def sync_user_data():
     partial_parts = None
     if "parts" in payload:
         raw_parts = payload.get("parts")
-        allowed_parts = {"sessions", "learning", "appearance"}
+        allowed_parts = {"sessions", "learning", "drawings", "appearance"}
         if (not isinstance(raw_parts, list) or not raw_parts
                 or any(not isinstance(part, str) or part not in allowed_parts for part in raw_parts)
                 or len(set(raw_parts)) != len(raw_parts)):
