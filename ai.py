@@ -11,7 +11,11 @@ import threading
 
 from PIL import Image, ImageOps, ImageEnhance, ImageFilter
 
-from teaching import teaching_prompt, _active_question_from_messages, extract_current_request
+from teaching import (teaching_prompt, _active_question_from_messages, extract_current_request,
+                      _looks_like_user_question_for_context)
+from exercise_intent import (is_persistent_context_requirement, is_context_correction,
+                             is_conversation_task, is_generic_continuation,
+                             references_prior_material)
 from proof_writing import proof_writing_prompt
 from server_i18n import normalize_language, localize_error_payload
 from graph_ocr_cleanup import ocr_is_label_dominated
@@ -367,32 +371,50 @@ def _failure(error):
     }
 
 
-_PERSISTENT_CONTEXT = re.compile(
-    r"(?:^|[\n。！？.!?；;])\s*(?:(?:请你?|我希望|麻烦|记住|注意)\s*)?(?:"
-    r"(?:本次|这次|整个|本轮)(?:对话|会话)(?:中|里|期间|都|一直|的所有)|"
-    r"(?:从现在开始|接下来|以后|今后|后续|往后|之后)(?:.{0,24})(?:都|一直|始终|保持|用|使用|不要|只|请)|"
-    r"(?:所有|每次|每条|每一条)(?:回答|回复|输出|讲解)|"
-    r"(?:please\s+)?(?:from now on|throughout (?:this|the) (?:chat|conversation)|"
-    r"for (?:all|every) (?:future )?(?:answers?|responses?|replies)|always (?:use|answer|respond|keep|write))\b)",
-    re.I,
-)
-
-
 def _has_persistent_requirement(content):
-    # Quotations and code describe material, not live conversational preferences.
     request = extract_current_request(content)
-    prose = re.sub(r"```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`|"
-                   r'"[^"\n]*"|“[^”]*”|「[^」]*」|『[^』]*』|‘[^’]*’', "", request)
-    return bool(_PERSISTENT_CONTEXT.search(prose))
+    return is_persistent_context_requirement(request)
+
+
+def _has_context_correction(content):
+    request = extract_current_request(content)
+    return is_context_correction(request)
+
+
+def _is_task_boundary_message(content):
+    request = extract_current_request(content).strip()
+    if (not request or _has_persistent_requirement(request)
+            or _has_context_correction(request)
+            or is_generic_continuation(request)
+            or references_prior_material(request)):
+        return False
+    return is_conversation_task(request) or _looks_like_user_question_for_context(request)
+
+
+def _current_task_start_index(messages):
+    users = [(index, item) for index, item in enumerate(messages)
+             if item.get("role") == "user"]
+    if not users:
+        return 0
+    latest_index, latest = users[-1]
+    if _is_task_boundary_message(latest.get("content", "")):
+        return latest_index
+    for index, item in reversed(users[:-1]):
+        if _is_task_boundary_message(item.get("content", "")):
+            return index
+    return 0
 
 
 def _current_task_messages(messages):
-    """Retain the live task, its nearest turn and explicit ongoing requirements."""
-    users = [item for item in messages if item.get("role") == "user"]
+    """Protect the active task, its recent corrections and explicit ongoing requirements."""
+    task_start = _current_task_start_index(messages)
+    task_messages = messages[task_start:]
+    users = [item for item in task_messages if item.get("role") == "user"]
+    all_users = [item for item in messages if item.get("role") == "user"]
     if not users:
         return []
     protected = [users[-1]]
-    active = _active_question_from_messages(messages)
+    active = _active_question_from_messages(task_messages)
     question = active[0] if active else ""
     if question:
         for item in reversed(users):
@@ -400,16 +422,22 @@ def _current_task_messages(messages):
                 if item is not protected[0]:
                     protected.append(item)
                 break
-    # Short corrections and references often depend on the immediately previous
-    # request/answer, even when no mathematical question could be classified.
-    # Keep their complete text rather than inventing a lossy automatic summary.
+    # Protect the nearest exchange only inside this task; a new independent
+    # request must not pin the previous task's last answer.
     for role in ("user", "assistant"):
-        previous = next((item for item in reversed(messages)
+        previous = next((item for item in reversed(task_messages)
                          if item.get("role") == role and item is not users[-1]), None)
         if (previous is not None and previous not in protected
                 and len(previous["content"]) <= message_char_limit(previous["content"])):
             protected.append(previous)
-    preferences = [item for item in users[:-1] if _has_persistent_requirement(item["content"])]
+    # Corrections are high-value task state. Keep the newest eight whole user
+    # corrections even when dozens of ordinary turns have followed them.
+    corrections = [item for item in users[:-1] if _has_context_correction(item["content"])]
+    for item in corrections[-8:]:
+        if item not in protected:
+            protected.append(item)
+    # Persistent preferences cross task boundaries by design.
+    preferences = [item for item in all_users[:-1] if _has_persistent_requirement(item["content"])]
     for item in preferences[-8:]:
         if item not in protected and len(item["content"]) <= message_char_limit(item["content"]):
             protected.append(item)

@@ -33,6 +33,36 @@ _CONVERSATION_TASK = [re.compile(pattern, re.I) for pattern in EXERCISE_INTENT_R
 
 _PRIOR_CONTEXT_REFERENCE = [re.compile(pattern, re.I) for pattern in EXERCISE_INTENT_RULES.get("prior_context_reference", [])]
 _SELF_CONTAINED_GRAPH = [re.compile(pattern, re.I) for pattern in EXERCISE_INTENT_RULES.get("self_contained_graph_definition", [])]
+_PERSISTENT_CONTEXT = [re.compile(pattern, re.I) for pattern in EXERCISE_INTENT_RULES.get("persistent_context", [])]
+_CONTEXT_CORRECTION = [re.compile(pattern, re.I) for pattern in EXERCISE_INTENT_RULES.get("context_correction", [])]
+
+
+def _mask_non_live_context(text):
+    value = unicodedata.normalize("NFKC", str(text or ""))
+    return re.sub(
+        r"```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`|"
+        r'"[^"\n]*"|“[^”]*”|「[^」]*」|『[^』]*』|‘[^’]*’',
+        "",
+        value,
+    )
+
+
+def is_persistent_context_requirement(text):
+    """Use the shared browser/server rules; quoted examples and code are inert."""
+    value = _mask_non_live_context(text)
+    return any(pattern.search(value) for pattern in _PERSISTENT_CONTEXT)
+
+
+def is_context_correction(text):
+    """Identify explicit user corrections without treating quoted examples as commands."""
+    value = _mask_non_live_context(text)
+    return any(pattern.search(value) for pattern in _CONTEXT_CORRECTION)
+
+
+def is_conversation_task(text):
+    """Shared task-boundary predicate for ordinary writing and information requests."""
+    value = unicodedata.normalize("NFKC", str(text or "")).strip()
+    return any(pattern.search(value) for pattern in _CONVERSATION_TASK)
 
 
 def references_prior_material(text):

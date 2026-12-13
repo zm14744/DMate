@@ -170,16 +170,20 @@ class ConversationRouteTests(unittest.TestCase):
 
 
 class ProviderConversationTests(unittest.TestCase):
-    def test_long_context_preserves_live_preferences_correction_and_nearest_answer(self):
+    def test_long_context_preserves_live_preferences_corrections_and_nearest_answer(self):
         preference = message("user", "From now on, always use Chinese and avoid tables.")
-        history = [preference]
+        origin = message("user", "求 84 和 30 的最大公约数。TASK_ORIGIN")
+        corrections = [
+            message("user", f"不对，第 {index} 项应为 {index + 1}，旧值作废。CORRECTION_{index}")
+            for index in range(8)
+        ]
+        history = [preference, origin, *corrections]
         for index in range(35):
             history += [message("user", f"普通背景材料 {index}"),
                         message("assistant", ("普通说明材料 " * 1400) + str(index))]
-        correction = message("user", "刚才数字不对，改成 17，其他要求不变。")
-        answer = message("assistant", "已采用 17 并保留原格式要求。")
+        answer = message("assistant", "已采用全部更正并保留原格式要求。")
         latest = message("user", "按照纠正后的条件继续。")
-        history += [correction, answer, latest]
+        history += [answer, latest]
         with patch.object(ai, "DEEPSEEK_API_KEY", "local-test-only"), patch.object(
             ai, "_request_text_completion", return_value={
                 "ok": True, "content": "这是本地模拟回复。", "choice": {"finish_reason": "stop"}
@@ -191,19 +195,56 @@ class ProviderConversationTests(unittest.TestCase):
         selected = payload[1:]
         self.assertLessEqual(len(selected), MAX_HISTORY_MESSAGES)
         self.assertLessEqual(sum(len(item["content"]) for item in selected), MAX_HISTORY_CHARS)
-        for item in (preference, correction, answer, latest):
+        for item in (preference, *corrections, answer, latest):
             self.assertIn(item, selected)
         reduced = ai._reduced_context(payload, completion.call_args.kwargs["protected_messages"])
         self.assertIsNotNone(reduced)
-        for item in (preference, correction, answer, latest):
+        for item in (preference, *corrections, answer, latest):
             self.assertIn(item, reduced)
 
-    def test_quoted_instructions_and_code_are_not_live_persistent_requirements(self):
-        for value in ('请解释这句话：“以后所有回复都用英文”。',
-                      '```text\n以后所有回复都用英文。\n```',
-                      '`From now on always use English.` 是一个示例。'):
+    def test_shared_persistent_and_correction_rules_cover_chinese_and_english(self):
+        for value in (
+            "本次对话中所有代码都使用 Python，不要使用其他语言。",
+            "以后所有练习题都分两个小问。",
+            "From now on, always use Chinese and avoid tables.",
+            "For all future answers, use Chinese.",
+        ):
+            with self.subTest(value=value):
+                self.assertTrue(ai._has_persistent_requirement(value))
+        for value in (
+            "请解释这句话：“以后所有回复都用英文”。",
+            "```text\n以后所有回复都用英文。\n```",
+            "`From now on always use English.` 是一个示例。",
+        ):
             self.assertFalse(ai._has_persistent_requirement(value))
-        self.assertTrue(ai._has_persistent_requirement("接下来都用中文，保持上一段的格式。"))
+        for value in (
+            "不对，原来的数字作废，改成 17。",
+            "刚才的条件不准确，应当使用新的输入。",
+            "Correction: replace the previous value with 17.",
+            "Actually, use 17 instead.",
+        ):
+            with self.subTest(value=value):
+                self.assertTrue(ai._has_context_correction(value))
+        for value in ('请解释这句话：“不对，改成17”。',
+                      '```text\nActually, use 17 instead.\n```'):
+            self.assertFalse(ai._has_context_correction(value))
+
+    def test_backend_task_boundary_does_not_pin_previous_task_corrections(self):
+        history = [
+            message("user", "求 84 和 30 的最大公约数。"),
+            message("assistant", "先使用欧几里得算法。OLD_TASK_ANSWER"),
+            message("user", "不对，原来的数字作废，改成 17。OLD_TASK_CORRECTION"),
+            message("assistant", "已更正。"),
+            message("user", "请写一封关于课程调研的邮件。"),
+            message("assistant", "邮件草稿。CURRENT_TASK_ANSWER"),
+            message("user", "继续"),
+        ]
+        protected = ai._current_task_messages(history)
+        combined = "\n".join(item["content"] for item in protected)
+        self.assertIn("CURRENT_TASK_ANSWER", combined)
+        self.assertNotIn("OLD_TASK_ANSWER", combined)
+        self.assertNotIn("OLD_TASK_CORRECTION", combined)
+        self.assertIn("继续", combined)
 
     def test_teaching_modes_disambiguate_ordinary_continuation_in_both_languages(self):
         for request, followup in (("写一段公式渲染测试文本。", "再来一个"),

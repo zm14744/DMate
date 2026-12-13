@@ -7102,7 +7102,15 @@ function isGenericConversationContinuation(text) {
 }
 
 function isPersistentConversationPreference(text) {
-    return /(?:以后|今后|从现在起|此后|本轮都|接下来都|所有回复|所有回答|每次|始终|一直用|请记住|from now on|for (?:all|every) (?:future )?(?:repl|answer)|always |throughout (?:this|the) conversation)/i.test(String(text || ""));
+    const classifier = window.DMateExerciseIntent;
+    if (typeof classifier?.isPersistentContext === "function") return classifier.isPersistentContext(text);
+    return /(?:以后|今后|从现在起|此后|本轮都|接下来都|所有回复|所有回答|所有代码|所有题目|每次|始终|一直用|请记住|from now on|for (?:all|every) (?:future )?(?:repl|answer)|always\s+(?:use|keep|write)|throughout (?:this|the) conversation)/i.test(String(text || ""));
+}
+
+function isConversationCorrection(text) {
+    const classifier = window.DMateExerciseIntent;
+    if (typeof classifier?.isContextCorrection === "function") return classifier.isContextCorrection(text);
+    return /(?:^|[，,。！？.!?；;])\s*(?:不对(?!称)|不是|错了|错误|有误|不准确|不正确|更正|纠正|修正|撤销|作废|取消|改成|改为|换成|替换成|替换为|应该是|应当是|实际是|实际应为)/i.test(String(text || ""));
 }
 
 function isIndependentConversationTask(text) {
@@ -7115,6 +7123,7 @@ function isContextDependentChatFollowUp(text) {
     return Boolean(window.DMateExerciseIntent?.referencesPriorMaterial(value))
         || isGenericConversationContinuation(value)
         || isPersistentConversationPreference(value)
+        || isConversationCorrection(value)
         || isQuestionNavigationFollowUp(value)
         || /^(?:继续|然后呢|下一步|为什么[。？?]?$|这一步|这个|这里|这段|这份|上述|上面|前面|刚才|之前|按(?:照)?(?:上|前|刚才)|根据(?:上|前|刚才)|仍然|还是|不对|不是|更正|纠正|改成|改用|换(?:个|一种)(?:写法|方式|表示)|用(?:中文|英文|英语|矩阵|大括号)|只给|先只|不要|别|再(?:讲|解释|说明|写|列|展开))/.test(value)
         || /(?:上面|前面|刚才|之前|原来|同样|同一)(?:的)?(?:要求|格式|回答|内容|例子|条件|结论|定义|写法|方式)/.test(value)
@@ -7154,6 +7163,7 @@ function conversationTaskStartIndex(session, latestIndex) {
         // new problem or an explicit topic reset creates a hard history boundary.
         if (!followsPrior
             && (looksLikeActualLearningProblem(message)
+                || isIndependentConversationTask(message.text)
                 || /(?:换个话题|换个主题|换一个话题|开始新(?:任务|话题)|另一个问题|忘掉前面|不要管前面|new topic|switch (?:the )?topic|unrelated question|start (?:a )?new task)/i.test(message.text))) return index;
     }
     return first;
@@ -14762,6 +14772,11 @@ function boundedConversationMessages(history, latest, taskStart) {
     for (const entry of [...history].reverse()) {
         if (entry.role === "user" && isPersistentConversationPreference(entry.content)) add(entry);
     }
+    // A correction changes the live task state; pin the newest eight so a long
+    // explanation cannot silently push the corrected condition out of context.
+    const corrections = history.filter(entry => entry.role === "user"
+        && entry.index >= taskStart && isConversationCorrection(entry.content));
+    for (const entry of corrections.slice(-8).reverse()) add(entry);
     for (const entry of [...history].reverse()) add(entry);
     return [...selected.values()].sort((left, right) => left.index - right.index)
         .map(({ role, content }) => ({ role, content }));
