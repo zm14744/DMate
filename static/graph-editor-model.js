@@ -492,7 +492,9 @@
                     edge.direction = enabled ? 'forward' : 'undirected';
                 });
                 if (type === 'weighted') graph.edges.forEach(edge => {
-                    if (!enabled || edge.weight === undefined) edge.weight = null;
+                    // Selecting either weighted mode starts with empty values;
+                    // users add weights explicitly to individual edges.
+                    edge.weight = null;
                 });
             }),
             setEdgePath: (gid, eid, path) => change(draft => {
