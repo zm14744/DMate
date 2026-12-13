@@ -627,8 +627,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    aiRequest={pageId:selectedPage,pendingMessageId:pendingMessage.id};
    persist();renderAiTranscript(true);
    const isCurrent=()=>!destroyed&&host.isConnected&&epoch===aiEpoch&&activeId===selectedPage
-    &&fingerprint(currentDocument())===snapshotKey
-    &&(editor?.getCurrentGraphId?.()||null)===selectedGraphId;
+    &&fingerprint(currentDocument())===snapshotKey;
    try{
     const language=root.DMateI18n?.getLanguage?.()||doc.documentElement.lang||'zh-CN';
     if(!root.DMateMathDiagram?.assist)throw new Error(uiText('数学图助手未加载，请刷新后重试。','The diagram assistant is not loaded. Refresh and try again.'));
@@ -639,6 +638,11 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      pendingMessage.content=result.answer||uiText('已在当前画板生成「'+result.title+'」。','Generated “'+result.title+'” on the current canvas.');
      pendingMessage.kind='generated';
     }else if(result.action==='edit'){
+     if((editor?.getCurrentGraphId?.()||null)!==selectedGraphId){
+      pendingMessage.content=uiText('处理期间当前选中的图形发生了变化，未应用修改。请重新发送本次要求。',
+       'The selected graph changed while the request was running. Nothing was changed; please send the request again.');
+      pendingMessage.kind='error';pendingMessage.status='error';page.updatedAt=Date.now();persist();return;
+     }
      applyEditedDocument(result.document,text);
      pendingMessage.content=result.answer||uiText('已按要求修改当前画板。','The current drawing has been updated as requested.');
      pendingMessage.kind='edited';
