@@ -215,8 +215,16 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                 const [x, y] = points.get(vertex.id), label = vertex.label ?? vertex.display_label ?? '未命名 ' + (index + 1);
                 const group = svgElement('g', { class: 'dge-visual-node' + (selectedNodes.has(vertex.id) ? ' is-selected' : ''), tabindex: 0, role: 'button', 'aria-label': '选择节点 ' + label });
                 if (label.length > 12) group.append(svgElement('title', {}, label));
-                group.append(svgElement('circle', { cx: x, cy: y, r: 18 }),
-                    svgElement('text', { x, y: y + 5, 'text-anchor': 'middle' }, label.length > 12 ? label.slice(0, 11) + '…' : label));
+                const vertexColors = { red: '#dc2626', blue: '#2563eb', green: '#15803d', purple: '#9333ea', orange: '#d97706', gray: '#64748b' };
+                const vertexColor = vertexColors[vertex.color];
+                const circle = svgElement('circle', {
+                    cx: x, cy: y, r: 18, fill: vertexColor || '#ffffff',
+                    stroke: vertexColor || '#64748b'
+                });
+                const nodeText = svgElement('text', { x, y: y + 5, 'text-anchor': 'middle' },
+                    label.length > 12 ? label.slice(0, 11) + '…' : label);
+                if (vertexColor) nodeText.style.fill = '#ffffff';
+                group.append(circle, nodeText);
                 const choose = () => { selectedNodes.has(vertex.id) ? selectedNodes.delete(vertex.id) : selectedNodes.add(vertex.id); render(); };
                 if (!options.previewOnly) { group.addEventListener('click', choose); group.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); } }); }
                 else { group.removeAttribute('tabindex'); group.removeAttribute('role'); }
@@ -283,6 +291,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                     value => model.updateEdges(graph.id, ids, 'weight', weightValue(value)))));
                 aside.append(field('名称', input(edge.edge_label, '当前边名称',
                     value => model.updateEdges(graph.id, ids, 'edge_label', value || null))));
+                aside.append(field('线型', select([['', '默认'], ['solid', '实线'], ['dashed', '虚线'], ['dotted', '点线']], edge.style ?? '', '当前边线型',
+                    value => model.updateEdges(graph.id, ids, 'style', value || null))));
+                aside.append(field('颜色', select([['', '默认'], ['red', '红色'], ['blue', '蓝色'], ['green', '绿色'], ['purple', '紫色'], ['orange', '橙色'], ['gray', '灰色']], edge.color ?? '', '当前边颜色',
+                    value => model.updateEdges(graph.id, ids, 'color', value || null))));
                 aside.append(button('删除这条边', () => {
                     model.deleteEdges(graph.id, ids); selectedEdge = null;
                 }, 'dge-danger'));
@@ -290,6 +302,9 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                 aside.setAttribute('aria-label',uiText('顶点的属性','Vertex properties'));
                 aside.append(field('名称', input(selectedNode.label ?? selectedNode.display_label, '当前顶点名称',
                     value => model.renameVertex(graph.id, selectedNode.id, value))));
+                aside.append(field('颜色', select([['', '默认'], ['red', '红色'], ['blue', '蓝色'], ['green', '绿色'], ['purple', '紫色'], ['orange', '橙色'], ['gray', '灰色']],
+                    selectedNode.color ?? '', '当前顶点颜色',
+                    value => model.updateVertex(graph.id, selectedNode.id, 'color', value || null))));
                 aside.append(button('删除这个顶点', () => {
                     model.deleteVertices(graph.id, [selectedNode.id]); selectedNodes.clear();
                 }, 'dge-danger'));
