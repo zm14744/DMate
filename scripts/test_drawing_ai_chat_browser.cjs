@@ -281,6 +281,8 @@ async function run(width) {
     await send(page,recolor);
     await lastAnswer(page,recolorAnswer);
     assert.deepEqual(assist.requests[1].current_document,generated.document);
+    assert.equal(assist.requests[1].current_graph_id,generated.document.graphs[0].id,
+      'The AI receives the graph currently selected in the canvas');
     assert.deepEqual(assist.requests[1].history,[
       {role:'user',content:example},{role:'assistant',content:exampleAnswer}
     ]);
