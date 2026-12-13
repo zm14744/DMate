@@ -2552,7 +2552,7 @@ async function accountFetch(url, options = {}) {
     }
 }
 
-function scheduleCloudSync(parts = CLOUD_SYNC_PARTS) {
+function scheduleCloudSync(parts = ["sessions", "learning"]) {
     if (cloudApplyingSnapshot) return;
     // 用户做出新的修改后，可以重新尝试之前超限的上传。
     cloudSyncCapacityRetryAt = 0;
@@ -11361,7 +11361,7 @@ function semanticContextForRequest(session, targetCandidate, apiMessages, option
     return contexts || context;
 }
 
-function saveState({sync = true, parts = CLOUD_SYNC_PARTS} = {}) {
+function saveState({sync = true, parts = ["sessions", "learning"]} = {}) {
     sessions.forEach(session => ensureSessionMessageIds(session));
     const persistedSessions = sessions.map(committedChatSession);
     if (shouldPersistClientState()) {
