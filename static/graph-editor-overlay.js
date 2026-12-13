@@ -3,6 +3,7 @@
 const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
 const NS='http://www.w3.org/2000/svg',clamp=x=>Math.max(0,Math.min(1,x)),unit=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
 const E=(d,t,a={})=>{const n=d.createElementNS(NS,t);for(const [k,v] of Object.entries(a))n.setAttribute(k,String(v));return n;};
+const PALETTE={red:'#dc2626',blue:'#2563eb',green:'#15803d',purple:'#9333ea',orange:'#d97706',gray:'#64748b'};
 function nearestRegionBoundary(points,anchor,metric){
  let nearest=null;
  const [sx,sy]=metric,x=anchor[0]*sx,y=anchor[1]*sy;
@@ -515,7 +516,7 @@ function mount(host,o){
    hit.style.strokeWidth=(touch?44:18)/scale+'px';group.append(hit);
    const halos=[],strokes=[],runs=[];let traversed=0;
    for(let j=0;j<drawPoints.length-1;j++){
-    const from=drawPoints[j],to=drawPoints[j+1],midpoint=[(from[0]+to[0])/(2*w),(from[1]+to[1])/(2*h)],ink=inkAt(midpoint),previous=runs.at(-1);
+    const from=drawPoints[j],to=drawPoints[j+1],midpoint=[(from[0]+to[0])/(2*w),(from[1]+to[1])/(2*h)],ink=PALETTE[e.color]||inkAt(midpoint),previous=runs.at(-1);
     if(previous?.ink===ink)previous.points.push(to);else runs.push({ink,points:[from,to],offset:traversed});
     traversed+=Math.hypot(to[0]-from[0],to[1]-from[1]);
    }
@@ -557,7 +558,7 @@ function mount(host,o){
   }
   for(const [i,v] of g.vertices.entries()){
    const p=px(coords.get(v.id)),normalized=[p[0]/w,p[1]/h],ink=inkAt(normalized),
-         haloInk=oppositeInk(ink),
+         nodeInk=PALETTE[v.color]||ink,haloInk=oppositeInk(nodeInk),
          gNode=E(d,'g',{'data-vertex-id':v.id,class:'dge-overlay-node'+(!finite(v.x)||!finite(v.y)?' is-estimated':'')+(isSelectedGraph&&o.nodeSelected?.().has(v.id)?' is-selected':'')});
    if(interactive&&isSelectedGraph&&s.mode==='edge'){
     const pending=s.start===v.id,ring=E(d,'circle',{cx:p[0],cy:p[1],r:endpointTarget/scale,
@@ -570,7 +571,7 @@ function mount(host,o){
    const halo=E(d,'circle',{cx:p[0],cy:p[1],r:dotRadius+2/scale,class:'dge-overlay-dot-halo'});
    halo.style.fill='none';halo.style.stroke=o.drawingOnly?'none':haloInk;halo.style.strokeWidth=(3/scale)+'px';gNode.append(halo);
    const dot=E(d,'circle',{cx:p[0],cy:p[1],r:dotRadius,class:'dge-overlay-dot'});
-   dot.dataset.ink=ink;dot.style.fill=ink;dot.style.stroke=o.drawingOnly?'none':haloInk;
+   dot.dataset.ink=nodeInk;dot.style.fill=nodeInk;dot.style.stroke=o.drawingOnly?'none':haloInk;
    dot.style.strokeWidth=(isSelectedGraph&&o.nodeSelected?.().has(v.id)?3:2)/scale+'px';gNode.append(dot);
    const t=E(d,'text',{x:p[0]+labelOffset,y:p[1]-labelOffset,class:'dge-overlay-label'});
    t.setAttribute('data-i18n-content','');t.textContent=v.label||v.display_label||'未命名'+(i+1);t.style.fontSize=labelSize+'px';
