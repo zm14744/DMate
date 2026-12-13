@@ -277,7 +277,7 @@ async function run(width) {
     assist.enqueue({ok:true,action:'edit',answer:recolorAnswer,document:recolored});
     await send(page,recolor);
     await lastAnswer(page,recolorAnswer);
-    assert.deepEqual(assist.requests[3].current_document,generated.document);
+    assert.deepEqual(assist.requests[1].current_document,generated.document);
     assert.deepEqual(assist.requests[1].history,[
       {role:'user',content:example},{role:'assistant',content:exampleAnswer}
     ]);
@@ -315,7 +315,7 @@ async function run(width) {
     await send(page,unclear);
     await lastAnswer(page,clarify);
     assert.deepEqual((await drawingState(page)).document,generated.document,'Clarification leaves the drawing intact');
-    assert.deepEqual(assist.requests[1].current_document,generated.document);
+    assert.deepEqual(assist.requests[3].current_document,generated.document);
     assert.deepEqual(assist.requests[3].history,[{role:'user',content:example},{role:'assistant',content:exampleAnswer},{role:'user',content:recolor},{role:'assistant',content:recolorAnswer},{role:'user',content:straighten},{role:'assistant',content:straightenAnswer}]);
 
     const definition='就是 1、2、4 按整除关系的那个，画出来';
