@@ -17308,12 +17308,55 @@ function openGraphDrawing() {
     const persistent = shouldPersistClientState();
     const galleryStorageKey = DRAWING_GALLERY_STORAGE_PREFIX + encodeURIComponent(owner);
     let galleryBefore = null;
+    let initialGallery;
     if (persistent) {
         try {
-            const raw = localStorage.getItem(galleryStorageKey);
-            galleryBefore = raw ? drawingGalleryContentKey(JSON.parse(raw)) : "";
-        } catch (_error) {}
+            const draft = standaloneDrawingSessionState.galleryDirty
+                ? standaloneDrawingSessionState.gallery : null;
+            const raw = draft || localStorage.getItem(galleryStorageKey);
+            if (raw) {
+                initialGallery = JSON.parse(raw);
+                galleryBefore = drawingGalleryContentKey(initialGallery);
+            } else {
+                galleryBefore = "";
+            }
+        } catch (_error) {
+            // Let the workspace show its normal read/persistence warning; do not
+            // silently substitute a blank gallery for unreadable account data.
+            initialGallery = undefined;
+        }
     }
+    const drawingPersistence = persistent ? {
+        initialGallery,
+        save: async gallery => {
+            if (!isCloudSyncContextValid(owner, cloudSyncContextVersion)) {
+                const error = new Error("账号状态已变化，请重新打开绘图。");
+                error.code = "CLOSED";
+                throw error;
+            }
+            const serialized = JSON.stringify(gallery);
+            // Keep the same per-account local cache as the existing drawing
+            // history, then feed the exact committed snapshot into account sync.
+            standaloneDrawingSessionState.gallery = serialized;
+            standaloneDrawingSessionState.galleryDirty = true;
+            try {
+                localStorage.setItem(galleryStorageKey, serialized);
+                standaloneDrawingSessionState.galleryDirty = false;
+                standaloneDrawingSessionState.gallerySaveFailed = false;
+            } catch (cause) {
+                const error = new Error("绘图本机缓存写入失败。");
+                error.code = cause?.name === "QuotaExceededError" ? "QUOTA_EXCEEDED" : "STORAGE_BLOCKED";
+                error.cause = cause;
+                // The in-memory gallery remains available to the existing
+                // cloud snapshot collector, so a local quota failure need not
+                // discard the user's drawing.
+                scheduleCloudSync(["drawings"]);
+                throw error;
+            }
+            scheduleCloudSync(["drawings"]);
+            return true;
+        }
+    } : undefined;
     if (!standaloneDrawing && persistent) {
         try {
             const legacyOwner = localStorage.getItem(DRAWING_STORAGE_KEY + ":owner");
@@ -17335,12 +17378,16 @@ function openGraphDrawing() {
         ocrEditorTaskId = null; ocrReviewInProgress = false;
         if (persistent && drawingStorageOwner() === owner) {
             try {
-                const raw = localStorage.getItem(galleryStorageKey);
+                const raw = standaloneDrawingSessionState.galleryDirty
+                    ? standaloneDrawingSessionState.gallery : localStorage.getItem(galleryStorageKey);
                 const galleryChanged = (raw ? drawingGalleryContentKey(JSON.parse(raw)) : "") !== galleryBefore;
                 if (galleryChanged) scheduleCloudSync(["drawings"]);
                 else if (cloudInitialSyncPending) scheduleCloudSync(["drawings"]);
                 else if (cloudPendingDirtyParts.size) scheduleCloudSync([...cloudPendingDirtyParts]);
             } catch (_error) {}
+            // A remote device may have changed the gallery while this editor
+            // was open. Pull immediately now that its in-memory owner is released.
+            requestCloudLivePollNow();
         }
         close.setAttribute("aria-label", "关闭图形识别编辑器");
         refreshInputAvailability();
@@ -17351,6 +17398,7 @@ function openGraphDrawing() {
         ocrEditorController = workspace?.mount ? workspace.mount(mount, {
             storageKey: "dmate:graph-gallery:v1::" + encodeURIComponent(owner),
             persistent,
+            persistence: drawingPersistence,
             createBlankIfEmpty: true,
             sessionState: standaloneDrawingSessionState,
             legacyDocument: cloneOcrDocument(standaloneDrawing),
