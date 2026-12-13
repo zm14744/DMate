@@ -232,7 +232,8 @@
                     language,
                     history: Array.isArray(context.history) ? context.history : [],
                     current_document: context.currentDocument && typeof context.currentDocument === 'object'
-                        ? context.currentDocument : null
+                        ? context.currentDocument : null,
+                    current_graph_id: typeof context.currentGraphId === 'string' ? context.currentGraphId : null
                 }),
                 signal
             });
