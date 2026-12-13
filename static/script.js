@@ -1790,7 +1790,7 @@ function collectCloudDrawingGallery() {
     const owner = drawingStorageOwner();
     const sameOwner = standaloneDrawingOwner === owner;
     let raw = null;
-    if (sameOwner && !standaloneDrawingSessionState.galleryDirty && standaloneDrawingSessionState.gallery) {
+    if (sameOwner && standaloneDrawingSessionState.galleryDirty && standaloneDrawingSessionState.gallery) {
         raw = standaloneDrawingSessionState.gallery;
     }
     const key = DRAWING_GALLERY_STORAGE_PREFIX + encodeURIComponent(owner);
@@ -1879,6 +1879,9 @@ function applyCloudSnapshot(snapshot, { selectionId = currentId, skipComposerTra
     // editing starts. Keep the draft's original objects until it is closed;
     // the existing dirty-sync retry will then apply remote edits/deletions.
     if (window.DMateChatEditDraft?.snapshot() || sessions.some(pendingChatMessageEdit)) return false;
+    // A mounted drawing editor owns an in-memory page array. Never replace its
+    // backing gallery from a cloud merge until that editor has committed/closed.
+    if (ocrEditorTaskId === "standalone-drawing" && Object.prototype.hasOwnProperty.call(snapshot, "drawings")) return false;
     cloudApplyingSnapshot = true;
     const previous = { sessions, currentId, deletedSessionIds, learningState };
     const written = [];
@@ -17320,7 +17323,10 @@ function openGraphDrawing() {
         ocrEditorTaskId = null; ocrReviewInProgress = false;
         if (persistent && drawingStorageOwner() === owner) {
             try {
-                if (localStorage.getItem(galleryStorageKey) !== galleryBefore) scheduleCloudSync(["drawings"]);
+                const galleryChanged = localStorage.getItem(galleryStorageKey) !== galleryBefore;
+                if (galleryChanged) scheduleCloudSync(["drawings"]);
+                else if (cloudInitialSyncPending) scheduleCloudSync(["drawings"]);
+                else if (cloudPendingDirtyParts.size) scheduleCloudSync([...cloudPendingDirtyParts]);
             } catch (_error) {}
         }
         close.setAttribute("aria-label", "关闭图形识别编辑器");
