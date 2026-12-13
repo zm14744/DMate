@@ -253,6 +253,11 @@ def _guide_drawing(payload, *, completion=None):
     source, digest = normalize_request(payload)
     history = source.pop('history', [])
     source['program_facts'] = inspect_drawing(source['document'])
+    selected_graph_id = source.get('selected_graph_id')
+    source['selected_graph_facts'] = next(
+        (facts for facts in source['program_facts'] if facts['graph_id'] == selected_graph_id),
+        None,
+    ) if selected_graph_id else None
     if not _ACTIVE.acquire(blocking=False):
         raise DrawingGuidanceError('drawing_guidance_busy', '画图指导服务繁忙，请稍后重试。', status=429)
     try:
