@@ -63,6 +63,7 @@ def _schema():
 
 _ERRORS_EN = {
     '画图内容无法读取，请重新打开这张画图。': 'The drawing could not be read. Reopen it and try again.',
+    '当前选中的图形无法读取，请重新选择后重试。': 'The selected graph could not be read. Select it again and retry.',
     '请提交当前画图和本次要求。': 'Submit the current drawing and your request.',
     '画图要求不能超过2000字。': 'The drawing request cannot exceed 2,000 characters.',
     '画图内容过大，请分开咨询。': 'The drawing is too large. Analyze it in smaller parts.',
