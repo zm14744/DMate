@@ -50,7 +50,7 @@ def _schema():
     from graph_confirmation import DOCUMENT_SCHEMA
     schema = copy.deepcopy(DOCUMENT_SCHEMA)
     graph = schema['properties']['graphs']['items']
-    schema['properties']['graphs']['maxItems'] = 16
+    schema['properties']['graphs']['maxItems'] = 64
     graph['properties']['vertices']['minItems'] = 0
     graph['properties']['vertices']['items']['properties']['color'] = {
         'type': ['string', 'null'], 'enum': [None, 'red', 'blue', 'green', 'purple', 'orange', 'gray']
