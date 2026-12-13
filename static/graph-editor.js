@@ -818,6 +818,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
         });
         render();
         return { getDocument: model.getDocument, getIsQuestion: () => isQuestion,
+            getCurrentGraphId: () => currentGraph,
             validate: model.validate,
             replaceDocument: (value, {currentGraphId} = {}) => {
                 const canonical = (useOverlay || options.previewOnly) && modelApi.ensureAnonymousLabels
