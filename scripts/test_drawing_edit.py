@@ -148,14 +148,20 @@ class DrawingEditTests(unittest.TestCase):
         def unexpected(*args, **kwargs):
             self.fail("A new supported graph must not use the edit model.")
 
-        result = generate_diagram({
-            "requirement": "生成完全图 K5。",
-            "language": "zh-CN",
-            "history": [],
-            "current_document": deepcopy(DOCUMENT),
-        }, completion=unexpected, conversational=True)
-        self.assertEqual(result["action"], "generate")
-        self.assertEqual(len(result["document"]["graphs"][0]["edges"]), 10)
+        for requirement, vertices, edges in (
+            ("生成完全图 K5。", 5, 10),
+            ("在当前画板里添加一个完全图 K3。", 3, 3),
+        ):
+            with self.subTest(requirement=requirement):
+                result = generate_diagram({
+                    "requirement": requirement,
+                    "language": "zh-CN",
+                    "history": [],
+                    "current_document": deepcopy(DOCUMENT),
+                }, completion=unexpected, conversational=True)
+                self.assertEqual(result["action"], "generate")
+                self.assertEqual(len(result["document"]["graphs"][0]["vertices"]), vertices)
+                self.assertEqual(len(result["document"]["graphs"][0]["edges"]), edges)
 
 
 if __name__ == "__main__":
