@@ -648,7 +648,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }catch(_){persistError='历史绘图暂时无法读取，当前绘图仍可编辑和导出。';}
   if(!restoredGallery){
    const legacy=meaningfulDocument(options.legacyDocument)?clone(options.legacyDocument):null;
-   if(legacy){pages=[{id:id(),name:'我的图形',document:legacy,requirement:'',createdAt:Date.now(),updatedAt:Date.now()}];activeId=pages[0].id;}
+   if(legacy){pages=[{id:'legacy-local',name:'我的图形',document:legacy,requirement:'',createdAt:Date.now(),updatedAt:Date.now()}];activeId=pages[0].id;}
   }
   // Older blank pages kept the generic graph title after receiving a page number.
   if(restoredGallery)for(const p of pages)if(/^绘图\s*\d+$/.test(p.name)&&p.document.graphs.length===1&&p.document.graphs[0].name==='我的图形')p.document.graphs[0].name=p.name;
