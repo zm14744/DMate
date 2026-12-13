@@ -1917,6 +1917,11 @@ function applyCloudSnapshot(snapshot, { selectionId = currentId, skipComposerTra
 
         if (Object.prototype.hasOwnProperty.call(snapshot, "drawings")) {
             const gallery = normalizeCloudDrawingGallery(snapshot.drawings);
+            const localGallery = collectCloudDrawingGallery();
+            if (localGallery.pages.some(page => page.id === localGallery.activeId)
+                && gallery.pages.some(page => page.id === localGallery.activeId)) {
+                gallery.activeId = localGallery.activeId;
+            }
             updates.push([DRAWING_GALLERY_STORAGE_PREFIX + encodeURIComponent(drawingStorageOwner()), JSON.stringify(gallery)]);
         }
 
