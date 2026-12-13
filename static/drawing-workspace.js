@@ -118,7 +118,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      const {message}=source[i];if(message.role!=='user')continue;
      const text=String(message.content||'').trim();
      if(!followup(text)){
-      taskStart=i;
+      taskStart=source[i].index;
       if(taskBoundary(text))break;
      }
     }
