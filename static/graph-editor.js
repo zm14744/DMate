@@ -217,10 +217,11 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                 if (label.length > 12) group.append(svgElement('title', {}, label));
                 const vertexColors = { red: '#dc2626', blue: '#2563eb', green: '#15803d', purple: '#9333ea', orange: '#d97706', gray: '#64748b' };
                 const vertexColor = vertexColors[vertex.color];
-                const circle = svgElement('circle', {
-                    cx: x, cy: y, r: 18, fill: vertexColor || '#ffffff',
-                    stroke: vertexColor || '#64748b'
-                });
+                const circle = svgElement('circle', { cx: x, cy: y, r: 18 });
+                if (vertexColor) {
+                    circle.style.fill = vertexColor;
+                    circle.style.stroke = vertexColor;
+                }
                 const nodeText = svgElement('text', { x, y: y + 5, 'text-anchor': 'middle' },
                     label.length > 12 ? label.slice(0, 11) + '…' : label);
                 if (vertexColor) nodeText.style.fill = '#ffffff';
