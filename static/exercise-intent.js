@@ -19,6 +19,8 @@
         const implicit = patterns("implicit");
         const priorReferences = (rules.prior_context_reference || []).map(pattern => new RegExp(pattern, "iu"));
         const graphDefinitions = (rules.self_contained_graph_definition || []).map(pattern => new RegExp(pattern, "iu"));
+        const persistentContext = (rules.persistent_context || []).map(pattern => new RegExp(pattern, "iu"));
+        const contextCorrections = (rules.context_correction || []).map(pattern => new RegExp(pattern, "iu"));
         const maxLength = Number(rules.max_length || 20000);
         const matches = (list, text) => list.some(pattern => pattern.test(text));
 
@@ -55,12 +57,26 @@
             return {...result, blocked:!result.is_exercise && blocked};
         }
 
+        function maskNonLiveContext(text) {
+            return String(text ?? "").normalize("NFKC")
+                .replace(/\x60\x60\x60[\s\S]*?\x60\x60\x60|~~~[\s\S]*?~~~/g, "")
+                .replace(/\x60[^\x60\n]*\x60|"[^"\n]*"|“[^”]*”|「[^」]*」|『[^』]*』|‘[^’]*’/g, "");
+        }
+
+        function isPersistentContext(text) {
+            return matches(persistentContext, maskNonLiveContext(text));
+        }
+
+        function isContextCorrection(text) {
+            return matches(contextCorrections, maskNonLiveContext(text));
+        }
+
         function referencesPriorMaterial(text) {
             const value = String(text ?? "").normalize("NFKC").trim();
             return !matches(graphDefinitions, value) && matches(priorReferences, value);
         }
 
-        return {classify, normalize, referencesPriorMaterial};
+        return {classify, normalize, referencesPriorMaterial, isPersistentContext, isContextCorrection};
     }
 
     const source = root.document?.getElementById("exerciseIntentRules");
