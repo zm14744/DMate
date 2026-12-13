@@ -81,7 +81,6 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
             try { action(); } catch (error) { notice = error?.message || '无法完成这项修改。'; }
             refreshDraftViews(); }
         const nodeOptions = graph => { const rows = graph.vertices.map((vertex, index) => [vertex.id, vertex.label === null ? (vertex.display_label || '未命名节点 ' + (index + 1)) : vertex.label]); rows.graphId = graph.id; return rows; };
-        const directionOptions = [['undirected', '无向'], ['forward', '有向']];
         const graphOptions = (document, excluded) => {const rows=[['', '选择目标子图'], ...document.graphs.filter(graph => graph.id !== excluded).map((graph, index) => [graph.id, graph.name || '图 ' + (index + 1)])];rows.contentLabels=true;return rows;};
         const weightValue = value => value.trim() === '' ? null : /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(value.trim()) && Number.isFinite(Number(value)) ? Number(value) : value;
 
@@ -194,7 +193,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                 }
                 const group = svgElement('g', { class: 'dge-visual-edge' + (selectedEdge === edge.id ? ' is-selected' : ''), tabindex: 0, role: 'button', 'aria-label': '选择边 ' + (edge.edge_label || (index + 1)) });
                 const attrs = { d: path, fill: 'none', class: 'dge-edge-stroke' };
-                if (edge.direction === 'forward') attrs['marker-end'] = 'url(#' + markerId + ')';
+                if (options.drawingOnly ? graph.directed === true : edge.direction === 'forward') attrs['marker-end'] = 'url(#' + markerId + ')';
                 if (edge.style === 'dashed') attrs['stroke-dasharray'] = '9 6';
                 if (edge.style === 'dotted') attrs['stroke-dasharray'] = '2 5';
                 if (edge.direction === 'unknown') attrs['stroke-dasharray'] = '4 5';
@@ -279,12 +278,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                     value => model.updateEdges(graph.id, ids, 'to', value)));
                 fromField.classList.add('dge-endpoint-field');toField.classList.add('dge-endpoint-field');
                 aside.append(fromField,toField);
-                if(hasDirection(graph)){aside.append(field('方向', select(directionOptions, edge.direction, '当前边方向',
-                    value => model.updateEdges(graph.id, ids, 'direction', value))));
-                if(!options.drawingOnly)aside.append(button('反转方向', () => model.reverseEdges(graph.id, ids)));}
+                if(hasDirection(graph)&&!options.drawingOnly)aside.append(button('反转方向', () => model.reverseEdges(graph.id, ids)));
                 if(graph.weighted!==false)aside.append(field('权值', input(edge.weight, '当前边权值',
                     value => model.updateEdges(graph.id, ids, 'weight', weightValue(value)))));
-                aside.append(field('边名', input(edge.edge_label, '当前边名称',
+                aside.append(field('名称', input(edge.edge_label, '当前边名称',
                     value => model.updateEdges(graph.id, ids, 'edge_label', value || null))));
                 aside.append(button('删除这条边', () => {
                     model.deleteEdges(graph.id, ids); selectedEdge = null;
@@ -692,9 +689,8 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                     row.dataset.edgeId = edge.id;
                     row.append(button(uiText('边 '+(index+1),'Edge '+(index+1)), () => { selectedEdge = edge.id; }, 'dge-edge-select'));
                     row.append(field(hasDirection(graph)?'起点':'端点一', select(nodeOptions(graph), edge.from, '边 ' + (index + 1) + (hasDirection(graph)?' 起点':' 端点一'), value => model.updateEdges(graph.id, ids, 'from', value))),
-                        ...(!hasDirection(graph)?[]:[field('方向', select(directionOptions, edge.direction, '边 ' + (index + 1) + ' 方向', value => model.updateEdges(graph.id, ids, 'direction', value)))]),
                         field(hasDirection(graph)?'终点':'端点二', select(nodeOptions(graph), edge.to, '边 ' + (index + 1) + (hasDirection(graph)?' 终点':' 端点二'), value => model.updateEdges(graph.id, ids, 'to', value))),
-                        ...(graph.weighted===false?[]:[field('权重', input(edge.weight, '边 ' + (index + 1) + ' 权重', value => model.updateEdges(graph.id, ids, 'weight', weightValue(value))))]));
+                        ...(graph.weighted===false?[]:[field('权值', input(edge.weight, '边 ' + (index + 1) + ' 权值', value => model.updateEdges(graph.id, ids, 'weight', weightValue(value))))]));
                     if (!individually) { const count = input(group.length, '边 ' + (index + 1) + ' 相同边数量', value => {
                             const beforeIds = new Set(model.getDocument().graphs.find(row => row.id === graph.id).edges.map(row => row.id));
                             model.setEdgeCount(graph.id, ids, Number(value));
@@ -703,14 +699,14 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                         }, 'number'); count.min = '1'; count.max = '50'; count.required = true;
                         const quantity = field('相同边数量', count); quantity.append(button('应用数量', () => model.setEdgeCount(graph.id, ids, Number(count.value)))); row.append(quantity); }
                     if(hasDirection(graph))row.append(button('交换端点 / 反向', () => model.reverseEdges(graph.id, ids)));
-                    const attributes = element('details', 'dge-edge-attributes'); attributes.append(element('summary', '', '边名、线型与颜色'));
-                    attributes.append(field('边名', input(edge.edge_label, '边 ' + (index + 1) + ' 边名', value => model.updateEdges(graph.id, ids, 'edge_label', value || null))),
+                    const attributes = element('details', 'dge-edge-attributes'); attributes.append(element('summary', '', '名称、线型与颜色'));
+                    attributes.append(field('名称', input(edge.edge_label, '边 ' + (index + 1) + ' 名称', value => model.updateEdges(graph.id, ids, 'edge_label', value || null))),
                         field('线型', select([['', '未标特殊线型'], ['solid', '实线'], ['dashed', '虚线'], ['dotted', '点线'], ['unknown', '尚不确定']], edge.style ?? '', '边 ' + (index + 1) + ' 线型', value => model.updateEdges(graph.id, ids, 'style', value || null))),
                         field('颜色', input(edge.color, '边 ' + (index + 1) + ' 颜色', value => model.updateEdges(graph.id, ids, 'color', value || null))));
                     row.append(attributes, button('删除边', () => model.deleteEdges(graph.id, ids), 'dge-danger')); edgeList.append(row);
                 });
                 edges.append(edgeList, button('添加边 / 自环', () => { const first = [...selectedNodes][0] || graph.vertices[0]?.id || '', second = [...selectedNodes][1] || graph.vertices[1]?.id || first;
-                    selectedEdge = model.addEdge(graph.id, { from: first, to: second, direction: graph.edges.some(edge => edge.direction === 'forward') ? 'forward' : 'undirected' }); }));
+                    selectedEdge = model.addEdge(graph.id, { from: first, to: second, direction: graph.directed === true ? 'forward' : 'undirected' }); }));
                 if (selectedEdge && document.graphs.length > 1) {
                     const move = element('details', 'dge-edge-move'); move.append(element('summary', '', '调整所选边的子图归属'));
                     const endpointFields = element('div', 'dge-inline'); let targetFrom, targetTo;
@@ -791,6 +787,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
                 scroller.scrollTop = top;
                 scroller.scrollLeft = left;
             }
+            if (options.drawingOnly) options.onSelectionChange?.({
+                graphId: currentGraph || null,
+                hasSelection: Boolean(selectedGraph || selectedEdge || selectedNodes.size)
+            });
         }
         unsubscribe = model.subscribe(document => {
             if (options.drawingOnly && !document.graphs.some(graph => graph.id === currentGraph)) {
