@@ -184,6 +184,13 @@ _ERRORS_EN = {
     "有限关系的元素、关系对或闭包类型无效。": "The finite relation elements, pairs, or closure type are invalid.",
     "根树必须有明确的根，且每个其他节点有唯一父节点。": "A rooted tree must have a specified root and exactly one parent for every other node.",
     "离散结构的参数无效、定义不完整或超过支持规模。": "The discrete structure has invalid parameters, lacks a complete definition, or exceeds the supported size.",
+    "当前画板还没有可修改的图形，请先生成或添加图形。": "There is no drawing to edit yet. Generate or add a graph first.",
+    "AI 图形修改服务暂时不可用，请稍后重试。": "The AI drawing editor is temporarily unavailable. Please try again later.",
+    "当前画板及必要对话上下文超过模型容量，请精简画板后重试。": "The current canvas and required conversation context exceed the model's context limit. Simplify the canvas and try again.",
+    "AI 图形修改超时，请重试。": "The AI drawing edit timed out. Please try again.",
+    "AI 图形修改连接失败，请重试。": "The AI drawing editor could not be reached. Please try again.",
+    "修改结果不符合画板结构要求，未应用任何更改。": "The proposed changes did not pass canvas validation. Nothing was applied.",
+    "带权图的每条边都必须有权值；请补充缺失的权值。": "Every edge in a weighted graph needs a weight. Supply the missing weights.",
 }
 
 
