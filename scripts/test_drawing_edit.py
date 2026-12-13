@@ -130,7 +130,7 @@ class DrawingEditTests(unittest.TestCase):
             self.fail("A new supported graph must not use the edit model.")
 
         result = generate_diagram({
-            "requirement": "生成一个五阶完全图。",
+            "requirement": "生成完全图 K5。",
             "language": "zh-CN",
             "history": [],
             "current_document": deepcopy(DOCUMENT),
