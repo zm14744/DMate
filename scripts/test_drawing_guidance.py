@@ -60,6 +60,10 @@ class DrawingConversationContextTests(unittest.TestCase):
 
     def test_context_fallback_preserves_active_task_and_selected_graph_origin(self):
         history = [
+            {"role": "user", "content": "先随便聊聊画板的用途。"},
+            {"role": "assistant", "content": "它可以保存数学图形。"},
+            {"role": "user", "content": "我暂时没有其他要求。"},
+            {"role": "assistant", "content": "好的。"},
             {"role": "user", "content": "生成一个五阶环图。", "graph_id": "G1"},
             {"role": "assistant", "content": "已经生成五阶环图。", "graph_id": "G1", "action": "generated"},
             {"role": "user", "content": "把第三个顶点换一种颜色。", "graph_id": "G1"},
