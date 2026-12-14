@@ -111,11 +111,48 @@ def drawing_model_history(history):
     return messages
 
 
-def drawing_protected_messages(history, messages):
-    """Preserve selected context during provider context-window fallback."""
-    from ai import _has_context_correction, _has_persistent_requirement
-    keep = set(range(max(0, len(history) - 6), len(history)))
+def drawing_protected_messages(history, messages, selected_graph_id=None):
+    """Preserve the active drawing task and graph anchors during provider fallback."""
+    from ai import (
+        _current_task_messages, _has_context_correction, _has_persistent_requirement,
+    )
+
+    limit = min(len(history), len(messages))
+    plain = [{"role": item["role"], "content": item["content"]}
+             for item in history[:limit]]
+    keep = set(range(max(0, limit - 6), limit))
+
+    # The ordinary history selector protects the active task when constructing
+    # the request. The provider's one-time context fallback must protect the
+    # same task origin too, or a short reply such as "blue" loses its referent.
+    protected = _current_task_messages(plain)
+    protected_ids = {id(item) for item in protected}
+    keep.update(index for index, item in enumerate(plain) if id(item) in protected_ids)
+
     for predicate in (_has_persistent_requirement, _has_context_correction):
-        keep.update([i for i, item in enumerate(history)
+        keep.update([i for i, item in enumerate(history[:limit])
                      if item["role"] == "user" and predicate(item["content"])][-8:])
+
+    # A selected older graph may be referenced after many later turns. Keep
+    # its generation reply and original request so the model can resolve it.
+    anchors = [i for i, item in enumerate(history[:limit])
+               if item.get("action") == "generated" and item.get("graph_id")]
+    anchors.sort(
+        key=lambda i: (history[i].get("graph_id") == selected_graph_id, i),
+        reverse=True,
+    )
+    seen_graphs = set()
+    for index in anchors:
+        graph_id = history[index].get("graph_id")
+        if graph_id in seen_graphs:
+            continue
+        seen_graphs.add(graph_id)
+        keep.add(index)
+        origin = next((i for i in range(index - 1, -1, -1)
+                       if history[i]["role"] == "user"), -1)
+        if origin >= 0:
+            keep.add(origin)
+        if len(seen_graphs) >= 8:
+            break
+
     return [message for i, message in enumerate(messages) if i in keep]
