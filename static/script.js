@@ -14802,18 +14802,33 @@ function detachDeletedChatContext(session, removed) {
     const fingerprint = question && wrongQuestionFingerprint(question);
     const lostRetest = removed.generatedQuestion && session.retest?.generatedQuestion === removed.generatedQuestion;
     if (lostRetest) session.retest = null;
-    let orphanedTurn = false;
+
+    // A deleted user turn invalidates not only its direct answer, but also
+    // short follow-ups that depend on that answer. Stop at a new independent
+    // request, while allowing durable preferences to survive the deleted turn.
+    let orphanedTargetId = removed.role === "user" ? removed.messageId : "";
     for (const row of session.messages) {
         if (row.role === "user") {
             const legacyReference = !row.targetQuestionMessageId && row.source !== "ocr"
                 && (fingerprint && row.targetQuestionFingerprint === fingerprint
                     || question && row.apiText?.startsWith("【当前指向题目】\n" + question + "\n【当前指向题目结束】"));
-            if (legacyReference || lostRetest && row.isRetestAnswer)
-                row.targetQuestionMessageId = removed.messageId;
-            orphanedTurn = hasDeletedChatTarget(session, row);
-            if (orphanedTurn) delete row.apiText;
-        } else if (orphanedTurn) {
-            row.targetQuestionMessageId = removed.messageId;
+            const dependentFollowUp = Boolean(orphanedTargetId
+                && !isPersistentConversationPreference(row.text)
+                && isContextDependentChatFollowUp(row.text));
+            if (legacyReference || lostRetest && row.isRetestAnswer || dependentFollowUp)
+                row.targetQuestionMessageId ||= orphanedTargetId || removed.messageId;
+
+            if (hasDeletedChatTarget(session, row)) {
+                delete row.apiText;
+                orphanedTargetId = row.targetQuestionMessageId;
+            } else {
+                orphanedTargetId = "";
+            }
+        } else {
+            if (orphanedTargetId && !row.targetQuestionMessageId)
+                row.targetQuestionMessageId = orphanedTargetId;
+            if (hasDeletedChatTarget(session, row))
+                orphanedTargetId = row.targetQuestionMessageId;
         }
     }
 }
