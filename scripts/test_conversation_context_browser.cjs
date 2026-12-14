@@ -230,6 +230,47 @@ const textOf = messages => messages.map(message => message.content).join('\n');
    assert.ok(textOf(rows).includes('KEEP_ME'));
    assert.ok(!textOf(rows).includes('REMOVED_'),JSON.stringify(rows));
  }
- console.log('PASS deleted sources, answers and navigation stay out of context after sync');
+ const followupChain = await page.evaluate(async()=>{
+    newChat();
+    const session=getCurrent();
+    const originalConfirm=showAppConfirm;
+    showAppConfirm=async()=>true;
+    try {
+      session.messages=[
+        {role:'user',text:'求 84 和 30 的最大公约数。CHAIN_SOURCE',manualIsQuestion:true},
+        {role:'ai',text:'直接回答。ORPHAN_DIRECT_ANSWER'},
+        {role:'user',text:'为什么？'},
+        {role:'ai',text:'追问回答。ORPHAN_WHY_ANSWER'},
+        {role:'user',text:'继续'},
+        {role:'ai',text:'继续回答。ORPHAN_CONTINUE_ANSWER'},
+        {role:'user',text:'以后所有回复都用中文。KEEP_PREFERENCE'},
+        {role:'ai',text:'已记住偏好。PREFERENCE_ACK'},
+        {role:'user',text:'请写一封关于课程调研的邮件。KEEP_NEW_TASK'},
+        {role:'ai',text:'邮件草稿。KEEP_NEW_TASK_ANSWER'},
+        {role:'user',text:'继续'}
+      ];
+      ensureSessionMessageIds(session);
+      const before=collectCloudSnapshot();
+      await deleteChatMessage(session.id,0);
+      const merged=mergeCloudSnapshots(collectCloudSnapshot(),before).sessions.sessions.find(item=>item.id===session.id);
+      return {
+        visible:session.messages.map(row=>row.text),
+        current:buildApiMessages(session),
+        merged:buildApiMessages(merged)
+      };
+    } finally {showAppConfirm=originalConfirm;}
+  });
+  for(const rows of [followupChain.current,followupChain.merged]){
+    const content=textOf(rows);
+    for(const marker of ['ORPHAN_DIRECT_ANSWER','ORPHAN_WHY_ANSWER','ORPHAN_CONTINUE_ANSWER'])
+      assert.ok(!content.includes(marker),marker+' must not survive as context after its source is deleted');
+    assert.ok(content.includes('KEEP_PREFERENCE'),'a durable preference after the deleted turn remains available');
+    assert.ok(content.includes('KEEP_NEW_TASK'),'a later independent task remains available');
+    assert.ok(content.includes('KEEP_NEW_TASK_ANSWER'),'the later task answer remains available');
+  }
+  for(const marker of ['ORPHAN_DIRECT_ANSWER','ORPHAN_WHY_ANSWER','ORPHAN_CONTINUE_ANSWER'])
+    assert.ok(followupChain.visible.some(text=>text?.includes(marker)),marker+' remains visible in the transcript');
+  console.log('PASS deleting a task also detaches dependent follow-up chains without losing later tasks or durable preferences');
+  console.log('PASS deleted sources, answers and navigation stay out of context after sync');
  } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
