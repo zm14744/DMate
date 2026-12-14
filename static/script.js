@@ -14797,7 +14797,7 @@ function hasDeletedChatTarget(session, message) {
 
 // Keep the visible transcript intact. An answer or navigation shortcut whose
 // source was deleted must no longer supply a question or hidden prompt.
-function detachDeletedChatContext(session, removed) {
+function detachDeletedChatContext(session, removed, startIndex = 0) {
     const question = extractQuestionOnlyFromMessage(removed);
     const fingerprint = question && wrongQuestionFingerprint(question);
     const lostRetest = removed.generatedQuestion && session.retest?.generatedQuestion === removed.generatedQuestion;
@@ -14807,7 +14807,7 @@ function detachDeletedChatContext(session, removed) {
     // short follow-ups that depend on that answer. Stop at a new independent
     // request, while allowing durable preferences to survive the deleted turn.
     let orphanedTargetId = removed.role === "user" ? removed.messageId : "";
-    for (const row of session.messages) {
+    for (const row of session.messages.slice(Math.max(0, startIndex))) {
         if (row.role === "user") {
             const legacyReference = !row.targetQuestionMessageId && row.source !== "ocr"
                 && (fingerprint && row.targetQuestionFingerprint === fingerprint
@@ -18718,7 +18718,7 @@ async function deleteChatMessage(sessionId, messageIndex) {
         rollbackRetestAfterRequestFailure(session);
     }
 
-    detachDeletedChatContext(session, removed);
+    detachDeletedChatContext(session, removed, messageIndex);
     session.solverEffortPreference = null;
     session.learningQuestion = null;
     session.teaching = null;
