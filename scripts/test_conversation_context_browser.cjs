@@ -199,5 +199,37 @@ const textOf = messages => messages.map(message => message.content).join('\n');
    {role:'ai',text:'设 G 为有限树，证明 G 存在叶子。',generatedQuestion:'设 G 为有限树，证明 G 存在叶子。'},user('再来一个')]);
   assert.ok(textOf(result.messages).includes('EXERCISE_FORMAT'),'generated-question context preserves the original generation constraints');
   console.log('PASS generic continuation is disambiguated from real exercise context');
+ const deletion = await page.evaluate(async()=>{
+   newChat();
+   const session=getCurrent();
+   const originalConfirm=showAppConfirm;
+   showAppConfirm=async()=>true;
+   try {
+     const source={role:'user',text:'求 84 和 30 的最大公约数。REMOVED_SOURCE',manualIsQuestion:true};
+     const reference={role:'user',text:'第一题'};
+     session.messages=[{role:'user',text:'请记住我的昵称 KEEP_ME'},source,
+       {role:'ai',text:'REMOVED_REPLY'},reference,{role:'ai',text:'REMOVED_NAV_REPLY'}];
+     ensureSessionMessageIds(session);
+     reference.targetQuestionMessageId=source.messageId;
+     reference.apiText=buildTargetQuestionApiText(reference.text,source);
+     const snapshot=collectCloudSnapshot();
+     const controller=new AbortController();
+     activeAiRequests.set(sessionBusyKey(session.id),{session,controller,userMessage:reference});
+     await deleteChatMessage(session.id,1);
+     activeAiRequests.delete(sessionBusyKey(session.id));
+     session.messages.push({role:'user',text:'继续'});
+     ensureSessionMessageIds(session);
+     const merged=mergeCloudSnapshots(collectCloudSnapshot(),snapshot).sessions.sessions.find(item=>item.id===session.id);
+     return {visible:session.messages.map(row=>row.text),aborted:controller.signal.aborted,
+       current:buildApiMessages(session),merged:buildApiMessages(merged)};
+   } finally {showAppConfirm=originalConfirm;}
+ });
+ assert.equal(deletion.aborted,true);
+ assert.ok(deletion.visible.includes('REMOVED_REPLY'));
+ for(const rows of [deletion.current,deletion.merged]){
+   assert.ok(textOf(rows).includes('KEEP_ME'));
+   assert.ok(!textOf(rows).includes('REMOVED_'),JSON.stringify(rows));
+ }
+ console.log('PASS deleted sources, answers and navigation stay out of context after sync');
  } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

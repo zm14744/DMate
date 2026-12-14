@@ -2937,8 +2937,16 @@ function normalizeCloudSessionMessages(session, sharedDeletions = {}) {
     for (const [id, at] of Object.entries(sharedDeletions)) {
         normalized.deletedMessageIds[id] = Math.max(at, normalized.deletedMessageIds[id] || 0);
     }
+    let deletedPrompt = "";
+    for (const row of normalized.messages) {
+        if (row.role === "user") deletedPrompt = normalized.deletedMessageIds[row.messageId] ? row.messageId : "";
+        else if (deletedPrompt) row.targetQuestionMessageId = deletedPrompt;
+    }
     const removed = normalized.messages.filter(message => normalized.deletedMessageIds[message.messageId]);
     normalized.messages = normalized.messages.filter(message => !normalized.deletedMessageIds[message.messageId]);
+    for (const row of removed) {
+        if (row.role === "user" || row.generatedQuestion) detachDeletedChatContext(normalized, row);
+    }
     if (removed.length) {
         const questionKey = value => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
         const matchesQuestion = (message, key) => key && [message.text, message.generatedQuestion]
@@ -7138,7 +7146,7 @@ function isSessionExerciseRequest(session, text) {
     let skipLatest = latest?.text === text;
     for (let index = messages.length - 1; index >= 0; index--) {
         const message = messages[index];
-        if (!message || message.role !== "user" || message.isError || message.isNotice) continue;
+        if (!message || hasDeletedChatTarget(session, message) || message.role !== "user" || message.isError || message.isNotice) continue;
         if (skipLatest) { skipLatest = false; continue; }
         const previous = String(message.text || "").trim();
         if (message.source === "ocr") return false;
@@ -7154,7 +7162,7 @@ function conversationTaskStartIndex(session, latestIndex) {
     let first = latestIndex;
     for (let index = latestIndex; index >= 0; index--) {
         const message = session?.messages?.[index];
-        if (!message || message.role !== "user" || message.isError || message.isNotice || !message.text?.trim()) continue;
+        if (!message || hasDeletedChatTarget(session, message) || message.role !== "user" || message.isError || message.isNotice || !message.text?.trim()) continue;
         // A newly supplied image is material in its own right. References in
         // its attached request must not make the image itself a dangling follow-up.
         const followsPrior = message.source !== "ocr" && isContextDependentChatFollowUp(message.text);
@@ -7176,7 +7184,7 @@ function scopedConversationQuestionTarget(session, latestUser, candidate) {
     const latestIndex = session.messages.indexOf(latestUser);
     // An old learning record must not drag a later writing/chat task back to that problem.
     if (candidate.index < conversationTaskStartIndex(session, latestIndex)) return null;
-    const independentTask = session.messages.some((message, index) => index > candidate.index && index <= latestIndex
+    const independentTask = session.messages.some((message, index) => !hasDeletedChatTarget(session, message) && index > candidate.index && index <= latestIndex
         && message?.role === "user" && !isContextDependentChatFollowUp(message.text)
         && isIndependentConversationTask(message.text));
     return independentTask ? null : candidate;
@@ -11321,7 +11329,7 @@ function supportingOcrFollowUpCandidate(session, latest) {
     const latestIndex = session.messages.lastIndexOf(latest);
     for (let index = latestIndex - 1; index >= 0; index -= 1) {
         const entry = session.messages[index];
-        if (entry?.role !== "user" || entry.isError || entry.isNotice) continue;
+        if (hasDeletedChatTarget(session, entry) || entry?.role !== "user" || entry.isError || entry.isNotice) continue;
         if (entry.source !== "ocr") {
             if (entry.manualIsQuestion === true || looksLikeActualLearningProblem(entry)
                 || isQuestionNavigationFollowUp(entry.text) || isExerciseRequestText(entry.text)
@@ -14782,10 +14790,38 @@ function boundedConversationMessages(history, latest, taskStart) {
         .map(({ role, content }) => ({ role, content }));
 }
 
+function hasDeletedChatTarget(session, message) {
+    const target = message?.targetQuestionMessageId;
+    return Boolean(target && session.deletedMessageIds?.[target]);
+}
+
+// Keep the visible transcript intact. An answer or navigation shortcut whose
+// source was deleted must no longer supply a question or hidden prompt.
+function detachDeletedChatContext(session, removed) {
+    const question = extractQuestionOnlyFromMessage(removed);
+    const fingerprint = question && wrongQuestionFingerprint(question);
+    const lostRetest = removed.generatedQuestion && session.retest?.generatedQuestion === removed.generatedQuestion;
+    if (lostRetest) session.retest = null;
+    let orphanedTurn = false;
+    for (const row of session.messages) {
+        if (row.role === "user") {
+            const legacyReference = !row.targetQuestionMessageId && row.source !== "ocr"
+                && (fingerprint && row.targetQuestionFingerprint === fingerprint
+                    || question && row.apiText?.startsWith("【当前指向题目】\n" + question + "\n【当前指向题目结束】"));
+            if (legacyReference || lostRetest && row.isRetestAnswer)
+                row.targetQuestionMessageId = removed.messageId;
+            orphanedTurn = hasDeletedChatTarget(session, row);
+            if (orphanedTurn) delete row.apiText;
+        } else if (orphanedTurn) {
+            row.targetQuestionMessageId = removed.messageId;
+        }
+    }
+}
+
 function buildApiMessages(session, targetCandidate = null) {
     if (!session || !Array.isArray(session.messages)) return [];
     const valid = session.messages.map((message, index) => ({ message, index })).filter(({ message }) => (
-        message && ["user", "ai"].includes(message.role) && !message.isError && !message.isNotice
+        message && !hasDeletedChatTarget(session, message) && ["user", "ai"].includes(message.role) && !message.isError && !message.isNotice
         && typeof message.text === "string" && message.text.trim()
     ));
     const latestEntry = [...valid].reverse().find(({ message }) => message.role === "user");
@@ -14943,6 +14979,7 @@ async function requestAiReply(session, options = {}) {
     if (options.expectedUserMessage && latestUserBeforeRequest !== options.expectedUserMessage)
         return { status: "skipped" };
 
+    if (hasDeletedChatTarget(session, latestUserBeforeRequest)) return fail("引用的题目已删除，请重新指定题目。");
     const latestText = latestUserBeforeRequest?.text || "";
     const latestIsNavigationRequest = Boolean(
         latestUserBeforeRequest
@@ -18642,44 +18679,36 @@ async function deleteChatMessage(sessionId, messageIndex) {
     session.deletedMessageIds[removed.messageId] = Math.max(
         Date.now(), session.deletedMessageIds[removed.messageId] || 0
     );
-    if (typingContext?.session === session && typingContext.userMessage === removed) discardTypingOutput();
+    if (typingContext?.session === session) discardTypingOutput();
     const activeRequest = activeAiRequests.get(sessionBusyKey(session.id));
-    if (activeRequest?.userMessage === removed) {
+    if (activeRequest?.session === session) {
         activeRequest.cancelled = true;
         activeRequest.controller.abort();
         discardRequestStreamPreview(activeRequest);
     }
 
+    if (removed.role === "user") {
+        for (const row of session.messages.slice(messageIndex + 1)) {
+            if (row.role === "user") break;
+            row.targetQuestionMessageId = removed.messageId;
+        }
+    }
     session.messages.splice(
         messageIndex,
         1
     );
-    if (activeRequest?.userMessage === removed) {
+    if (activeRequest?.session === session) {
         // AbortError deliberately does not save a reply. Restore the retest
         // input stage here so the next answer is still checked as a retest.
         rollbackRetestAfterRequestFailure(session);
     }
 
-    const learningQuestion = normalizeLearningQuestion(
-        session.learningQuestion
-    );
-
-    if (learningQuestion) {
-        const removedText = removed.role === "ai"
-            ? (
-                extractAiGeneratedExerciseText(
-                    removed.text
-                ) || removed.text
-            )
-            : removed.text;
-
-        if (
-            wrongQuestionFingerprint(learningQuestion.text)
-            === wrongQuestionFingerprint(removedText)
-        ) {
-            session.learningQuestion = null;
-        }
-    }
+    detachDeletedChatContext(session, removed);
+    session.solverEffortPreference = null;
+    session.learningQuestion = null;
+    session.teaching = null;
+    saveState();
+    renderChat();
 
     // 删除当前题后，不继续沿用已删除题目的 session.teaching。
     // 按剩余消息历史重新确定当前题；如果上一题没有本地教学快照，
@@ -20086,7 +20115,7 @@ function collectConversationQuestionCandidates(session, {deduplicate = true} = {
         const message = session.messages[index];
 
         if (
-            !message
+            !message || hasDeletedChatTarget(session, message)
             || typeof message.text !== "string"
         ) {
             continue;
@@ -20199,7 +20228,7 @@ function activeQuestionCandidateFromHistory(session) {
     ) {
         const message = session.messages[index];
 
-        if (!message || message.role !== "user") {
+        if (!message || hasDeletedChatTarget(session, message) || message.role !== "user") {
             continue;
         }
 
@@ -20272,7 +20301,7 @@ function activeQuestionCandidateFromHistory(session) {
     ) {
         const message = session.messages[index];
 
-        if (!message) continue;
+        if (!message || hasDeletedChatTarget(session, message)) continue;
 
         if (
             message.role === "user"
