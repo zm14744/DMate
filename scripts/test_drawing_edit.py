@@ -76,6 +76,9 @@ class DrawingEditTests(unittest.TestCase):
             {"role": "assistant", "content": "已经生成五阶环图。"},
         ])
         self.assertEqual(observed[0][1]["response_format"], {"type": "json_object"})
+        self.assertEqual(observed[0][1]["reasoning_effort"], "high")
+        source = json.loads(observed[0][0][-1]["content"])
+        self.assertEqual(source["selected_graph_facts"]["graph_id"], "G1")
 
 
     def test_selected_graph_is_used_for_ordinal_vertex_edits(self):
@@ -104,6 +107,9 @@ class DrawingEditTests(unittest.TestCase):
         )
         source = json.loads(observed[0][0][-1]["content"])
         self.assertEqual(source["selected_graph_id"], "G2")
+        self.assertEqual(source["selected_graph_facts"]["graph_id"], "G2")
+        self.assertEqual(source["selected_graph_facts"]["vertex_count"], 5)
+        self.assertEqual(observed[0][1]["reasoning_effort"], "high")
         self.assertEqual(result["document"]["graphs"][0], original["graphs"][0])
         self.assertEqual(result["document"]["graphs"][1]["vertices"][2]["color"], "blue")
 
