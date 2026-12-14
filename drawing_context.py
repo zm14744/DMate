@@ -81,11 +81,16 @@ def normalize_drawing_history(value, requirement="", selected_graph_id=None):
     action_anchors = [i for i, item in enumerate(history)
                       if item["role"] == "assistant"
                       and item.get("action") in {"edited", "guidance", "clarification"}]
+    action_priority = {"clarification": 3, "edited": 2, "guidance": 1}
     action_anchors.sort(
-        key=lambda i: (history[i].get("graph_id") == selected_graph_id, i),
+        key=lambda i: (
+            history[i].get("graph_id") == selected_graph_id,
+            action_priority.get(history[i].get("action"), 0),
+            i,
+        ),
         reverse=True,
     )
-    for index in action_anchors[:8]:
+    for index in action_anchors[:6]:
         add(index)
         origin = next((i for i in range(index - 1, -1, -1)
                        if history[i]["role"] == "user"), -1)
@@ -152,11 +157,16 @@ def drawing_protected_messages(history, messages, selected_graph_id=None):
     action_anchors = [i for i, item in enumerate(history[:limit])
                       if item["role"] == "assistant"
                       and item.get("action") in {"edited", "guidance", "clarification"}]
+    action_priority = {"clarification": 3, "edited": 2, "guidance": 1}
     action_anchors.sort(
-        key=lambda i: (history[i].get("graph_id") == selected_graph_id, i),
+        key=lambda i: (
+            history[i].get("graph_id") == selected_graph_id,
+            action_priority.get(history[i].get("action"), 0),
+            i,
+        ),
         reverse=True,
     )
-    for index in action_anchors[:8]:
+    for index in action_anchors[:6]:
         keep.add(index)
         origin = next((i for i in range(index - 1, -1, -1)
                        if history[i]["role"] == "user"), -1)
