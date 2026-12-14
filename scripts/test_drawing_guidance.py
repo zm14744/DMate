@@ -48,7 +48,7 @@ class DrawingConversationContextTests(unittest.TestCase):
         second = guide_drawing({
             "document": DOCUMENT, "requirement": "为什么每个顶点的度数都是二？",
             "language": "zh-CN", "history": HISTORY[:-1], "selected_graph_id": "G1",
-        }, completion)
+        }, completion=completion)
 
         self.assertEqual(observed[0][0][1:3], HISTORY)
         self.assertEqual(observed[1][0][1:2], HISTORY[:1])
