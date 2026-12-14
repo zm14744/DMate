@@ -70,7 +70,7 @@ class DrawingConversationContextTests(unittest.TestCase):
         for _ in range(6):
             history.extend([
                 {"role": "user", "content": "继续", "graph_id": "G1"},
-                {"role": "assistant", "content": "我会继续结合当前图形。", "graph_id": "G1", "action": "guidance"},
+                {"role": "assistant", "content": "我会继续结合当前图形。", "graph_id": "G1"},
             ])
 
         model_history = drawing_model_history(history)
