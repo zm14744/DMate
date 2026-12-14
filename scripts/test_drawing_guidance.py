@@ -80,6 +80,15 @@ class DrawingConversationContextTests(unittest.TestCase):
         self.assertIn("把第三个顶点换一种颜色。", protected_text)
         self.assertIn("你希望改成什么颜色？", protected_text)
 
+        normalized, _ = normalize_request({
+            "document": DOCUMENT, "requirement": "继续",
+            "history": history, "selected_graph_id": "G1",
+        })
+        normalized_text = "\\n".join(item["content"] for item in normalized["history"])
+        self.assertIn("生成一个五阶环图。", normalized_text)
+        self.assertIn("把第三个顶点换一种颜色。", normalized_text)
+        self.assertIn("你希望改成什么颜色？", normalized_text)
+
         request_messages = [
             {"role": "system", "content": "drawing system"},
             *model_history,
