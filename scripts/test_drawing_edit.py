@@ -63,6 +63,7 @@ class DrawingEditTests(unittest.TestCase):
               "properties": {"color": "red"}}],
             [{"role": "user", "content": "生成一个五阶环图。"},
              {"role": "assistant", "content": "已经生成五阶环图。"}],
+            selected_graph_id="G1",
         )
         self.assertEqual(result["action"], "edit")
         self.assertEqual(len(result["document"]["graphs"]), 1)
