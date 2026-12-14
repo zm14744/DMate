@@ -2,6 +2,8 @@ from copy import deepcopy
 import json
 import unittest
 
+import ai
+from drawing_context import drawing_model_history, drawing_protected_messages
 from drawing_guidance import DrawingGuidanceError, guide_drawing, normalize_request
 from math_diagram import MathDiagramError, generate_diagram
 
@@ -36,23 +38,72 @@ class DrawingConversationContextTests(unittest.TestCase):
         observed = []
 
         def completion(messages, **kwargs):
-            observed.append(messages)
+            observed.append((messages, kwargs))
             return {"ok": True, "content": "每个顶点的度数都是二。"}
 
         first = guide_drawing({
             "document": DOCUMENT, "requirement": "为什么每个顶点的度数都是二？",
-            "language": "zh-CN", "history": HISTORY,
+            "language": "zh-CN", "history": HISTORY, "selected_graph_id": "G1",
         }, completion=completion)
         second = guide_drawing({
             "document": DOCUMENT, "requirement": "为什么每个顶点的度数都是二？",
-            "language": "zh-CN", "history": HISTORY[:-1],
+            "language": "zh-CN", "history": HISTORY[:-1], "selected_graph_id": "G1",
         }, completion=completion)
 
-        self.assertEqual(observed[0][1:3], HISTORY)
-        self.assertEqual(observed[1][1:2], HISTORY[:1])
+        self.assertEqual(observed[0][0][1:3], HISTORY)
+        self.assertEqual(observed[1][0][1:2], HISTORY[:1])
+        self.assertEqual(observed[0][1]["reasoning_effort"], "high")
+        self.assertEqual(json.loads(observed[0][0][-1]["content"])["selected_graph_facts"]["graph_id"], "G1")
         self.assertEqual(first["answer"], "每个顶点的度数都是二。")
         self.assertNotEqual(first["document_digest"], second["document_digest"],
                             "Different chat history must not reuse a cached answer.")
+
+    def test_context_fallback_preserves_active_task_and_selected_graph_origin(self):
+        history = [
+            {"role": "user", "content": "先随便聊聊画板的用途。"},
+            {"role": "assistant", "content": "它可以保存数学图形。"},
+            {"role": "user", "content": "我暂时没有其他要求。"},
+            {"role": "assistant", "content": "好的。"},
+            {"role": "user", "content": "生成一个五阶环图。", "graph_id": "G1"},
+            {"role": "assistant", "content": "已经生成五阶环图。", "graph_id": "G1", "action": "generated"},
+            {"role": "user", "content": "把第三个顶点换一种颜色。", "graph_id": "G1"},
+            {"role": "assistant", "content": "你希望改成什么颜色？", "graph_id": "G1", "action": "clarification"},
+            {"role": "user", "content": "蓝色吧", "graph_id": "G1"},
+            {"role": "assistant", "content": "已将第三个顶点改成蓝色。", "graph_id": "G1", "action": "edited"},
+        ]
+        for _ in range(6):
+            history.extend([
+                {"role": "user", "content": "继续", "graph_id": "G1"},
+                {"role": "assistant", "content": "我会继续结合当前图形。", "graph_id": "G1"},
+            ])
+
+        model_history = drawing_model_history(history)
+        protected = drawing_protected_messages(history, model_history, "G1")
+        protected_text = "\\n".join(item["content"] for item in protected)
+        self.assertIn("生成一个五阶环图。", protected_text)
+        self.assertIn("把第三个顶点换一种颜色。", protected_text)
+        self.assertIn("你希望改成什么颜色？", protected_text)
+
+        normalized, _ = normalize_request({
+            "document": DOCUMENT, "requirement": "继续",
+            "history": history, "selected_graph_id": "G1",
+        })
+        normalized_text = "\\n".join(item["content"] for item in normalized["history"])
+        self.assertIn("生成一个五阶环图。", normalized_text)
+        self.assertIn("把第三个顶点换一种颜色。", normalized_text)
+        self.assertIn("你希望改成什么颜色？", normalized_text)
+
+        request_messages = [
+            {"role": "system", "content": "drawing system"},
+            *model_history,
+            {"role": "user", "content": "继续"},
+        ]
+        reduced = ai._reduced_context(request_messages, protected)
+        self.assertIsNotNone(reduced)
+        reduced_text = "\\n".join(item["content"] for item in reduced)
+        self.assertIn("生成一个五阶环图。", reduced_text)
+        self.assertIn("把第三个顶点换一种颜色。", reduced_text)
+        self.assertIn("你希望改成什么颜色？", reduced_text)
 
     def test_guidance_rejects_invalid_or_oversized_history(self):
         with self.assertRaises(DrawingGuidanceError):
