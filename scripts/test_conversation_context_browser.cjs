@@ -237,6 +237,8 @@ const textOf = messages => messages.map(message => message.content).join('\n');
     showAppConfirm=async()=>true;
     try {
       session.messages=[
+        {role:'user',text:'为什么？'},
+        {role:'ai',text:'此前的追问回答。KEEP_PREEXISTING_TURN'},
         {role:'user',text:'求 84 和 30 的最大公约数。CHAIN_SOURCE',manualIsQuestion:true},
         {role:'ai',text:'直接回答。ORPHAN_DIRECT_ANSWER'},
         {role:'user',text:'为什么？'},
@@ -251,15 +253,18 @@ const textOf = messages => messages.map(message => message.content).join('\n');
       ];
       ensureSessionMessageIds(session);
       const before=collectCloudSnapshot();
-      await deleteChatMessage(session.id,0);
+      await deleteChatMessage(session.id,2);
       const merged=mergeCloudSnapshots(collectCloudSnapshot(),before).sessions.sessions.find(item=>item.id===session.id);
       return {
         visible:session.messages.map(row=>row.text),
+        priorTargets:session.messages.slice(0,2).map(row=>row.targetQuestionMessageId || ''),
         current:buildApiMessages(session),
         merged:buildApiMessages(merged)
       };
     } finally {showAppConfirm=originalConfirm;}
   });
+  assert.deepEqual(followupChain.priorTargets,['',''],'deleting a later task must not taint earlier messages');
+  assert.ok(followupChain.visible.some(text=>text?.includes('KEEP_PREEXISTING_TURN')));
   for(const rows of [followupChain.current,followupChain.merged]){
     const content=textOf(rows);
     for(const marker of ['ORPHAN_DIRECT_ANSWER','ORPHAN_WHY_ANSWER','ORPHAN_CONTINUE_ANSWER'])
