@@ -76,6 +76,20 @@ def normalize_drawing_history(value, requirement="", selected_graph_id=None):
                       if item["role"] == "user" and predicate(item["content"])]
         for index in reversed(candidates[-8:]):
             add(index)
+    # Preserve the request/reply pairs that established recent edit decisions,
+    # clarifications and guidance. A later one-word reply may depend on them.
+    action_anchors = [i for i, item in enumerate(history)
+                      if item["role"] == "assistant"
+                      and item.get("action") in {"edited", "guidance", "clarification"}]
+    action_anchors.sort(
+        key=lambda i: (history[i].get("graph_id") == selected_graph_id, i),
+        reverse=True,
+    )
+    for index in action_anchors[:8]:
+        add(index)
+        origin = next((i for i in range(index - 1, -1, -1)
+                       if history[i]["role"] == "user"), -1)
+        add(origin)
     # Actual generated messages mark the creation of a subgraph. Keep their
     # originating request and reply, especially when revisiting an older graph.
     anchors = [i for i, item in enumerate(history) if item.get("action") == "generated"]
@@ -132,6 +146,22 @@ def drawing_protected_messages(history, messages, selected_graph_id=None):
     for predicate in (_has_persistent_requirement, _has_context_correction):
         keep.update([i for i, item in enumerate(history[:limit])
                      if item["role"] == "user" and predicate(item["content"])][-8:])
+
+    # Preserve recent edit, clarification and guidance decisions with the
+    # user request that gave them meaning, even beyond the six-message tail.
+    action_anchors = [i for i, item in enumerate(history[:limit])
+                      if item["role"] == "assistant"
+                      and item.get("action") in {"edited", "guidance", "clarification"}]
+    action_anchors.sort(
+        key=lambda i: (history[i].get("graph_id") == selected_graph_id, i),
+        reverse=True,
+    )
+    for index in action_anchors[:8]:
+        keep.add(index)
+        origin = next((i for i in range(index - 1, -1, -1)
+                       if history[i]["role"] == "user"), -1)
+        if origin >= 0:
+            keep.add(origin)
 
     # A selected older graph may be referenced after many later turns. Keep
     # its generation reply and original request so the model can resolve it.
