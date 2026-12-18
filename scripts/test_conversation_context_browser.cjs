@@ -126,12 +126,14 @@ const textOf = messages => messages.map(message => message.content).join('\n');
   assert.ok(!textOf(result.messages).includes('SECOND_TOPIC_ANSWER'));
   console.log('PASS new problem and explicit navigation isolate unrelated problem threads');
 
-  for(const followup of ['解释第二步','它为什么成立？','Explain step 2','Why does it work?']){
+  for(const followup of ['解释一下为什么','请再解释一遍','Explain why','解释第二步','它为什么成立？','Explain step 2','Why does it work?']){
    result=await build([problem(question),ai('DERIVATION_STEP_TWO'),user(followup)]);
    assert.ok(textOf(result.messages).includes('DERIVATION_STEP_TWO'),followup);
   }
   result=await build([user('这个怎么理解'),ai('FIRST_SHORT_REPLY'),user('继续')]);
   assert.ok(textOf(result.messages).includes('FIRST_SHORT_REPLY'));
+  result=await build([user('设整数 n 为奇数，证明它的平方为奇数。'),ai('证明过程'),user('再来一个')]);
+  assert.equal(result.exercise,true,'pronouns within a self-contained problem refer to its own variables');
   const revisit=await page.evaluate(({question,second})=>{
    newChat();
    const session=getCurrent();

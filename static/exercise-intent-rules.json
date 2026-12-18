@@ -267,6 +267,8 @@
     "^(?:please\\s+)?(?:write|generate|create|design|tell me|discuss|describe|explain|what (?:is|are)|how (?:does|do))\\b"
   ],
   "prior_context_reference": [
+    "^(?:(?:请你?|麻烦你?|帮我|能不能|能否|可以|再|重新|详细|具体|简单|仔细|给我)\\s*){0,5}(?:解释|讲解|说明|分析|讲讲|展开|推导|证明|演示|检查|复述|总结|重写|说说|说)(?:一下|下|一遍|一次|一回|得更?详细点|清楚点)?(?:为什么|为啥|原因|理由|过程|依据|思路|细节|推导过程|具体过程|怎么来的|是怎么得到的)?(?:吗|嘛|呢|吧|可以吗)?[?!。.，,！？”]*$",
+    "^(?:(?:can|could|would)\\s+you\\s+)?(?:please\\s+)?(?:explain|elaborate|expand|clarify|summarize|rewrite|repeat|show|prove|check)(?:\\s+(?:why|how|again|in detail|the reasoning|the details|the steps|your reasoning|your answer|your work|more|further|please|it)){0,4}[?!.]*$",
     "(?:第[一二三四五六七八九十百零两0-9]+(?:步|段|行|小问|小题)|(?:上|前|刚才的|这|那)(?:一|个|次|条|段|种)?(?:步|解法|做法|说法|回答|推导|证明|例子|结果|代码|版本)|(?:它|这一步|这点)(?:的|怎么|如何|为什么|为啥|能否|是否|成立))",
     "(?:^|[，,。？！\\s])(?:请|能不能|可以|帮我)?(?:解释|说明|详细讲|展开|证明|检查|重写)(?:一下|下)?(?:它|刚才的|上面的|前面的|其中的)",
     "\\b(?:step\\s+\\d+|the\\s+(?:first|second|third|last|previous|next)\\s+(?:step|paragraph|line|example|solution)|(?:explain|expand|rewrite|simplify|prove|check)\\s+(?:it|that|this)|why\\s+(?:does|is|did|would|can)\\s+(?:it|that|this))\\b",
@@ -276,6 +278,7 @@
     "\\b(?:graph|figure|image)\\s*[1-9][0-9]*\\b"
   ],
   "self_contained_graph_definition": [
+    "^(?:(?:请|帮我)?(?:解答|解决|求解)?\\s*[:：]?\\s*(?:设(?!计|置)|已知|给定|假设)|(?:let|given|suppose|assume)\\b)[^。！？\\n]{0,160}[a-z0-9α-ω][^。！？\\n]{0,160}[,，。;；]\\s*(?:请)?(?:证明|求|计算|判断|确定|写出|列出|prove\\b|show\\b|find\\b|compute\\b|determine\\b)",
     "\\bV\\s*=\\s*\\{[^}]*\\}[\\s\\S]*\\bE\\s*=\\s*\\{",
     "顶点集\\s*(?:为|是|=|：|:)\\s*\\{[^}]*\\}[\\s\\S]*边集\\s*(?:为|是|=|：|:)\\s*\\{"
   ],
