@@ -7164,6 +7164,7 @@ function isSessionExerciseRequest(session, text) {
 function startsConversationTask(message) {
     if (message.source === "ocr") return true;
     if (/^(?:请|我们)?\s*(?:换个话题|换个主题|换一个话题|开始新(?:任务|话题)|另一个问题|忘掉前面|不要管前面|new topic|switch (?:the )?topic|unrelated question|start (?:a )?new task)/i.test(message.text)) return true;
+    if (/还记得|之前提过|前面提到|do you remember/i.test(message.text)) return false;
     return !isContextDependentChatFollowUp(message.text)
         && (looksLikeActualLearningProblem(message) || isIndependentConversationTask(message.text));
 }
@@ -14775,7 +14776,33 @@ function buildTargetQuestionApiText(userText, candidate) {
     ].join("\n");
 }
 
-function boundedConversationMessages(history, latest, taskStart) {
+// Rank only live messages from the active task. Never search deleted turns,
+// discarded edit branches, or another question's transcript.
+function recalledConversationTurns(history, taskStart, request) {
+    const query = request.normalize("NFKC").toLowerCase();
+    const names = [...query.matchAll(/[“「"《‘]([^”」"》’\n]{2,64})[”」"》’]/gu)].map(m => m[1]);
+    if (/记得|提过|前面|之前|刚才|当时| earlier|recall|remember|previously/.test(query)) {
+        names.push(...(query.match(/[a-z][a-z0-9_-]{3,}/g) || []).filter(t =>
+            !/^(remember|recall|earlier|previously|what|that|this|about|please|from|with|were|said|your)$/.test(t)));
+        for (const part of query.split(/记得|提过|前面|之前|刚才|当时|[的了是吗呢，。？\s]/u)) {
+            if (/^[\u3400-\u9fff]{3,16}$/u.test(part)) names.push(part);
+        }
+    }
+    const keys = [...new Set(names)].slice(0, 12);
+    if (!keys.length) return [];
+    const pairs = [];
+    for (let i = 0; i < history.length; i++) {
+        const entry = history[i];
+        if (entry.index < taskStart || entry.role !== "user") continue;
+        const reply = history[i + 1]?.role === "assistant" ? history[i + 1] : null;
+        const body = (entry.content + "\n" + (reply?.content || "")).normalize("NFKC").toLowerCase();
+        const score = keys.reduce((sum, key) => sum + (body.includes(key) ? key.length : 0), 0);
+        if (score) pairs.push({score, entry, reply});
+    }
+    return pairs.sort((a,b) => b.score - a.score || b.entry.index - a.entry.index).slice(0, 2);
+}
+
+function boundedConversationMessages(history, latest, taskStart, request = latest.content) {
     // Stay below the server's 64-message/120k-character admission limit. Pin
     // the task's origin and latest explanation before filling recent history.
     const maximumChars = 100000;
@@ -14799,6 +14826,10 @@ function boundedConversationMessages(history, latest, taskStart) {
     const corrections = history.filter(entry => entry.role === "user"
         && entry.index >= taskStart && isConversationCorrection(entry.content));
     for (const entry of corrections.slice(-8).reverse()) add(entry);
+    for (const {entry, reply} of recalledConversationTurns(history, taskStart, request)) {
+        add(entry);
+        if (selected.has(entry.index)) add(reply);
+    }
     for (const entry of [...history].reverse()) add(entry);
     return [...selected.values()].sort((left, right) => left.index - right.index)
         .map(({ role, content }) => ({ role, content }));
@@ -14908,7 +14939,7 @@ function buildApiMessages(session, targetCandidate = null) {
     });
     const content = target && !latestUser.isRetestAnswer
         ? buildTargetQuestionApiText(latestUser.text, target) : messageContent(latestUser);
-    return boundedConversationMessages(history, { index: latestIndex, role: "user", content }, start);
+    return boundedConversationMessages(history, { index: latestIndex, role: "user", content }, start, latestUser.text);
 }
 
 async function parseResponseJson(response) {

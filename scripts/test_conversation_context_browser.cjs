@@ -167,6 +167,12 @@ const textOf = messages => messages.map(message => message.content).join('\n');
   result=await build(crowded);
   for(const marker of ['OLD_GLOBAL_PREFERENCE','TASK_ORIGIN','CROWDED_LATEST_73','CROWDED_LATEST_74','CROWDED_LATEST_USER'])assert.ok(textOf(result.messages).includes(marker),marker+' survives >70 rounds');
   assert.ok(result.messages.length<=64);
+  const recall=[user(origin),ai(explanation),user('继续，代号 ORBIT_47 的配色是什么？'),ai('靛蓝色 OLD_MATCHED_REPLY'),
+   ...crowded.slice(4,-1),user('还记得“ORBIT_47”的配色吗？')];
+  result=await build(recall);
+  assert.ok(textOf(result.messages).includes('OLD_MATCHED_REPLY'));
+  assert.ok(textOf(result.messages).includes('代号 ORBIT_47'));
+  assert.ok(result.messages.length<=64);
   const correctionHistory=[user(origin)];
   for(let index=0;index<8;index++){
    correctionHistory.push(user('不对，第'+index+'项应为'+(index+1)+'，旧值作废。BROWSER_CORRECTION_'+index));

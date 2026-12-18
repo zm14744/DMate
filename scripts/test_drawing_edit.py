@@ -72,15 +72,8 @@ class DrawingEditTests(unittest.TestCase):
         self.assertEqual(graph["vertices"][:2], original["graphs"][0]["vertices"][:2])
         self.assertEqual(graph["edges"], original["graphs"][0]["edges"])
         self.assertEqual(graph["vertices"][2]["x"], original["graphs"][0]["vertices"][2]["x"])
-        self.assertEqual(observed[0][0][1:3], [
-            {"role": "user", "content": "生成一个五阶环图。"},
-            {"role": "assistant", "content": "已经生成五阶环图。"},
-        ])
-        self.assertEqual(observed[0][1]["response_format"], {"type": "json_object"})
-        self.assertEqual(observed[0][1]["reasoning_effort"], "high")
-        source = json.loads(observed[0][0][-1]["content"])
-        self.assertEqual(source["selected_graph_facts"]["graph_id"], "G1")
-
+        self.assertEqual(observed, [])
+        self.assertEqual(result["target_graph_id"], "G1")
 
     def test_selected_graph_is_used_for_ordinal_vertex_edits(self):
         document = deepcopy(DOCUMENT)
@@ -106,13 +99,46 @@ class DrawingEditTests(unittest.TestCase):
             current_document=document,
             selected_graph_id="G2",
         )
-        source = json.loads(observed[0][0][-1]["content"])
-        self.assertEqual(source["selected_graph_id"], "G2")
-        self.assertEqual(source["selected_graph_facts"]["graph_id"], "G2")
-        self.assertEqual(source["selected_graph_facts"]["vertex_count"], 5)
-        self.assertEqual(observed[0][1]["reasoning_effort"], "high")
+        self.assertEqual(observed, [])
+        self.assertEqual(result["target_graph_id"], "G2")
         self.assertEqual(result["document"]["graphs"][0], original["graphs"][0])
         self.assertEqual(result["document"]["graphs"][1]["vertices"][2]["color"], "blue")
+
+        result, _, calls = self.run_edit("把第一张图的第二条边改成虚线", [], current_document=document, selected_graph_id="G2")
+        self.assertFalse(calls)
+        self.assertEqual(result["target_graph_id"], "G1")
+        self.assertEqual(result["document"]["graphs"][0]["edges"][1]["style"], "dashed")
+        self.assertEqual(result["document"]["graphs"][1], second)
+        history = [{"role":"user", "content":"把第一张图的第二条边改成虚线", "graph_id":"G1"},
+                   {"role":"assistant", "content":result["answer"], "action":"edited", "graph_id":"G1"}]
+        follow, _, calls = self.run_edit("换成实线", [], history, result["document"], "G1")
+        self.assertFalse(calls)
+        self.assertEqual(follow["document"]["graphs"][0]["edges"][1]["style"], "solid")
+
+        ambiguous, _, calls = self.run_edit("把第二个顶点改成红色", [], current_document=document)
+        self.assertEqual(ambiguous["action"], "clarification")
+        self.assertFalse(calls)
+        blocked, _, calls = self.run_edit("给第一张图增加一个顶点", [
+            {"op":"update_vertex", "graph_id":"G2", "vertex_id":"w1", "properties":{"color":"red"}}
+        ], current_document=document, selected_graph_id="G2")
+        self.assertEqual(blocked["action"], "clarification")
+        self.assertNotIn("document", blocked)
+        self.assertEqual(len(calls), 1)
+
+        def guide(messages, **kwargs):
+            source = json.loads(messages[-1]["content"])
+            self.assertEqual([g["id"] for g in source["document"]["graphs"]], ["G1"])
+            self.assertNotIn("OTHER_GRAPH_TURN", str(messages))
+            self.assertIn("bridge_endpoints", source["program_facts"][0])
+            return {"ok": True, "content": "请选中第一条边。"}
+
+        guided = generate_diagram({"requirement":"第一张图的第一条边怎么改成虚线？",
+            "current_document":document, "current_graph_id":"G2",
+            "history":[{"role":"user","content":"OTHER_GRAPH_TURN","graph_id":"G2"}]},
+            completion=guide, conversational=True)
+        self.assertEqual(guided["action"], "guidance")
+        self.assertEqual(guided["target_graph_id"], "G1")
+        self.assertNotIn("document", guided)
 
     def test_add_vertex_and_edge_preserves_existing_ids_and_topology(self):
         result, original, _ = self.run_edit(

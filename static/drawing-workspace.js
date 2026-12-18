@@ -87,7 +87,8 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   let aiTranscript=null,aiInput=null,aiSend=null,aiInputBox=null;
   const aiDrafts=new Map();
   function conversationHistory(messages,selectedGraphId){
-   const history=(Array.isArray(messages)?messages:[]).filter(message=>
+   const history=(Array.isArray(messages)?messages:[]).filter((message,i,rows)=>
+    !(message.role==='user'&&rows[i+1]?.role==='assistant'&&rows[i+1].status!=='complete')&&
     message?.status==='complete'&&['user','assistant'].includes(message.role)&&
     typeof message.content==='string'&&message.content.trim());
    const classifier=root.DMateExerciseIntent;
@@ -103,6 +104,13 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     if(bytes+size>160000)return;
     bytes+=size;selected.set(index,item);
    };
+   // Keep the latest change and the question that led to it for each graph.
+   const changes=new Set();
+   for(let i=history.length-1;i>0&&changes.size<12;i--){
+    const m=history[i];
+    if(m.kind!=='edited'||!m.graphId||changes.has(m.graphId))continue;
+    changes.add(m.graphId);add(i);if(history[i-1].role==='user')add(i-1);
+   }
    // The browser only bounds the transport; the server selects task context.
    // Do not throw away history just because a follow-up contains no keywords.
    for(let i=history.length-1;i>=Math.max(0,history.length-16);i--)add(i);
@@ -362,6 +370,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     onViewChange:()=>{if(current())schedule();},
     onSelectionChange:state=>{
      const visible=Boolean(state?.hasSelection&&state.graphId);
+     if(visible&&current()&&p&&!applyingAiDocument)p.aiFocusGraphId=state.graphId;
      settingsButton.hidden=!visible;
      if(!visible){const settings=editorPanel('graphs');if(settings?.open)settings.querySelector(':scope > summary')?.click();}
      queueChrome();
@@ -462,6 +471,10 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   function removeAiMessage(page,message){
    if(destroyed||page!==active()||aiAbort)return;
+   const index=page.aiMessages.indexOf(message);
+   const partner=page.aiMessages[index+(message.role==='user'?1:-1)];
+   if(partner&&partner.role!==message.role&&partner.status==='complete')partner.status='detached';
+   if(message.graphId===page.aiFocusGraphId)delete page.aiFocusGraphId;
    page.aiMessages=page.aiMessages.filter(row=>row.id!==message.id);page.updatedAt=Date.now();
    persist();renderAiTranscript();
   }
@@ -534,7 +547,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const emptyInitial=current.graphs.length===1&&!current.graphs[0].vertices.length&&!current.graphs[0].edges.length
     &&!current.graphs[0].bbox&&!current.graphs[0].region_polygon;
    const existing=emptyInitial?[]:current.graphs;
-   const identifiers=new Set(existing.map(graph=>graph.id));let index=1;
+   const identifiers=new Set([...existing.map(graph=>graph.id),...page.aiMessages.map(m=>m.graphId)]);let index=1;
    while(identifiers.has('G'+index))index++;
    incoming.id=emptyInitial?current.graphs[0].id:'G'+index;
    incoming.name=asciiName(incoming.name,'Graph'+(existing.length+1));
@@ -589,7 +602,11 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    collect();const page=active();normalizeAiPage(page,true);
    const selectedPage=activeId;
    const snapshot=clone(currentDocument()),snapshotKey=fingerprint(snapshot);
-   const selectedGraphId=editor?.getCurrentGraphId?.()||null;
+   const editorGraphId=editor?.getCurrentGraphId?.()||null;
+   const oldFocus=page.aiFocusGraphId;
+   const lastFocus=[...page.aiMessages].reverse().find(m=>m.role==='assistant'&&m.status==='complete'&&m.graphId)?.graphId;
+   const selectedGraphId=snapshot.graphs.find(g=>g.id===(oldFocus||lastFocus))?.id||
+    (snapshot.graphs.length===1?snapshot.graphs[0].id:null);
    const selectedGraph=snapshot.graphs.find(graph=>graph.id===selectedGraphId);
    const graphRef=selectedGraph?{graphId:selectedGraph.id,graphName:selectedGraph.name||''}:{};
    const now=Date.now(),userMessage={id:id(),role:'user',content:text,createdAt:now,kind:'text',status:'complete',...graphRef};
@@ -616,7 +633,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      const generatedGraph=currentDocument().graphs.find(graph=>graph.id===editor?.getCurrentGraphId?.());
      if(generatedGraph){pendingMessage.graphId=generatedGraph.id;pendingMessage.graphName=generatedGraph.name||'';userMessage.graphId=generatedGraph.id;userMessage.graphName=generatedGraph.name||'';}
     }else if(result.action==='edit'){
-     if((editor?.getCurrentGraphId?.()||null)!==selectedGraphId){
+     if((editor?.getCurrentGraphId?.()||null)!==editorGraphId||page.aiFocusGraphId!==oldFocus){
       pendingMessage.content=uiText('处理期间当前选中的图形发生了变化，未应用修改。请重新发送本次要求。',
        'The selected graph changed while the request was running. Nothing was changed; please send the request again.');
       pendingMessage.kind='error';pendingMessage.status='error';page.updatedAt=Date.now();persist();return;
@@ -627,6 +644,15 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     }else{
      pendingMessage.content=result.answer;pendingMessage.kind=result.action;
     }
+    const resolved=result.action==='generate'?pendingMessage.graphId:
+     Object.hasOwn(result,'target_graph_id')?result.target_graph_id:
+     result.action==='clarification'?null:selectedGraphId;
+    const target=currentDocument().graphs.find(g=>g.id===resolved);
+    for(const row of [userMessage,pendingMessage]){
+     if(target){row.graphId=target.id;row.graphName=target.name||'';}
+     else{delete row.graphId;delete row.graphName;}
+    }
+    if(target&&(result.action==='generate'||page.aiFocusGraphId===oldFocus))page.aiFocusGraphId=target.id;
     pendingMessage.status='complete';page.updatedAt=Date.now();persist();
    }catch(error){
     if(isCurrent()&&error?.name!=='AbortError'){

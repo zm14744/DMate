@@ -356,9 +356,9 @@ async function run(width) {
     assert.equal(afterDefinition.document.graphs[1].edges[0].edge_label,'e1',
       'Independent graphs may use the same edge name');
 
-    const explanation='别帮我画，只告诉我怎么画';
+    const explanation='别帮我画，只告诉我第一张图怎么画';
     const answer='先确定顶点，再按照定义连接。';
-    assist.enqueue({ok:true,action:'guidance',answer});
+    assist.enqueue({ok:true,action:'guidance',answer,target_graph_id:afterDefinition.document.graphs[0].id});
     await send(page,explanation);
     await lastAnswer(page,answer);
     assert.deepEqual((await drawingState(page)).document,afterDefinition.document,'Guidance is read only');
@@ -370,6 +370,8 @@ async function run(width) {
     await lastAnswer(page,triangleAnswer);
     assert.deepEqual(assist.requests[6].current_document,afterDefinition.document,
       'A later request receives all existing graphs and their positions');
+    assert.equal(assist.requests[6].current_graph_id,afterDefinition.document.graphs[0].id);
+    assert.deepEqual(assist.requests[6].history.slice(-2).map(m=>m.graph_id),Array(2).fill(afterDefinition.document.graphs[0].id));
     const appended=await drawingState(page);
     assertSamePage(appended,initial);
     assert.equal(appended.document.graphs.length,3);

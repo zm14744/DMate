@@ -19,6 +19,7 @@ from jsonschema import Draft202012Validator
 from PIL import Image
 
 from server_i18n import localized, normalize_language
+from drawing_context import drawing_targets, focused_document, graph_clarification
 from drawing_context import (DrawingContextError, normalize_drawing_history, drawing_model_history, drawing_protected_messages)
 
 MAX_DOCUMENT_BYTES = 200_000
@@ -189,6 +190,9 @@ def inspect_drawing(document):
             (edge.get('weight') is None or str(edge.get('weight')).strip().lower() in ('', 'unknown', '未知', '不确定'))]
         facts.append({'graph_id': graph['id'], 'vertex_count': underlying.number_of_nodes(),
             'edge_count': underlying.number_of_edges(),
+            'underlying_degrees': dict(underlying.degree()),
+            'bridge_endpoints': list(nx.bridges(underlying)),
+            'cut_vertex_ids': list(nx.articulation_points(nx.Graph(underlying))),
             'isolated_vertex_ids': list(nx.isolates(underlying)),
             'self_loop_count': nx.number_of_selfloops(underlying),
             'underlying_component_count': nx.number_connected_components(underlying),
@@ -252,6 +256,14 @@ def guide_drawing(payload, *, completion=None):
 def _guide_drawing(payload, *, completion=None):
     source, digest = normalize_request(payload)
     history = source.pop('history', [])
+    ids = drawing_targets(source['document'], source['requirement'], source.get('selected_graph_id'), history)
+    if not ids:
+        return {'ok': True, 'answer': graph_clarification(source['language']), 'document_digest': digest,
+                'action': 'clarification'}
+    source['selected_graph_id'] = ids[0] if len(ids) == 1 else None
+    source['document'] = focused_document(source['document'], ids)
+    history = normalize_drawing_history(payload.get('history'), source['requirement'],
+                                        source['selected_graph_id'], graph_ids=ids)
     source['program_facts'] = inspect_drawing(source['document'])
     selected_graph_id = source.get('selected_graph_id')
     source['selected_graph_facts'] = next(
@@ -268,7 +280,10 @@ def _guide_drawing(payload, *, completion=None):
             model_history = drawing_model_history(history)
             protected_messages = drawing_protected_messages(history, model_history, source.get('selected_graph_id'))
             response = completion([
-                {'role': 'system', 'content': localized(_PROMPT, _PROMPT_EN, source['language'])},
+                {'role': 'system', 'content': localized(_PROMPT, _PROMPT_EN, source['language']) + localized(
+                    '只回应本轮所指对象。先给结论，再用具体顶点标签、边名、端点和检查结果指出原因及下一步。避免逐图罗列。旧描述与当前快照冲突时以快照为准。',
+                    'Focus on the requested object. Give the conclusion, exact labels and endpoints, and one actionable next step. Current geometry and facts override older descriptions.',
+                    source['language'])},
                 *model_history,
                 {'role': 'user', 'content': _json(source)},
             ], retries=0, reasoning_effort='high', timeout=(8, 60),
@@ -287,6 +302,7 @@ def _guide_drawing(payload, *, completion=None):
         answer = response.get('content')
         if not isinstance(answer, str) or not answer.strip() or len(answer) > MAX_ANSWER:
             raise DrawingGuidanceError('invalid_drawing_guidance', 'AI未返回有效的画图指导，请重试。', status=502)
-        return {'ok': True, 'answer': answer.strip(), 'document_digest': digest}
+        return {'ok': True, 'answer': answer.strip(), 'document_digest': digest,
+                'target_graph_id': selected_graph_id}
     finally:
         _ACTIVE.release()

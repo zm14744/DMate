@@ -14,7 +14,8 @@ import requests
 from jsonschema import Draft202012Validator
 
 from drawing_guidance import _schema as drawing_schema, inspect_drawing
-from drawing_context import drawing_model_history, drawing_protected_messages
+from drawing_context import (drawing_model_history, drawing_protected_messages, drawing_targets,
+                             focused_document, normalize_drawing_history, graph_clarification, drawing_number)
 
 
 MAX_OPERATIONS = 100
@@ -170,7 +171,7 @@ _PROMPT = """你是 DMate 画板中的结构化图形编辑助手。你会收到
 
 JSON 结构：
 {"action":"edit","answer":"简短说明实际修改内容","operations":[{"op":"update_vertex","graph_id":"G1","vertex_id":"v3","properties":{"color":"red"}}]}
-如果用户只是询问、解释、检查或表达偏好而不要求修改，返回 {"action":"guidance","answer":"..."}，自然地直接回答，不要修改画板。如果用户明确要新增一幅图（包括回答上一轮关于图的类型或参数的追问），返回 {"action":"generate","answer":"...","requirement":"完整独立的数学图生成要求"}，由本地构造器执行。结合最近问答理解“蓝色吧”“为什么呢”“就按这个来”“第三个点再往右一点”“其他地方不动”等简短或省略表达；不要要求用户重复已经给出的对象和条件。若上下文能唯一确定目标，就只生成完成本次要求所需的最小操作；若有多个合理目标，才询问澄清。不要把单纯确认、讨论或假设当成编辑命令。
+如果用户只是询问、解释、检查或表达偏好而不要求修改，返回 {"action":"guidance","answer":"..."}，自然地直接回答，不要修改画板。新增绘图由本地构造器单独处理，禁止生成新图。结合最近问答理解“蓝色吧”“为什么呢”“就按这个来”“第三个点再往右一点”“其他地方不动”等简短或省略表达；不要要求用户重复已经给出的对象和条件。若上下文能唯一确定目标，就只生成完成本次要求所需的最小操作；若有多个合理目标，才询问澄清。不要把单纯确认、讨论或假设当成编辑命令。
 如果指代、目标、颜色、顶点或边无法可靠确定，或用户要求的功能不受支持，返回 {"action":"clarification","answer":"..."}，不要猜测。
 
 严格规则：
@@ -201,7 +202,7 @@ Never return arbitrary code, HTML, SVG, Graphviz, CSS, or a rebuilt full documen
 
 Shape:
 {"action":"edit","answer":"Briefly describe the actual edits","operations":[{"op":"update_vertex","graph_id":"G1","vertex_id":"v3","properties":{"color":"red"}}]}
-For read-only questions or preferences without an immediate edit return {"action":"guidance","answer":"..."}. If the user explicitly wants a new diagram, including supplying parameters in response to a clarification, return {"action":"generate","answer":"...","requirement":"complete standalone mathematical drawing request"} for the local constructor. Interpret short replies such as "blue", "why", or "go ahead" using recent turns. Only apply an edit when the context makes the requested change clear; acknowledgments and hypotheticals alone are not edit commands.
+For read-only questions or preferences without an immediate edit return {"action":"guidance","answer":"..."}. Only the local constructor creates diagrams. Never generate a new graph. Interpret short replies such as "blue", "why", or "go ahead" using recent turns. Only apply an edit when the context makes the requested change clear; acknowledgments and hypotheticals alone are not edit commands.
 If a target or requested property is ambiguous or unsupported, return {"action":"clarification","answer":"..."} rather than guessing. Resolve short follow-ups and relative changes from the latest relevant exchange and graph metadata; do not ask the user to repeat details already present. When the target is clear, emit only the smallest patch needed and preserve all other objects and properties.
 
 Rules:
@@ -379,6 +380,48 @@ def _validate_document(document):
     return document
 
 
+def _simple_change(text, graph, language):
+    """Bind a single style/weight change to the displayed label or ordinal."""
+    text = re.sub(r"(?<![a-zA-Z0-9_边])([eE]\d+)(?=\s*(?:的|改|设|换|变|用))", r"边\1", text)
+    match = re.fullmatch(
+        r"(?:请|帮我|麻烦|把|将|给|在|\s)*(?:(?:第[零一二两三四五六七八九十\d]+[幅张个]?图|图\d+|G\d+|当前图|这张图|左边的图|右边的图)[里的中上，, ]*)?"
+        r"(?:把|将|给)?\s*(?:第([零一二两三四五六七八九十\d]+)[个条]?)?"
+        r"(顶点|节点|点|边|连线)\s*([A-Za-z0-9_-]{1,32})?\s*(?:的)?(权值|权重|颜色|线型)?"
+        r"(?:改成|改为|设为|换成|变成|涂成|标成|染成|调成|用)\s*"
+        r"(红|蓝|绿|紫|橙|灰|虚线|实线|点线|-?\d+(?:\.\d+)?)(?:色)?[。！! ]*", text, re.I)
+    if not match:
+        return None
+    ordinal, kind, label, field, value = match.groups()
+    vertex = kind in ("顶点", "节点", "点")
+    rows = graph["vertices" if vertex else "edges"]
+    if ordinal and not label:
+        number = drawing_number(ordinal)
+        hits = rows[number - 1:number] if number else []
+    elif label and not ordinal:
+        key = "label" if vertex else "edge_label"
+        hits = [row for row in rows if str(row.get(key) or row.get("display_label") or row["id"]) == label]
+    else:
+        hits = []
+    colors = dict(zip("红蓝绿紫橙灰", _COLORS))
+    styles = {"虚线": "dashed", "实线": "solid", "点线": "dotted"}
+    if value in colors and field in (None, "颜色"):
+        props = {"color": colors[value]}
+    elif not vertex and value in styles and field in (None, "线型"):
+        props = {"style": styles[value]}
+    elif not vertex and field in ("权重", "权值") and re.fullmatch(r"-?\d+(?:\.\d+)?", value):
+        props = {"weight": value}
+    else:
+        hits = []
+    if len(hits) != 1:
+        return {"ok": True, "action": "clarification", "answer":
+                "Specify a unique vertex or edge and the desired property." if language == "en"
+                else "请确认这张图里的顶点或边名，以及要改的属性。"}
+    item = hits[0]
+    entity = "vertex" if vertex else "edge"
+    return {"op": "update_" + entity, "graph_id": graph["id"], entity + "_id": item["id"],
+            "properties": props}
+
+
 def edit_drawing(requirement, language, history, current_document, *, selected_graph_id=None, completion=None):
     """Ask the configured text model for a patch, then apply and validate it."""
     if not isinstance(current_document, dict) or not isinstance(current_document.get("graphs"), list):
@@ -391,10 +434,42 @@ def edit_drawing(requirement, language, history, current_document, *, selected_g
     except Exception as exc:
         raise DrawingEditError("invalid_drawing_edit_document", "当前画板结构无法安全修改，请先修复画板。") from exc
 
-    program_facts = inspect_drawing(current_document)
+    ids = drawing_targets(current_document, requirement, selected_graph_id, history)
+    if not ids:
+        return {"ok": True, "action": "clarification", "answer": graph_clarification(language)}
+    selected_graph_id = ids[0] if len(ids) == 1 else None
+    scoped = focused_document(current_document, ids)
+    history = normalize_drawing_history(history, requirement, selected_graph_id, graph_ids=ids)
+    if selected_graph_id:
+        graph = scoped["graphs"][0]
+        change = _simple_change(requirement, graph, language)
+        short = re.fullmatch(r"(?:还是|再|那)?(?:改成|改为|换成|用)?(红|蓝|绿|紫|橙|灰|虚线|实线|点线)色?(?:吧)?[。！! ]*", requirement)
+        if short and len(history) >= 2 and history[-1].get("action") == "edited" and history[-1].get("graph_id") == selected_graph_id:
+            prior = _simple_change(history[-1]["content"].split(" · ")[-1], graph, language)
+            if prior and "properties" in prior:
+                key = "color" if short[1] in "红蓝绿紫橙灰" else "style"
+                if key in prior["properties"]:
+                    change = dict(prior, properties={key: (dict(zip("红蓝绿紫橙灰", _COLORS)) |
+                                  {"虚线": "dashed", "实线": "solid", "点线": "dotted"})[short[1]]})
+        if change:
+            if "action" in change:
+                return change
+            edited = _validate_document(_apply_operations(current_document, [change]))
+            vertex = change["op"] == "update_vertex"
+            item_id = change["vertex_id" if vertex else "edge_id"]
+            row = next(v for v in graph["vertices" if vertex else "edges"] if v["id"] == item_id)
+            label = row.get("label" if vertex else "edge_label") or row.get("display_label") or item_id
+            field, value = next(iter(change["properties"].items()))
+            display = dict(zip(_COLORS, ["红色", "蓝色", "绿色", "紫色", "橙色", "灰色"]))
+            display.update({"dashed": "虚线", "solid": "实线", "dotted": "点线"})
+            description = ("顶点" if vertex else "边") + str(label) + ("的权重" if field == "weight" else "")
+            return {"ok": True, "action": "edit", "document": edited, "target_graph_id": selected_graph_id,
+                    "answer": f"{selected_graph_id} · {description}改成{display.get(value, value)}。" if language != "en"
+                    else f"{selected_graph_id} · {item_id} ({label}): {field} = {value}."}
+    program_facts = inspect_drawing(scoped)
     source = {
         "requirement": str(requirement or "").strip(),
-        "document": current_document,
+        "document": scoped,
         "selected_graph_id": selected_graph_id,
         "program_facts": program_facts,
         "selected_graph_facts": next(
@@ -402,6 +477,7 @@ def edit_drawing(requirement, language, history, current_document, *, selected_g
             None,
         ),
     }
+    source["scope_instruction"] = "Only address the supplied graphs. Cite exact labels and endpoints. Resolve short follow-ups from this graph's history; if uncertain ask one specific question. Never infer an edit from a question."
     model_history = drawing_model_history(history)
     messages = [
         {"role": "system", "content": _PROMPT_EN if str(language).lower().startswith("en") else _PROMPT},
@@ -447,15 +523,18 @@ def edit_drawing(requirement, language, history, current_document, *, selected_g
     if not answer:
         raise DrawingEditError("drawing_edit_invalid_response", "AI 返回了空的图形修改说明，请重试。", status=502)
     if action in ("guidance", "clarification"):
-        return {"ok": True, "action": action, "answer": answer}
+        return {"ok": True, "action": action, "answer": answer, "target_graph_id": selected_graph_id}
     if action == "generate":
-        new_requirement = result.get("requirement", "").strip()
-        if new_requirement:
-            return {"ok": True, "action": "generate", "answer": answer, "requirement": new_requirement}
-        return {"ok": True, "action": "clarification", "answer": answer}
+        return {"ok": True, "action": "clarification", "answer":
+                "Specify the graph type and parameters." if language == "en" else "请直接说明要新画的图和参数。"}
     operations = result.get("operations")
     if not isinstance(operations, list) or not operations:
         raise DrawingEditError("drawing_edit_invalid_response", "AI 没有提出可执行的图形修改，画板保持不变。", status=502)
+    if any(op["graph_id"] not in ids for op in operations):
+        return {"ok": True, "action": "clarification", "answer": graph_clarification(language)}
+    if any(op["op"] == "remove_graph" for op in operations) and not re.search(
+            r"(?:删除|删掉|移除|去掉).{0,15}图(?!中的|里的|的)|(?:delete|remove) .{0,20}graph\b", requirement, re.I):
+        return {"ok": True, "action": "clarification", "answer": graph_clarification(language)}
     try:
         edited = _validate_document(_apply_operations(current_document, operations))
     except DrawingEditError:
@@ -467,4 +546,5 @@ def edit_drawing(requirement, language, history, current_document, *, selected_g
         "action": "edit",
         "answer": answer,
         "document": edited,
+        "target_graph_id": selected_graph_id,
     }
