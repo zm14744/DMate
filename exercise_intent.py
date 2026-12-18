@@ -101,9 +101,13 @@ def resolve_exercise_request(text, messages=None):
         if not isinstance(item, dict) or item.get("role") != "user" or item.get("isError") or item.get("isNotice"):
             continue
         previous = str(item.get("content", item.get("text", ""))).strip()
+        if previous.startswith("[图片识题]") or item.get("source") == "ocr":
+            return {"is_exercise": False, "explicit": False, "blocked": False}
         wrapped = re.search(r"【本轮唯一需要执行的用户请求】\s*(.*?)\s*【本轮请求结束】", previous, re.S)
         if wrapped:
             previous = wrapped.group(1)
+        if references_prior_material(previous) and not classify_exercise_request(previous)["is_exercise"]:
+            continue
         if not previous or is_generic_continuation(previous) or re.match(
             r"^(?:继续|然后呢|下一步|这一步|这个|这里|刚才|上面|上述|前面|按上|按照上|以后|今后|从现在|请记住|保持|还是|不对|不是|更正|纠正|改成|改用|用中文|用英文|只给|不要|别|"
             r"(?:请|帮我)?(?:证明|解释|说明|检查|展开|重写)(?:一下)?(?:这个|这一步|上述|上面|前面)|"

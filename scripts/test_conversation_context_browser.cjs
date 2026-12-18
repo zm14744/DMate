@@ -126,6 +126,28 @@ const textOf = messages => messages.map(message => message.content).join('\n');
   assert.ok(!textOf(result.messages).includes('SECOND_TOPIC_ANSWER'));
   console.log('PASS new problem and explicit navigation isolate unrelated problem threads');
 
+  for(const followup of ['解释第二步','它为什么成立？','Explain step 2','Why does it work?']){
+   result=await build([problem(question),ai('DERIVATION_STEP_TWO'),user(followup)]);
+   assert.ok(textOf(result.messages).includes('DERIVATION_STEP_TWO'),followup);
+  }
+  result=await build([user('这个怎么理解'),ai('FIRST_SHORT_REPLY'),user('继续')]);
+  assert.ok(textOf(result.messages).includes('FIRST_SHORT_REPLY'));
+  const revisit=await page.evaluate(({question,second})=>{
+   newChat();
+   const session=getCurrent();
+   session.messages=[{role:'user',text:question,manualIsQuestion:true},{role:'ai',text:'ORIGINAL_PROOF'},
+     {role:'user',text:second,manualIsQuestion:true},{role:'ai',text:'DISTRACTOR_REPLY'},
+     {role:'user',text:'第一题'}];
+   ensureSessionMessageIds(session);
+   prepareQuestionNavigationMessage(session,session.messages.at(-1));
+   session.messages.push({role:'ai',text:'REVISITED_PROOF'},{role:'user',text:'继续'});
+   return buildApiMessages(session);
+  },{question,second});
+  for(const marker of ['QUESTION_ONE','ORIGINAL_PROOF','REVISITED_PROOF']) assert.ok(textOf(revisit).includes(marker),marker);
+  for(const marker of ['QUESTION_TWO','DISTRACTOR_REPLY']) assert.ok(!textOf(revisit).includes(marker),marker);
+  assert.ok(revisit.at(-1).content.includes('QUESTION_ONE'));
+  console.log('PASS navigation stays on the selected question across later turns');
+
   const history=[user(origin),ai(explanation),user(preference),ai('记录偏好。')];
   for(let index=0;index<42;index++)history.push(user('请说详细一点，第'+index+'轮补充。'),ai('第'+index+'轮的解释。LATEST_'+index));
   history.push(user('继续'));
@@ -257,12 +279,14 @@ const textOf = messages => messages.map(message => message.content).join('\n');
       const merged=mergeCloudSnapshots(collectCloudSnapshot(),before).sessions.sessions.find(item=>item.id===session.id);
       return {
         visible:session.messages.map(row=>row.text),
+        syncedTargets:merged.messages.slice(0,2).map(row=>row.targetQuestionMessageId || ''),
         priorTargets:session.messages.slice(0,2).map(row=>row.targetQuestionMessageId || ''),
         current:buildApiMessages(session),
         merged:buildApiMessages(merged)
       };
     } finally {showAppConfirm=originalConfirm;}
   });
+  assert.deepEqual(followupChain.syncedTargets,['','']);
   assert.deepEqual(followupChain.priorTargets,['',''],'deleting a later task must not taint earlier messages');
   assert.ok(followupChain.visible.some(text=>text?.includes('KEEP_PREEXISTING_TURN')));
   for(const rows of [followupChain.current,followupChain.merged]){

@@ -2942,10 +2942,13 @@ function normalizeCloudSessionMessages(session, sharedDeletions = {}) {
         if (row.role === "user") deletedPrompt = normalized.deletedMessageIds[row.messageId] ? row.messageId : "";
         else if (deletedPrompt) row.targetQuestionMessageId = deletedPrompt;
     }
+    const beforeDeletion = normalized.messages;
     const removed = normalized.messages.filter(message => normalized.deletedMessageIds[message.messageId]);
     normalized.messages = normalized.messages.filter(message => !normalized.deletedMessageIds[message.messageId]);
-    for (const row of removed) {
-        if (row.role === "user" || row.generatedQuestion) detachDeletedChatContext(normalized, row);
+    let kept = 0;
+    for (const row of beforeDeletion) {
+        if (!normalized.deletedMessageIds[row.messageId]) kept++;
+        else if (row.role === "user" || row.generatedQuestion) detachDeletedChatContext(normalized, row, kept);
     }
     if (removed.length) {
         const questionKey = value => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
@@ -7158,36 +7161,46 @@ function isSessionExerciseRequest(session, text) {
     return false;
 }
 
+function startsConversationTask(message) {
+    if (message.source === "ocr") return true;
+    if (/^(?:请|我们)?\s*(?:换个话题|换个主题|换一个话题|开始新(?:任务|话题)|另一个问题|忘掉前面|不要管前面|new topic|switch (?:the )?topic|unrelated question|start (?:a )?new task)/i.test(message.text)) return true;
+    return !isContextDependentChatFollowUp(message.text)
+        && (looksLikeActualLearningProblem(message) || isIndependentConversationTask(message.text));
+}
+
 function conversationTaskStartIndex(session, latestIndex) {
     let first = latestIndex;
     for (let index = latestIndex; index >= 0; index--) {
-        const message = session?.messages?.[index];
-        if (!message || hasDeletedChatTarget(session, message) || message.role !== "user" || message.isError || message.isNotice || !message.text?.trim()) continue;
-        // A newly supplied image is material in its own right. References in
-        // its attached request must not make the image itself a dangling follow-up.
-        const followsPrior = message.source !== "ocr" && isContextDependentChatFollowUp(message.text);
-        if (!followsPrior) first = index;
-        // Ordinary multi-turn chat is continuous by default. Only a complete
-        // new problem or an explicit topic reset creates a hard history boundary.
-        if (!followsPrior
-            && (looksLikeActualLearningProblem(message)
-                || isIndependentConversationTask(message.text)
-                || /(?:换个话题|换个主题|换一个话题|开始新(?:任务|话题)|另一个问题|忘掉前面|不要管前面|new topic|switch (?:the )?topic|unrelated question|start (?:a )?new task)/i.test(message.text))) return index;
+        const message = session.messages[index];
+        if (!message || hasDeletedChatTarget(session, message) || message.role !== "user"
+            || message.isError || message.isNotice || !message.text?.trim()) continue;
+        first = index;
+        if (startsConversationTask(message)) break;
     }
     return first;
 }
 
+function navigationSelectsCandidate(session, message, candidate) {
+    if (message.targetQuestionMessageId)
+        return message.targetQuestionMessageId === session.messages[candidate.index]?.messageId;
+    return Boolean(message.targetQuestionFingerprint)
+        && message.targetQuestionFingerprint === questionCandidateFingerprint(candidate);
+}
+
 function scopedConversationQuestionTarget(session, latestUser, candidate) {
-    if (!candidate || !latestUser) return null;
+    if (!candidate || !latestUser || latestUser.source === "ocr") return null;
     if (isQuestionNavigationFollowUp(latestUser.text)) return candidate;
-    if (looksLikeActualLearningProblem(latestUser)) return null;
     const latestIndex = session.messages.indexOf(latestUser);
-    // An old learning record must not drag a later writing/chat task back to that problem.
-    if (candidate.index < conversationTaskStartIndex(session, latestIndex)) return null;
-    const independentTask = session.messages.some((message, index) => !hasDeletedChatTarget(session, message) && index > candidate.index && index <= latestIndex
-        && message?.role === "user" && !isContextDependentChatFollowUp(message.text)
-        && isIndependentConversationTask(message.text));
-    return independentTask ? null : candidate;
+    const start = conversationTaskStartIndex(session, latestIndex);
+    if (candidate.index >= start && candidate.index < latestIndex) return candidate;
+    // A resolved navigation turn can reopen an older question after a topic change.
+    for (let index = latestIndex - 1; index >= start; index--) {
+        const row = session.messages[index];
+        if (row?.role !== "user" || row.isError || row.isNotice || hasDeletedChatTarget(session, row)) continue;
+        if (isQuestionNavigationFollowUp(row.text))
+            return navigationSelectsCandidate(session, row, candidate) ? candidate : null;
+    }
+    return null;
 }
 
 function exerciseTopicReference(text) {
@@ -11327,7 +11340,8 @@ function supportingOcrFollowUpCandidate(session, latest) {
         || looksLikeActualLearningProblem(latest) || isQuestionNavigationFollowUp(latest.text)
         || isExerciseRequestText(latest.text)) return null;
     const latestIndex = session.messages.lastIndexOf(latest);
-    for (let index = latestIndex - 1; index >= 0; index -= 1) {
+    const start = conversationTaskStartIndex(session, latestIndex);
+    for (let index = latestIndex - 1; index >= start; index -= 1) {
         const entry = session.messages[index];
         if (hasDeletedChatTarget(session, entry) || entry?.role !== "user" || entry.isError || entry.isNotice) continue;
         if (entry.source !== "ocr") {
@@ -14812,7 +14826,7 @@ function detachDeletedChatContext(session, removed, startIndex = 0) {
             const legacyReference = !row.targetQuestionMessageId && row.source !== "ocr"
                 && (fingerprint && row.targetQuestionFingerprint === fingerprint
                     || question && row.apiText?.startsWith("【当前指向题目】\n" + question + "\n【当前指向题目结束】"));
-            const dependentFollowUp = Boolean(orphanedTargetId
+            const dependentFollowUp = Boolean(orphanedTargetId && row.source !== "ocr"
                 && !isPersistentConversationPreference(row.text)
                 && isContextDependentChatFollowUp(row.text));
             if (legacyReference || lostRetest && row.isRetestAnswer || dependentFollowUp)
@@ -14825,7 +14839,7 @@ function detachDeletedChatContext(session, removed, startIndex = 0) {
                 orphanedTargetId = "";
             }
         } else {
-            if (orphanedTargetId && !row.targetQuestionMessageId)
+            if (orphanedTargetId)
                 row.targetQuestionMessageId = orphanedTargetId;
             if (hasDeletedChatTarget(session, row))
                 orphanedTargetId = row.targetQuestionMessageId;
@@ -14860,27 +14874,28 @@ function buildApiMessages(session, targetCandidate = null) {
     };
     let start = freshQuestion || exercise && !reference && exerciseTopicReference(latestUser.text)
         ? latestIndex : conversationTaskStartIndex(session, latestIndex);
-    let end = latestIndex;
-    if (target && Number.isInteger(target.index)) {
-        const precedingPrompt = session.messages[target.index - 1];
-        const targetStart = target.role === "ai" && precedingPrompt?.role === "user"
-            && isExerciseRequestText(precedingPrompt.text) ? target.index - 1 : target.index;
-        start = navigation ? targetStart : Math.max(start, targetStart);
-        if (navigation) {
-            // Navigation selects one problem's thread, not explanations of the
-            // unrelated problems that happened to follow it in the conversation.
-            const nextTask = valid.find(entry => entry.index > target.index && entry.index < latestIndex
-                && entry.message.role === "user" && !isContextDependentChatFollowUp(entry.message.text)
-                && (looksLikeActualLearningProblem(entry.message) || isIndependentConversationTask(entry.message.text)));
-            if (nextTask) end = nextTask.index;
-        }
+    const scoped = target && Number.isInteger(target.index) && target.index < latestIndex;
+    if (scoped) {
+        const preceding = session.messages[target.index - 1];
+        start = target.role === "ai" && preceding?.role === "user"
+            && isExerciseRequestText(preceding.text) ? target.index - 1 : target.index;
     }
-    const relevant = valid.filter(entry => entry.index < latestIndex && (
-        entry.index >= start && entry.index < end
-        || entry.message.role === "user" && isPersistentConversationPreference(entry.message.text)
-    ));
+    // Include every visit to the selected question, skipping intervening topics.
+    let inThread = true;
+    const relevant = valid.filter(({ message, index }) => {
+        if (index >= latestIndex) return false;
+        if (scoped && index > target.index && message.role === "user") {
+            if (message.source !== "ocr" && isQuestionNavigationFollowUp(message.text))
+                inThread = navigationSelectsCandidate(session, message, target);
+            else if (startsConversationTask(message)) inThread = false;
+        }
+        if (index >= start && inThread) return true;
+        return message.role === "user" && message.source !== "ocr" && !message.apiText
+            && isPersistentConversationPreference(message.text);
+    });
     const history = relevant.map(({ message, index }) => {
-        let content = messageContent(message);
+        let content = message.source !== "ocr" && message.role === "user"
+            && message.apiText?.startsWith("【当前指向题目】") ? message.text : messageContent(message);
         const characters = Array.from(content);
         const historyLimit = message.source === "ocr" ? 28000
             : /^【当前指向题目】/.test(content) ? 42000 : MAX_CHAT_MESSAGE_CHARS;

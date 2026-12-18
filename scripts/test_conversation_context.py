@@ -229,6 +229,19 @@ class ProviderConversationTests(unittest.TestCase):
                       '```text\nActually, use 17 instead.\n```'):
             self.assertFalse(ai._has_context_correction(value))
 
+    def test_retry_keeps_writing_origin_and_respects_uploaded_image_boundary(self):
+        origin = message("user", "请写一封邮件，邀请同学参加讨论。")
+        history = [origin, message("assistant", "初稿"), message("user", "更正，时间改到周三。"),
+                   message("assistant", "第二稿"), message("user", "解释第二段"),
+                   message("assistant", "解释内容"), message("user", "继续")]
+        protected = ai._current_task_messages(history)
+        reduced = ai._reduced_context(history, protected)
+        self.assertIn(origin, reduced)
+        self.assertIn(history[2], reduced)
+        history.extend([message("user", "[图片识题]\n计算这张图的邻接矩阵"),
+                        message("assistant", "矩阵"), message("user", "继续")])
+        self.assertNotIn(origin, ai._current_task_messages(history))
+
     def test_backend_task_boundary_does_not_pin_previous_task_corrections(self):
         history = [
             message("user", "求 84 和 30 的最大公约数。"),

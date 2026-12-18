@@ -267,6 +267,9 @@
     "^(?:please\\s+)?(?:write|generate|create|design|tell me|discuss|describe|explain|what (?:is|are)|how (?:does|do))\\b"
   ],
   "prior_context_reference": [
+    "(?:第[一二三四五六七八九十百零两0-9]+(?:步|段|行|小问|小题)|(?:上|前|刚才的|这|那)(?:一|个|次|条|段|种)?(?:步|解法|做法|说法|回答|推导|证明|例子|结果|代码|版本)|(?:它|这一步|这点)(?:的|怎么|如何|为什么|为啥|能否|是否|成立))",
+    "(?:^|[，,。？！\\s])(?:请|能不能|可以|帮我)?(?:解释|说明|详细讲|展开|证明|检查|重写)(?:一下|下)?(?:它|刚才的|上面的|前面的|其中的)",
+    "\\b(?:step\\s+\\d+|the\\s+(?:first|second|third|last|previous|next)\\s+(?:step|paragraph|line|example|solution)|(?:explain|expand|rewrite|simplify|prove|check)\\s+(?:it|that|this)|why\\s+(?:does|is|did|would|can)\\s+(?:it|that|this))\\b",
     "(?:上(?:面|述|一(?:张|幅|道|个))?|前(?:面|述|一(?:张|幅|道|个))?|刚才|之前|原来|这|那|该|此)(?:的|张|幅|个|道)?(?:图(?:片|形)?|题(?:目)?|问题|步骤|条件|数据|矩阵|集合|关系|公式|结论|回答|解答)",
     "(?:图|图片|子图)\\s*(?:[1-9][0-9]*|[一二三四五六七八九十]+)",
     "\\b(?:this|that|these|those|the (?:same|above|previous|earlier|last|first|second|third))\\s+(?:graphs?|images?|figures?|problems?|questions?|steps?|matrix|matrices|sets?|relations?|formulas?|formulae|answers?)\\b",

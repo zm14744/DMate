@@ -382,6 +382,8 @@ def _has_context_correction(content):
 
 
 def _is_task_boundary_message(content):
+    if content.startswith("[图片识题]"):
+        return True
     request = extract_current_request(content).strip()
     if (not request or _has_persistent_requirement(request)
             or _has_context_correction(request)
@@ -414,12 +416,16 @@ def _current_task_messages(messages):
     if not users:
         return []
     protected = [users[-1]]
+    # A reduced retry still needs the task that a short continuation refers to.
+    origin = next((item for item in users if not _has_persistent_requirement(item["content"])), None)
+    if origin is not None and origin is not users[-1]:
+        protected.append(origin)
     active = _active_question_from_messages(task_messages)
     question = active[0] if active else ""
     if question:
         for item in reversed(users):
             if question in item["content"]:
-                if item is not protected[0]:
+                if item not in protected:
                     protected.append(item)
                 break
     # Protect the nearest exchange only inside this task; a new independent
