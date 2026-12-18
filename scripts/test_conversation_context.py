@@ -170,6 +170,17 @@ class ConversationRouteTests(unittest.TestCase):
 
 
 class ProviderConversationTests(unittest.TestCase):
+    def test_explicit_reference_keeps_the_original_exchange_on_retry(self):
+        source = message("user", "继续，代号 ORBIT_47 的配色是什么？")
+        answer = message("assistant", "靛蓝色。")
+        history = [message("user", "求 84 和 30 的最大公约数。"), source, answer]
+        for i in range(36):
+            history.extend([message("user", f"继续，第{i}步。"), message("assistant", f"步骤{i}")])
+        history.append(message("user", "还记得“ORBIT_47”的配色吗？"))
+        protected = ai._current_task_messages(history)
+        self.assertIn(source, protected)
+        self.assertIn(answer, protected)
+
     def test_long_context_preserves_live_preferences_corrections_and_nearest_answer(self):
         preference = message("user", "From now on, always use Chinese and avoid tables.")
         origin = message("user", "求 84 和 30 的最大公约数。TASK_ORIGIN")

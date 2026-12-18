@@ -118,6 +118,13 @@ class DrawingEditTests(unittest.TestCase):
         ambiguous, _, calls = self.run_edit("把第二个顶点改成红色", [], current_document=document)
         self.assertEqual(ambiguous["action"], "clarification")
         self.assertFalse(calls)
+        resumed, _, calls = self.run_edit("第一张", [], [
+            {"role":"user","content":"把第二个顶点改成红色"},
+            {"role":"assistant","content":ambiguous["answer"],"action":"clarification"},
+        ], document)
+        self.assertFalse(calls)
+        self.assertEqual(resumed["target_graph_id"], "G1")
+        self.assertEqual(resumed["document"]["graphs"][0]["vertices"][1]["color"], "red")
         blocked, _, calls = self.run_edit("给第一张图增加一个顶点", [
             {"op":"update_vertex", "graph_id":"G2", "vertex_id":"w1", "properties":{"color":"red"}}
         ], current_document=document, selected_graph_id="G2")
@@ -132,7 +139,7 @@ class DrawingEditTests(unittest.TestCase):
             self.assertIn("bridge_endpoints", source["program_facts"][0])
             return {"ok": True, "content": "请选中第一条边。"}
 
-        guided = generate_diagram({"requirement":"第一张图的第一条边怎么改成虚线？",
+        guided = generate_diagram({"requirement":"怎么把第一张图的第一条边改成虚线？",
             "current_document":document, "current_graph_id":"G2",
             "history":[{"role":"user","content":"OTHER_GRAPH_TURN","graph_id":"G2"}]},
             completion=guide, conversational=True)

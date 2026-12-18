@@ -14,7 +14,7 @@ import networkx as nx
 from jsonschema import Draft202012Validator
 
 from server_i18n import localized, normalize_language
-from drawing_context import DrawingContextError, normalize_drawing_history
+from drawing_context import DrawingContextError, normalize_drawing_history, drawing_targets, graph_clarification
 from drawing_examples import (
     drawing_subject, example_type, example_type_list, repeated_example_type, sample_example,
 )
@@ -1187,6 +1187,17 @@ def generate_diagram(payload, *, completion=None, conversational=False):
         from drawing_guidance import DrawingGuidanceError, guide_drawing
         from drawing_edit import DrawingEditError, edit_drawing
         document = current_document if current_document is not None else _document("Drawing", False, False, [], [])
+        # A graph-only response completes the immediately preceding question.
+        # Never replay a command containing its own unresolved graph reference.
+        if (len(history) >= 2 and history[-1].get("action") == "clarification"
+                and history[-1]["role"] == "assistant" and history[-1]["content"] == graph_clarification(language)
+                and history[-2]["role"] == "user"
+                and re.fullmatch(r"(?:第[一二三四五六七八九十两\d]+[张幅个]图?|图\d+|G\d+|[左右]边那[张幅个]图?)[。!！ ]*", requirement, re.I)):
+            previous = history[-2]["content"]
+            targets = drawing_targets(document, requirement, None, history)
+            if len(targets) == 1 and not re.search(r"图|[张幅]|G\d+|删除|移除|删掉|remove|delete|graph", previous, re.I):
+                current_graph_id = targets[0]
+                requirement = previous
         guidance_payload = {
             "document": document, "requirement": requirement, "history": payload.get("history"), "language": language,
             "selected_graph_id": current_graph_id,
@@ -1194,7 +1205,7 @@ def generate_diagram(payload, *, completion=None, conversational=False):
         def guidance():
             result = guide_drawing(guidance_payload, completion=completion)
             reply = {"ok": True, "action": result.get("action", "guidance"), "answer": result["answer"]}
-            if current_document and result.get("target_graph_id"):
+            if current_document and 'target_graph_id' in result:
                 reply["target_graph_id"] = result["target_graph_id"]
             return reply
 
@@ -1210,10 +1221,10 @@ def generate_diagram(payload, *, completion=None, conversational=False):
 
             # Questions about editing must never authorize a patch.
             asks_how = re.search(
-                r"如果|假如|为什么|会不会|能否解释|怎样|怎么(?:改|调|连|删|加|画)|如何(?:改|调|连|删|加|画)|应该怎么|会怎样|会怎么样|"
+                r"如果|假如|为什么|会不会|能否解释|怎样|怎么|如何|会发生什么|有什么影响|是否可以|应该怎么|会怎样|会怎么样|"
                 r"只(?:说|讲|分析|解释)|不要(?:直接)?(?:修改|动|改)|\b(?:how (?:do|can|should) I|what if|do not edit)\b",
                 requirement, re.I)
-            if asks_how or _is_read_only_drawing_request(requirement, document):
+            if (asks_how and _has_existing_drawing(document)) or _is_read_only_drawing_request(requirement, document):
                 return guidance()
             if re.fullmatch(r"(?:再(?:来|画|生成)(?:一[个幅张]|个)|another one)[吧。！! ]*", requirement, re.I):
                 for i in range(len(history) - 1, 0, -1):

@@ -230,7 +230,7 @@ def drawing_targets(document, requirement, selected, history):
     if re.search(r"(?:所有|全部|每一?张|每一?幅)(?:的)?(?:子?图|图形)|整[个张]画板|\b(?:all graphs|whole canvas|every graph)\b", text, re.I):
         return ids
     found = set()
-    for match in re.finditer(rf"(倒数)?第\s*({_NUMBER})\s*(?:(?:张|个|幅|份)?\s*子?图|[张幅](?=的|[，,。？！?]|呢|里|上|中|$))|(?:图|graph\s*#?)\s*(\d+)(?!\d)", text, re.I):
+    for match in re.finditer(rf"(倒数)?第\s*({_NUMBER})\s*(?:(?:张|个|幅|份)?\s*子?图|个(?=呢|[。？！?]|$)|[张幅](?=的|[，,。？！?]|呢|里|上|中|$))|(?:图|graph\s*#?)\s*(\d+)(?!\d)", text, re.I):
         number = drawing_number(match[2] or match[3])
         if not 1 <= number <= len(ids):
             return []
@@ -268,7 +268,7 @@ def drawing_targets(document, requirement, selected, history):
         if len(ids) != 2 or selected not in ids:
             return []
         return [key for key in ids if key != selected]
-    if not found and len(graphs) > 1 and not re.search(r"改成|改为|变成|换成|是不是|是否|属于", text):
+    if not found and len(graphs) > 1 and not re.search(r"(?:改成|改为|变成|换成|是不是|是否|属于).{0,4}(?:图|三角形)", text):
         size = re.search(rf"({_NUMBER})\s*个?\s*(?:顶点|节点|点)的(?:那|这)?[张幅个]?图", text)
         kind = re.search(r"(无向图|有向图|带权图|完全图|环图|树图|三角形)(?=的|里|中|上|那|[，。？！?]|呢|$)", text)
         if size or kind:

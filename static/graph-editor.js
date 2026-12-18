@@ -805,6 +805,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
             }
             if (options.drawingOnly) options.onSelectionChange?.({
                 graphId: currentGraph || null,
+                selectionKey: JSON.stringify([currentGraph, selectedGraph, selectedEdge, [...selectedNodes]]),
                 hasSelection: Boolean(selectedGraph || selectedEdge || selectedNodes.size)
             });
         }

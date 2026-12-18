@@ -385,6 +385,8 @@ def _is_task_boundary_message(content):
     if content.startswith("[图片识题]"):
         return True
     request = extract_current_request(content).strip()
+    if re.search(r"还记得|之前提过|前面提到|do you remember", request, re.I):
+        return False
     if (not request or _has_persistent_requirement(request)
             or _has_context_correction(request)
             or is_generic_continuation(request)
@@ -442,6 +444,28 @@ def _current_task_messages(messages):
     for item in corrections[-8:]:
         if item not in protected:
             protected.append(item)
+    # Retain explicitly referenced exchanges even if a provider retry drops
+    # the middle of the transcript. Restrict lookup to the active task.
+    request = extract_current_request(users[-1]["content"]).casefold()
+    terms = re.findall(r'[“「"《‘]([^”」"》’\n]{2,64})[”」"》’]', request)[:8]
+    if re.search(r'记得|提过|前面|之前|刚才|当时|earlier|recall|remember|previously', request):
+        terms.extend(re.findall(r'\b[a-z][a-z0-9_-]*[_0-9][a-z0-9_-]*\b', request)[:4])
+    if terms:
+        matches = []
+        for index, turn in enumerate(task_messages[:-1]):
+            if turn.get("role") != "user" or turn is users[-1]:
+                continue
+            pair = [turn]
+            if task_messages[index + 1].get("role") == "assistant":
+                pair.append(task_messages[index + 1])
+            context = "\n".join(item["content"] for item in pair).casefold()
+            score = sum(len(term) for term in set(terms) if term in context)
+            if score:
+                matches.append((score, index, pair))
+        for _, _, pair in sorted(matches, reverse=True)[:2]:
+            for item in pair:
+                if item not in protected and len(item["content"]) <= message_char_limit(item["content"]):
+                    protected.append(item)
     # Persistent preferences cross task boundaries by design.
     preferences = [item for item in all_users[:-1] if _has_persistent_requirement(item["content"])]
     for item in preferences[-8:]:

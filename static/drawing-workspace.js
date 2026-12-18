@@ -360,6 +360,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
   }
   function schedule(){if(persistence)sessionState.galleryDirty=true;clearTimeout(timer);timer=win.setTimeout(()=>persist(),350);}
   function mountPage(){
+   let previousSelection=null;
    const version=++editorVersion,current=()=>!destroyed&&version===editorVersion;
    editor?.destroy();editor=null;const p=active(),documentValue=p?.document||emptyDocument();
    if(p)normalizeAiPage(p,true);
@@ -370,7 +371,9 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
     onViewChange:()=>{if(current())schedule();},
     onSelectionChange:state=>{
      const visible=Boolean(state?.hasSelection&&state.graphId);
-     if(visible&&current()&&p&&!applyingAiDocument)p.aiFocusGraphId=state.graphId;
+     const selection=visible?(state.selectionKey||state.graphId):null;
+     if(visible&&current()&&p&&!applyingAiDocument&&selection!==previousSelection)p.aiFocusGraphId=state.graphId;
+     previousSelection=selection;
      settingsButton.hidden=!visible;
      if(!visible){const settings=editorPanel('graphs');if(settings?.open)settings.querySelector(':scope > summary')?.click();}
      queueChrome();
@@ -605,7 +608,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
    const editorGraphId=editor?.getCurrentGraphId?.()||null;
    const oldFocus=page.aiFocusGraphId;
    const lastFocus=[...page.aiMessages].reverse().find(m=>m.role==='assistant'&&m.status==='complete'&&m.graphId)?.graphId;
-   const selectedGraphId=snapshot.graphs.find(g=>g.id===(oldFocus||lastFocus))?.id||
+   const selectedGraphId=snapshot.graphs.find(g=>g.id===(oldFocus===undefined?lastFocus:oldFocus))?.id||
     (snapshot.graphs.length===1?snapshot.graphs[0].id:null);
    const selectedGraph=snapshot.graphs.find(graph=>graph.id===selectedGraphId);
    const graphRef=selectedGraph?{graphId:selectedGraph.id,graphName:selectedGraph.name||''}:{};
@@ -653,6 +656,7 @@ const uiText=(source,english)=>root.DMateI18n?.t?.(source,english)??source;
      else{delete row.graphId;delete row.graphName;}
     }
     if(target&&(result.action==='generate'||page.aiFocusGraphId===oldFocus))page.aiFocusGraphId=target.id;
+    if(!target&&Object.hasOwn(result,'target_graph_id')&&page.aiFocusGraphId===oldFocus)page.aiFocusGraphId=null;
     pendingMessage.status='complete';page.updatedAt=Date.now();persist();
    }catch(error){
     if(isCurrent()&&error?.name!=='AbortError'){

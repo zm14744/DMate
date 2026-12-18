@@ -408,7 +408,7 @@ def _simple_change(text, graph, language):
         props = {"color": colors[value]}
     elif not vertex and value in styles and field in (None, "线型"):
         props = {"style": styles[value]}
-    elif not vertex and field in ("权重", "权值") and re.fullmatch(r"-?\d+(?:\.\d+)?", value):
+    elif not vertex and graph.get("weighted") and field in ("权重", "权值") and re.fullmatch(r"-?\d+(?:\.\d+)?", value):
         props = {"weight": value}
     else:
         hits = []
@@ -453,7 +453,7 @@ def edit_drawing(requirement, language, history, current_document, *, selected_g
                                   {"虚线": "dashed", "实线": "solid", "点线": "dotted"})[short[1]]})
         if change:
             if "action" in change:
-                return change
+                return dict(change, target_graph_id=selected_graph_id)
             edited = _validate_document(_apply_operations(current_document, [change]))
             vertex = change["op"] == "update_vertex"
             item_id = change["vertex_id" if vertex else "edge_id"]
@@ -533,7 +533,7 @@ def edit_drawing(requirement, language, history, current_document, *, selected_g
     if any(op["graph_id"] not in ids for op in operations):
         return {"ok": True, "action": "clarification", "answer": graph_clarification(language)}
     if any(op["op"] == "remove_graph" for op in operations) and not re.search(
-            r"(?:删除|删掉|移除|去掉).{0,15}图(?!中的|里的|的)|(?:delete|remove) .{0,20}graph\b", requirement, re.I):
+            r"(?:删除|删掉|移除|去掉).{0,15}图(?=[，。！,！!\s]|$)|(?:delete|remove) .{0,20}graph\b(?![\s\x27]+(?:edge|vertex|node))", requirement, re.I):
         return {"ok": True, "action": "clarification", "answer": graph_clarification(language)}
     try:
         edited = _validate_document(_apply_operations(current_document, operations))
